@@ -211,6 +211,13 @@ trait AccountsServiceFiltersTrait {
      * Построение ORDER BY выражения с правильной обработкой NULL значений
      * Централизованная логика для устранения дублирования
      *
+     * Даты (TIMESTAMP/DATETIME/DATE/TIME/YEAR) с '' не сравниваются: MySQL 8
+     * в строгом режиме отвечает на `col` = '' ошибкой «Incorrect TIMESTAMP
+     * value: ''» ещё на prepare, и страница, отсортированная по «Создан» или
+     * «Обновлено», падала с 500 целиком (прод, 05.12.2026). Пустая дата —
+     * только NULL. NOT NULL дата сортируется голой колонкой — так MySQL идёт
+     * по индексу (idx_updated_at), а не сортирует всю таблицу.
+     *
      * @param string $sort Название колонки для сортировки
      * @param string $dir Направление сортировки (ASC/DESC)
      * @return string SQL выражение для ORDER BY
@@ -238,6 +245,19 @@ trait AccountsServiceFiltersTrait {
         // Колонки с числовым типом в БД (INT и т.д.) — простая сортировка для использования индекса.
         if (in_array($sort, $meta['numeric'], true)) {
             return "`$sort` $dir, `id` $dir";
+        }
+
+        // Даты: пустое значение — только NULL (см. докблок)
+        $column = $this->metadata->getColumn($sort);
+        $type = is_array($column) && isset($column['type']) ? strtolower((string)$column['type']) : '';
+        if (preg_match('/^(timestamp|datetime|date|time|year)\b/', $type)) {
+            $notNull = isset($column['null']) && strtoupper((string)$column['null']) === 'NO';
+            if ($notNull) {
+                return "`$sort` $dir, `id` $dir";
+            }
+            return $dir === 'ASC'
+                ? "(`$sort` IS NULL), `$sort` ASC, `id` ASC"
+                : "(`$sort` IS NULL) DESC, `$sort` DESC, `id` DESC";
         }
 
         // Колонки, которые хранятся как строки, но сортируются как числа (TRIM/CAST по строкам, индекс не используется)
