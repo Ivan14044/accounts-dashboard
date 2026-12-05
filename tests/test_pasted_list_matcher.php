@@ -122,6 +122,27 @@ check($p['lines'][0]['tokens'] === ['ok-line'], 'пробелы по краям 
 check(!array_key_exists('preview', $p['lines'][0]) && !array_key_exists('text', $p['lines'][0]),
     'самих строк в итоге нет — только номера (длинные куки не гоняем по сети)');
 
+echo "── Невидимые символы по краям (прод 05.12.2026: логин « 100…» с пробелом впереди)\n";
+// Значение в базе с пробелом/табуляцией/неразрывным пробелом по краям — тот же аккаунт
+$lines = PastedListMatcher::parse("100011112222\nmail9@ex.com\nuser_nb")['lines'];
+$r = PastedListMatcher::match($lines, [
+    ['id' => 1, 'login' => ' 100011112222', 'email' => null, 'id_soc_account' => null, 'in_trash' => 0],
+    ['id' => 2, 'login' => 'x2', 'email' => "\tmail9@ex.com\r", 'id_soc_account' => null, 'in_trash' => 0],
+    ['id' => 3, 'login' => "\u{00A0}user_nb\u{00A0}", 'email' => null, 'id_soc_account' => null, 'in_trash' => 0],
+]);
+check($r['ids'] === [1, 2, 3] && $r['not_found'] === [],
+    'пробел, табуляция, перевод строки и неразрывный пробел по краям значения в базе не мешают',
+    json_encode(['ids' => $r['ids'], 'nf' => $r['not_found']]));
+
+// Текст, скопированный из файла с меткой порядка байтов (BOM) и с неразрывными пробелами
+$p = PastedListMatcher::parse("\u{FEFF}first_login|pw\n\u{00A0}second_login\u{00A0}|pw");
+check($p['lines'][0]['tokens'] === ['first_login'], 'метка BOM в начале текста не прилипает к первому логину',
+    json_encode($p['lines'][0]['tokens']));
+check($p['lines'][1]['tokens'] === ['second_login'], 'неразрывные пробелы по краям строки не мешают',
+    json_encode($p['lines'][1]['tokens']));
+$p = PastedListMatcher::parse("\u{00A0}");
+check($p['total_lines'] === 0, 'строка из одного неразрывного пробела — пустая', (string)$p['total_lines']);
+
 echo "\n";
 if ($failures > 0) {
     echo "ПРОВАЛ: $failures из $checks проверок\n";

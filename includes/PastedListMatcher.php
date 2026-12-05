@@ -20,6 +20,14 @@
  *     аккаунт в отмеченных хуже ненайденного;
  *   - пароля и прочих полей строки: ищем только по тому, что идентифицирует.
  *
+ * Невидимые символы по краям (пробел, табуляция, перевод строки,
+ * неразрывный пробел, метка BOM в начале скопированного файла) срезаются и
+ * у вставленного текста, и у значений из базы — clean(). На проде 05.12.2026
+ * минимум 26 логинов лежали в базе как « 100…» с пробелом впереди: таблица
+ * его не показывает, человек копирует логин без пробела, и точный поиск
+ * говорил «не найдено». Такие строки база отдаёт отдельным запросом
+ * (AccountsRepository::fetchRowsForListMatch).
+ *
  * Итог отдаётся НОМЕРАМИ строк (1 — первая строка исходного текста, пустые
  * тоже считаются), а не самими строками: окно показывает и копирует «не
  * найдено» из своего же текста. Строки с куками длинные — на 50 000 строк
@@ -50,7 +58,7 @@ class PastedListMatcher
         $lines = [];
         $total = 0;
         foreach ($raw as $i => $rawLine) {
-            $line = trim($rawLine);
+            $line = self::clean($rawLine);
             if ($line === '') {
                 continue;
             }
@@ -114,7 +122,7 @@ class PastedListMatcher
             $id = (int)$row['id'];
             $byId[$id] = !empty($row['in_trash']);
             foreach (['login', 'email', 'id_soc_account'] as $col) {
-                $v = isset($row[$col]) ? trim((string)$row[$col]) : '';
+                $v = isset($row[$col]) ? self::clean((string)$row[$col]) : '';
                 if ($v !== '') {
                     $byValue[self::key($v)][$id] = true;
                 }
@@ -202,10 +210,10 @@ class PastedListMatcher
 
         // Первое поле: до | / табуляции / ;
         $parts = preg_split('/[|\t;]/', $line);
-        $first = trim((string)$parts[0]);
+        $first = self::clean((string)$parts[0]);
         // логин:пароль — но не ссылка (https://…)
         if (strpos($first, ':') !== false && strpos($first, '://') === false) {
-            $first = trim(substr($first, 0, strpos($first, ':')));
+            $first = self::clean(substr($first, 0, strpos($first, ':')));
         }
         // «логин пароль» через пробел
         if (preg_match('/\s/u', $first)) {
@@ -228,6 +236,7 @@ class PastedListMatcher
 
         $tokens = [];
         foreach ($found as $t) {
+            $t = self::clean($t);
             if ($t === '' || strlen($t) > self::MAX_TOKEN_LENGTH) {
                 continue;
             }
@@ -237,6 +246,19 @@ class PastedListMatcher
             }
         }
         return array_values($tokens);
+    }
+
+    /**
+     * Срезать невидимые символы по краям: пробельные (в т.ч. неразрывный
+     * пробел), метку BOM и пробел нулевой ширины. Обычный trim() неразрывный
+     * пробел и BOM не трогает.
+     *
+     * Битый UTF-8 регулярка с /u не разбирает — тогда хотя бы обычный trim().
+     */
+    public static function clean(string $value): string
+    {
+        $out = preg_replace('/^[\s\x{00A0}\x{FEFF}\x{200B}]+|[\s\x{00A0}\x{FEFF}\x{200B}]+$/u', '', $value);
+        return $out === null ? trim($value) : $out;
     }
 
     /** Ключ сравнения: без учёта регистра, как коллация базы */

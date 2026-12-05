@@ -259,6 +259,21 @@ trait AccountsRepoSelectTrait {
      * проход — см. AccountsRepoIdChunksTrait). OR по трём колонкам в одном
      * запросе индексом не покрывается.
      *
+     * Плюс отдельно — все значения, которые НАЧИНАЮТСЯ с пробела, табуляции
+     * или перевода строки: точный IN их не находит («␣100…» ≠ «100…»), а на
+     * проде таких логинов минимум 26 (05.12.2026). Сравнивает их уже
+     * PastedListMatcher, срезав края. Замер 05.12.2026, 185 000 строк:
+     *   - `col <> ''` обязателен: в коллации с PAD SPACE пустая строка равна
+     *     «␣», и без него диапазон LIKE '␣%' захватывает все пустые значения —
+     *     оптимизатор уходит в полный проход (160 мс и вся таблица против
+     *     0,2 мс и нескольких записей индекса);
+     *   - неразрывный пробел в *_unicode_ci равен обычному — LIKE '␣%' ловит
+     *     и его;
+     *   - метку BOM коллация при сравнении пропускает — «\u{FEFF}abc» = «abc»,
+     *     такие значения находит уже точный IN;
+     *   - хвостовые пробелы отдельно не ищутся: PAD SPACE сравнивает
+     *     «abc␣» = «abc», и IN их уже находит.
+     *
      * @param string[] $tokens   Значения для login/email/id_soc_account
      * @param int[]    $panelIds Номера строк панели
      * @return array<int,array{id:int,login:?string,email:?string,id_soc_account:?string,in_trash:int}>
@@ -281,6 +296,15 @@ trait AccountsRepoSelectTrait {
         if ($tokens) {
             foreach (array_slice($cols, 1) as $col) {
                 foreach ($this->selectRowsInChunks("$select WHERE $col IN ({IDS})", $tokens, $error, 's') as $row) {
+                    $byId[$row['id']] = $row;
+                }
+            }
+        }
+        if ($tokens) {
+            $padded = [' %', "\t%", "\n%", "\r%"];
+            foreach (array_slice($cols, 1) as $col) {
+                $like = implode(' OR ', array_fill(0, count($padded), "$col LIKE ?"));
+                foreach ($this->db->prepare("$select WHERE $col <> '' AND ($like)", $padded) as $row) {
                     $byId[$row['id']] = $row;
                 }
             }
