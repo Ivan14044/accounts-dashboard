@@ -78,6 +78,14 @@ class DashboardMain {
         logger.warn('⚠️ Модуль DashboardStatusChanges не найден');
       }
 
+      // Боковая колонка: после списка статусов и «что изменилось» — берёт у них
+      // закреплённые и значки
+      if (typeof window.DashboardSidebar !== 'undefined') {
+        window.DashboardSidebar.init();
+      } else if (typeof logger !== 'undefined') {
+        logger.warn('⚠️ Модуль DashboardSidebar не найден');
+      }
+
       // «Найти по списку»: вставленные строки → отмеченные аккаунты
       if (typeof window.DashboardFindByList !== 'undefined') {
         window.DashboardFindByList.init();

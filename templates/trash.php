@@ -9,8 +9,9 @@ require_once __DIR__ . '/../includes/AssetBundles.php';
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <script>
-    (function(){try{var t=localStorage.getItem('dashboard-theme');
-      if(!t){t=(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';}
+    (function(){try{var t=localStorage.getItem('dashboard-theme'),m=localStorage.getItem('dashboard-theme-mode');
+      if(m!=='auto'&&m!=='light'&&m!=='dark'){m=(t==='light'||t==='dark')?t:'auto';}
+      t=m!=='auto'?m:((window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light');
       document.documentElement.setAttribute('data-bs-theme',t);}catch(e){}})();
   </script>
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">

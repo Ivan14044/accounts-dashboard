@@ -1,6 +1,7 @@
 <header class="modern-header workspace-header">
   <a class="workspace-brand" href="index.php" aria-label="Dashboard — главная">
-    <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><rect width="28" height="28" rx="8" fill="currentColor"/><path d="M8 19V13M14 19V8M20 19V11" stroke="white" stroke-width="2.5" stroke-linecap="round"/></svg>
+    <?php require_once __DIR__ . '/../../../includes/SidebarModel.php'; ?>
+    <span class="workspace-brand-mark"><?= SidebarModel::brandMarkSvg('hdLogo') ?></span>
     <span>Dashboard</span>
   </a>
   <?php include __DIR__ . '/workspace-nav.php'; ?>

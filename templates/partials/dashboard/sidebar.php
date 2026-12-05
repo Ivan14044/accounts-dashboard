@@ -1,0 +1,158 @@
+<?php
+/**
+ * Боковая колонка главной «как Почта на Маке»: разделы, статусы с числами,
+ * выбор таблицы и темы.
+ *
+ * Видна только на широком экране (≥1200px, см. assets/css/core-mac.css) —
+ * там она заменяет карточки статусов, кнопки разделов и выбор таблицы в шапке.
+ * Уже 1200px её нет совсем, страница выглядит как раньше.
+ *
+ * Ничего не фильтрует сама: щелчок по статусу ведёт modules/sidebar.js в тот
+ * же список статусов фильтра (DashboardStatusFilter.selectOnlyStatus), числа
+ * обновляет тот же updateCounts — поэтому у элементов с числом класс
+ * status-count и data-status. Без JS ссылки «Аккаунты/Избранное/Корзина» и
+ * таблицы работают как обычные ссылки.
+ *
+ * Вход (партиал самодостаточен, всё нормализуется здесь):
+ *   $byStatus        статус => число (вся таблица, без фильтра)
+ *   $totals          ['all' => число]
+ *   $availableTables список таблиц
+ *   $currentTable    текущая таблица
+ */
+require_once __DIR__ . '/../../../includes/SidebarModel.php';
+
+$sbByStatus = isset($byStatus) && is_array($byStatus) ? $byStatus : array();
+$sbTotal = isset($totals) && is_array($totals) && isset($totals['all']) ? (int)$totals['all'] : 0;
+$sbTables = isset($availableTables) && is_array($availableTables) ? array_values($availableTables) : array();
+$sbTable = isset($currentTable) && is_string($currentTable) && $currentTable !== '' ? $currentTable : 'accounts';
+$sbModel = SidebarModel::statusRows($sbByStatus);
+$sbTableQuery = $sbTable !== 'accounts' ? '?table=' . urlencode($sbTable) : '';
+
+// Какие статусы сейчас в фильтре — подсветка до запуска JS (дальше её ведёт sidebar.js)
+$sbSelected = array();
+foreach (function_exists('get_param_array') ? get_param_array('status') : array() as $sbSt) {
+    $sbSelected[$sbSt] = true;
+}
+$sbEmptySelected = isset($_GET['empty_status']) && is_scalar($_GET['empty_status']) && (string)$_GET['empty_status'] !== '';
+$sbAllActive = !$sbSelected && !$sbEmptySelected;
+$sbPage = basename(isset($_SERVER['SCRIPT_NAME']) ? (string)$_SERVER['SCRIPT_NAME'] : 'index.php');
+?>
+<aside class="sb" id="macSidebar" aria-label="Разделы и статусы" data-table="<?= e($sbTable) ?>">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="sb-i-inbox" viewBox="0 0 24 24"><path d="M3.5 13.5h4.6l1.4 2.5h5l1.4-2.5h4.6"/><path d="M5.6 5.5h12.8l2.1 8v4a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-4z"/></symbol>
+      <symbol id="sb-i-star" viewBox="0 0 24 24"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></symbol>
+      <symbol id="sb-i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M10 4h4M6.5 7l.9 12.2a1.5 1.5 0 0 0 1.5 1.3h6.2a1.5 1.5 0 0 0 1.5-1.3L17.5 7M10 11v6M14 11v6"/></symbol>
+      <symbol id="sb-i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+      <symbol id="sb-i-pin" viewBox="0 0 24 24"><path d="M9 4h6l-1 5 3 3v1.5H7V12l3-3z"/><path d="M12 13.5V20"/></symbol>
+      <symbol id="sb-i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="2.8"/><path d="M5 6v12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8V6M5 12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8"/></symbol>
+      <symbol id="sb-i-chev" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></symbol>
+      <symbol id="sb-i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6L6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></symbol>
+      <symbol id="sb-i-moon" viewBox="0 0 24 24"><path d="M19.5 14.6A7.8 7.8 0 0 1 9.4 4.5a7.8 7.8 0 1 0 10.1 10.1z"/></symbol>
+      <symbol id="sb-i-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></symbol>
+    </defs>
+  </svg>
+
+  <div class="sb-top">
+    <a class="sb-brand" href="index.php<?= $sbTableQuery ?>">
+      <span class="sb-logo"><?= SidebarModel::brandMarkSvg('sbLogo') ?></span>
+      <span class="sb-brand-name">Dashboard</span>
+    </a>
+  </div>
+
+  <div class="sb-scroll" id="sbScroll">
+    <nav aria-label="Разделы панели">
+      <ul class="sb-list">
+        <li>
+          <a class="sb-item" id="sbAll" href="index.php<?= $sbTableQuery ?>"<?= $sbPage === 'index.php' && $sbAllActive ? ' aria-current="page"' : '' ?>>
+            <svg class="sb-i" aria-hidden="true"><use href="#sb-i-inbox"/></svg>
+            <span class="sb-name">Аккаунты</span>
+            <span class="sb-count" id="sbTotal"><?= number_format($sbTotal) ?></span>
+          </a>
+        </li>
+        <li>
+          <a class="sb-item" href="favorites.php<?= $sbTableQuery ?>"<?= $sbPage === 'favorites.php' ? ' aria-current="page"' : '' ?>>
+            <svg class="sb-i" aria-hidden="true"><use href="#sb-i-star"/></svg>
+            <span class="sb-name">Избранное</span>
+          </a>
+        </li>
+        <li>
+          <a class="sb-item" href="trash.php<?= $sbTableQuery ?>"<?= $sbPage === 'trash.php' ? ' aria-current="page"' : '' ?>>
+            <svg class="sb-i" aria-hidden="true"><use href="#sb-i-trash"/></svg>
+            <span class="sb-name">Корзина</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+
+    <?php /* Закреплённые — те же, что в списке статусов фильтра (хранятся в
+             браузере на таблицу). Строки сюда копирует sidebar.js. */ ?>
+    <section class="sb-section" id="sbPinnedSection" aria-labelledby="sbPinnedTitle" hidden>
+      <h2 class="sb-heading" id="sbPinnedTitle">Закреплённые</h2>
+      <ul class="sb-list" id="sbPinned"></ul>
+    </section>
+
+    <section class="sb-section" aria-labelledby="sbStatusesTitle">
+      <h2 class="sb-heading" id="sbStatusesTitle">Статусы <span class="sb-heading-count"><?= number_format(count($sbModel['rows'])) ?></span></h2>
+      <?php if (count($sbModel['rows']) > 8): ?>
+      <label class="sb-search">
+        <svg class="sb-i" aria-hidden="true"><use href="#sb-i-search"/></svg>
+        <input type="search" id="sbSearch" placeholder="Найти статус" autocomplete="off" spellcheck="false" aria-label="Найти статус" aria-controls="sbStatuses">
+      </label>
+      <?php endif; ?>
+      <ul class="sb-list" id="sbStatuses">
+        <?php foreach ($sbModel['rows'] as $sbRow): ?>
+        <li class="sb-row" data-status="<?= e($sbRow['name']) ?>">
+          <button type="button" class="sb-item sb-status" data-status="<?= e($sbRow['name']) ?>" style="--c: var(--st-<?= e($sbRow['color']) ?>)"<?= isset($sbSelected[$sbRow['name']]) ? ' aria-current="true"' : '' ?> title="<?= e($sbRow['name']) ?>">
+            <span class="sb-dot" aria-hidden="true"></span>
+            <span class="sb-name"><?= e($sbRow['name']) ?></span>
+            <span class="sb-count status-count" data-status="<?= e($sbRow['name']) ?>"><?= number_format($sbRow['count']) ?></span>
+            <span class="sb-mag" aria-hidden="true"><i style="transform: scaleX(<?= $sbRow['share'] ?>)"></i></span>
+          </button>
+          <button type="button" class="sb-pin" tabindex="-1" data-status="<?= e($sbRow['name']) ?>" aria-pressed="false" aria-label="Закрепить «<?= e($sbRow['name']) ?>»" title="Закрепить">
+            <svg class="sb-i" aria-hidden="true"><use href="#sb-i-pin"/></svg>
+          </button>
+        </li>
+        <?php endforeach; ?>
+        <?php if ($sbModel['empty'] > 0): ?>
+        <li class="sb-row sb-row--empty" data-status="">
+          <button type="button" class="sb-item sb-status" data-status="" style="--c: var(--st-gray)"<?= $sbEmptySelected ? ' aria-current="true"' : '' ?>>
+            <span class="sb-dot sb-dot--hollow" aria-hidden="true"></span>
+            <span class="sb-name">Без статуса</span>
+            <span class="sb-count status-count" data-status="__empty__"><?= number_format($sbModel['empty']) ?></span>
+          </button>
+        </li>
+        <?php endif; ?>
+      </ul>
+      <p class="sb-nothing" id="sbNothing" hidden>Такого статуса нет</p>
+    </section>
+  </div>
+
+  <div class="sb-foot">
+    <?php if (count($sbTables) > 1): ?>
+    <div class="dropup sb-tables">
+      <button type="button" class="sb-tsel" id="sbTableSelect" data-bs-toggle="dropdown" aria-expanded="false" title="Выбор таблицы">
+        <svg class="sb-i" aria-hidden="true"><use href="#sb-i-db"/></svg>
+        <span class="sb-tsel-name"><?= e($sbTable) ?></span>
+        <svg class="sb-i sb-i--small" aria-hidden="true"><use href="#sb-i-chev"/></svg>
+      </button>
+      <ul class="dropdown-menu sb-tables-menu" aria-labelledby="sbTableSelect">
+        <?php foreach ($sbTables as $sbT): ?>
+        <li><a class="dropdown-item<?= $sbT === $sbTable ? ' active' : '' ?>" href="?table=<?= urlencode($sbT) ?>"<?= $sbT === $sbTable ? ' aria-current="true"' : '' ?>><?= e($sbT) ?></a></li>
+        <?php endforeach; ?>
+      </ul>
+    </div>
+    <?php else: ?>
+    <span class="sb-tsel sb-tsel--static"><svg class="sb-i" aria-hidden="true"><use href="#sb-i-db"/></svg><span class="sb-tsel-name"><?= e($sbTable) ?></span></span>
+    <?php endif; ?>
+
+    <?php /* Какая кнопка нажата, видно ещё до JS: скрипт в <head> ставит
+             data-theme-mode на <html>, ползунок двигает CSS. */ ?>
+    <div class="sb-seg" role="group" aria-label="Тема">
+      <span class="sb-seg-thumb" aria-hidden="true"></span>
+      <button type="button" data-theme-mode="light" aria-pressed="false" aria-label="Светлая тема" title="Светлая"><svg class="sb-i" aria-hidden="true"><use href="#sb-i-sun"/></svg></button>
+      <button type="button" data-theme-mode="dark" aria-pressed="false" aria-label="Тёмная тема" title="Тёмная"><svg class="sb-i" aria-hidden="true"><use href="#sb-i-moon"/></svg></button>
+      <button type="button" data-theme-mode="auto" aria-pressed="false" aria-label="Как в системе" title="Как в системе"><svg class="sb-i" aria-hidden="true"><use href="#sb-i-auto"/></svg></button>
+    </div>
+  </div>
+</aside>

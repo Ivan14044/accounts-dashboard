@@ -127,6 +127,36 @@ $rows = Database::getInstance()->prepare("SELECT * FROM accounts WHERE status = 
   ставится рядом с числом в `.stat-value-row` (модуль заворачивает в неё
   `.stat-value`), а не внутрь: число перерисовывают через `textContent`.
   Стерегут `tests/status-changes.test.cjs` и `tests/test_status_changes_markup.php`.
+- **Материал «как Почта на Маке» и боковая колонка** (с 05.12.2026, шаг 1 из
+  трёх, план — `openspec/changes/redesign-dashboard-mac/`).
+  - `assets/css/core-mac.css` — последний файл бандла `core.css`, но все
+    правила под `html.mac-ui`, а класс стоит только в `templates/dashboard.php`.
+    Синий убран переопределением ТОКЕНОВ (`--primary-*`, `--gray-*`,
+    `--bs-primary`…), а не правил; что шло мимо токенов (готовые цвета
+    Bootstrap, прямые `rgba(37,99,235,…)`), перебито поштучно в разделе 4.
+    Свои токены — `--mac-*`, цвета статусов — `--st-*`. Колонка и раскладка с
+    ней — только от 1200px; ниже размеры не трогаются (стережёт
+    `tests/test_mobile_touch_layer.php`).
+  - Разметка — `templates/partials/dashboard/sidebar.php`, данные —
+    `includes/SidebarModel.php` (цвет статуса: сначала слово в имени, порядок
+    слов важен — «invalid» раньше «valid»; остальные — `crc32` по палитре без
+    красного и без фиолетового; доли для полосок; значок «Кольцо»).
+  - Поведение — `assets/js/modules/sidebar.js`. Своего состояния нет: щелчок
+    по статусу зовёт `DashboardStatusFilter.selectOnlyStatus()`, закреплённые
+    берёт `pinnedStatuses()` и слушает `dashboard:status-quick-changed`,
+    числа обновляет общий `updateCounts()` (у чисел колонки класс
+    `status-count`), значки — событие `dashboard:status-changes` из
+    `status-changes.js`, подсветка — по адресу после `onAfterRefresh`.
+    `DashboardSidebar.update(byStatus, total)` из `applyStatsToDom()`
+    пересчитывает полоски. Стерегут `tests/sidebar.test.cjs`,
+    `tests/test_sidebar_model.php`, `tests/test_sidebar_markup.php`.
+  - Тема: в `dashboard-theme` всегда конкретная тема (`light`/`dark`) — её
+    читают загрузочные скрипты девяти страниц, не знающих про режим. Режим
+    «как в системе» — отдельный ключ `dashboard-theme-mode`
+    (`light|dark|auto`). Скрипт в `<head>` главной, избранного и корзины
+    повторяет `resolveMode()`/`themeFor()` из `theme-toggle.js` и ставит
+    `data-theme-mode` на `<html>` — по нему CSS двигает ползунок до JS.
+    Совпадение стережёт `tests/theme-mode.test.cjs`.
 
 ## JavaScript модули
 
@@ -186,7 +216,8 @@ docker run --rm -v "$PWD":/app -w /app php:7.3-cli php tools/build_assets.php --
 Всё «телефонное» живёт в двух файлах, общих для ВСЕХ страниц панели:
 
 - `assets/css/core-touch.css` — подключается последним: на дашборде, в
-  избранном и корзине — последним файлом бандла `core.css`, на остальных
+  избранном и корзине — последним файлом бандла `core.css` (после него —
+  только `core-mac.css`, материал главной; размеров он не трогает), на остальных
   страницах — отдельным `<link>` сразу перед `</head>`, после `<style>`
   страницы. Правила про палец (цели 44×44, шрифт полей 16px, реакция на
   нажатие) — только под `@media (pointer: coarse)`; правила раскладки (окна-
@@ -272,6 +303,7 @@ layout-догон (`tableLayoutManager.refresh()`, виртуализация, s
 | `dashboard-selection.js` | Выбор строк, selectedIds, selectAll |
 | `dashboard-filters.js` | Фильтры, слайдеры pharma/friends |
 | `status-filter.js` | Список статусов: закреплённые/недавние (localStorage по таблице), «только этот» по щелчку на названии, поиск с раскладкой и транслитом, «Все»/«Очистить», подпись кнопки, счётчики. Единственный владелец списка — не добавляйте ему обработчиков в другие файлы. Чистая логика — `DashboardStatusFilter.logic`, тесты — `tests/status-filter.test.cjs` |
+| `sidebar.js` | Боковая колонка главной (≥1200px): статусы, закреплённые, тема. Своего фильтра нет — всё через `DashboardStatusFilter` |
 | `dashboard-refresh.js` | refreshDashboardData, collectRefreshParams, setTableLoadingState |
 | `dashboard-stats.js` | Скрытие/показ карточек статистики |
 | `table-module.js` | Виртуализация, рендеринг строк |

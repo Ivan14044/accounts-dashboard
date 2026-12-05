@@ -1,0 +1,117 @@
+<?php
+/**
+ * Тест: данные боковой колонки главной (includes/SidebarModel.php) — цвет
+ * статуса, порядок строк, полоски величины, значок.
+ *
+ * Зачем:
+ *   - цвет статуса должен быть постоянным и по смыслу: «invalid» — красный,
+ *     хотя в нём есть «valid»; «Used_Chek_valid» — проверенный, а не серый
+ *     «использованный»; «perechek_new» — перепроверка, а не синий «новый».
+ *     Порядок слов в таблице соответствий — единственное, что это держит;
+ *   - фиолетового и индиго нет нигде (решение владельца 05.12.2026), красный —
+ *     только у «плохих» статусов;
+ *   - пустой статус не должен стать строкой с пустым именем: у него своя
+ *     строка «Без статуса»;
+ *   - значок стоит на странице дважды — одинаковые id градиента у двух SVG
+ *     в одном документе ломают заливку у второго.
+ *
+ * Запуск:  php tests/test_sidebar_model.php
+ * Код выхода: 0 — прошло, 1 — есть падения.
+ */
+
+set_error_handler(static function ($no, $str, $file, $line) {
+    throw new ErrorException($str, 0, $no, $file, $line);
+});
+
+require_once dirname(__DIR__) . '/includes/SidebarModel.php';
+
+$failures = 0;
+$passed   = 0;
+
+function check(string $name, bool $ok, string $detail = ''): void {
+    global $failures, $passed;
+    if ($ok) {
+        $passed++;
+        echo "  ✓ $name\n";
+    } else {
+        $failures++;
+        echo "  ✗ $name" . ($detail !== '' ? " — $detail" : '') . "\n";
+    }
+}
+
+echo "── Цвет по смыслу имени\n";
+$expect = [
+    'ban' => 'red', 'INVALID_EMAIL' => 'red', 'dead_acc' => 'red', 'disabled' => 'red',
+    'Used_Chek_valid' => 'mint', 'valid' => 'mint',
+    'invalid' => 'red',
+    'trash_document_2' => 'gray', 'used' => 'gray', 'used_button_true_1' => 'gray',
+    'sold' => 'green', 'king_ready' => 'green',
+    'premium' => 'gold', 'checkpoint' => 'orange', 'trend_x' => 'orange', 'returned' => 'orange',
+    'perechek_new' => 'cyan', 'warmup_day1' => 'cyan',
+    'NEW_TAR' => 'blue', 'active' => 'blue',
+    'farm_2' => 'brown', 'fp_2019' => 'brown',
+    'reserve' => 'yellow',
+];
+foreach ($expect as $status => $color) {
+    $got = SidebarModel::colorFor($status);
+    check("«{$status}» → {$color}", $got === $color, "получили {$got}");
+}
+
+echo "── Остальные — по имени, постоянно\n";
+$palette = SidebarModel::HASH_PALETTE;
+$names = ['bm_ready', 'archived', 'journal_a', 'yaroslav_rychnoy_farm_x', 'Тест', 'x', '1', 'ÄÖÜ'];
+foreach ($names as $n) {
+    $c1 = SidebarModel::colorFor($n);
+    $c2 = SidebarModel::colorFor($n);
+    if (in_array(strtolower($n), ['yaroslav_rychnoy_farm_x'], true)) {
+        continue; // в нём есть «farm» — проверено выше
+    }
+    check("«{$n}» — один и тот же цвет при повторе", $c1 === $c2, "$c1 / $c2");
+}
+check('регистр не меняет цвет', SidebarModel::colorFor('Archived') === SidebarModel::colorFor('archived'));
+check('в запасной палитре нет красного (он только для «плохих»)', !in_array('red', $palette, true));
+$allColors = array_unique(array_merge($palette, array_map(function ($p) { return $p[1]; }, SidebarModel::KEYWORD_COLORS)));
+foreach (['purple', 'indigo', 'violet'] as $banned) {
+    check("нет цвета «{$banned}»", !in_array($banned, $allColors, true));
+}
+// Каждый цвет обязан существовать как токен --st-* в core-mac.css, иначе точка будет прозрачной
+$css = (string)file_get_contents(dirname(__DIR__) . '/assets/css/core-mac.css');
+foreach ($allColors as $c) {
+    check("токен --st-{$c} объявлен в обеих темах", substr_count($css, "--st-{$c}:") === 2, (string)substr_count($css, "--st-{$c}:"));
+}
+
+echo "── Строки колонки\n";
+$r = SidebarModel::statusRows(['sold' => 1585, 'active' => 101, '' => 7, 'Ban' => 0, 'archived' => 12, '1' => 3]);
+$order = array_map(function ($row) { return $row['name']; }, $r['rows']);
+check('пустой статус — не строка, а отдельное число', $r['empty'] === 7 && !in_array('', $order, true), json_encode($order));
+check('порядок — по имени без учёта регистра (как в списке фильтра)', $order === ['1', 'active', 'archived', 'Ban', 'sold'], json_encode($order));
+check('числовое имя статуса осталось строкой', $r['rows'][0]['name'] === '1');
+$byName = [];
+foreach ($r['rows'] as $row) { $byName[$row['name']] = $row; }
+check('самый большой статус — полная полоска', $byName['sold']['share'] === 1.0, (string)$byName['sold']['share']);
+check('маленький, но не ноль — полоска не меньше 0.02', $byName['1']['share'] === 0.02, (string)$byName['1']['share']);
+check('ноль — пустая полоска', $byName['Ban']['share'] === 0.0, (string)$byName['Ban']['share']);
+check('доля округлена до тысячных', $byName['active']['share'] === round(101 / 1585, 3), (string)$byName['active']['share']);
+check('max — самый большой статус', $r['max'] === 1585);
+$e = SidebarModel::statusRows([]);
+check('пустая таблица — без строк и без деления на ноль', $e['rows'] === [] && $e['empty'] === 0 && $e['max'] === 0);
+$only = SidebarModel::statusRows(['' => 5]);
+check('только пустой статус', $only['rows'] === [] && $only['empty'] === 5);
+
+echo "── Значок\n";
+$a = SidebarModel::brandMarkSvg('sbLogo');
+$b = SidebarModel::brandMarkSvg('hdLogo');
+preg_match('/id="([^"]+)"/', $a, $ma);
+preg_match('/id="([^"]+)"/', $b, $mb);
+check('у двух значков разные id градиента', isset($ma[1], $mb[1]) && $ma[1] !== $mb[1]);
+check('заливка ссылается на свой градиент', isset($ma[1]) && strpos($a, 'url(#' . $ma[1] . ')') !== false);
+check('значок декоративный (aria-hidden)', strpos($a, 'aria-hidden="true"') !== false);
+check('мусор в приставке не попадает в id', strpos(SidebarModel::brandMarkSvg('a"><x'), '"><x') === false);
+
+echo "\n";
+if ($failures > 0) {
+    echo "ПРОВАЛ: $failures (пройдено $passed)\n";
+    exit(1);
+}
+echo "OK: $passed проверок\n";
+exit(0);

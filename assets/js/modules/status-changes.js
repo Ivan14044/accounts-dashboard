@@ -201,6 +201,10 @@
     });
     var totalDelta = num(last.total) - num(base.total);
     setBadge(document.querySelector('.stat-card[data-card="total"]'), totalDelta, num(base.total), num(last.total));
+    // Те же значки — в боковой колонке (modules/sidebar.js рисует их сам)
+    try {
+      document.dispatchEvent(new CustomEvent('dashboard:status-changes', { detail: { changes: changes } }));
+    } catch (_) { /* без CustomEvent колонка возьмёт значки через changes() при запуске */ }
 
     if (!summaryEl) return;
     if (!changes.length) {
@@ -241,6 +245,15 @@
     state = nextState(state || load(), { at: Date.now(), counts: counts, total: total }, GAP_MS);
     save();
     render();
+  }
+
+  /**
+   * Текущие изменения с прошлого просмотра — для боковой колонки, которая
+   * запускается позже первого render() и его событие не застаёт.
+   * @return {Array<{name: string, before: number, after: number, delta: number}>}
+   */
+  function currentChanges() {
+    return state ? diff(state.baseline.counts, state.last.counts) : [];
   }
 
   /** Отметить просмотренным: база = то, что сейчас на экране. */
@@ -285,6 +298,7 @@
     init: init,
     update: update,
     markSeen: markSeen,
+    changes: currentChanges,
     logic: {
       nextState: nextState,
       diff: diff,

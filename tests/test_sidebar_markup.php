@@ -1,0 +1,171 @@
+<?php
+/**
+ * Тест: боковая колонка главной собрана целиком — разметка партиала,
+ * подключение модуля и стилей, связи с остальными модулями.
+ *
+ * Зачем: колонка живёт в восьми местах (sidebar.php, dashboard.php,
+ * sidebar.js, core-mac.css, dashboard-main.js, dashboard-refresh.js,
+ * status-filter.js, манифест бандлов). Выпадет любое — колонка молча
+ * перестанет фильтровать, покажет застывшие числа или исчезнет. Логику
+ * стерегут tests/sidebar.test.cjs и tests/test_sidebar_model.php.
+ *
+ * Запуск:  php tests/test_sidebar_markup.php
+ * Код выхода: 0 — прошло, 1 — есть падения.
+ */
+
+set_error_handler(static function ($no, $str, $file, $line) {
+    throw new ErrorException($str, 0, $no, $file, $line);
+});
+
+$ROOT = dirname(__DIR__);
+require_once $ROOT . '/includes/Utils.php';
+$failures = 0;
+$passed   = 0;
+
+function check(string $name, bool $ok, string $detail = ''): void {
+    global $failures, $passed;
+    if ($ok) {
+        $passed++;
+        echo "  ✓ $name\n";
+    } else {
+        $failures++;
+        echo "  ✗ $name" . ($detail !== '' ? " — $detail" : '') . "\n";
+    }
+}
+
+function src(string $rel): string {
+    global $ROOT;
+    $path = $ROOT . '/' . $rel;
+    if (!is_file($path)) {
+        throw new RuntimeException("нет файла $rel");
+    }
+    return (string)file_get_contents($path);
+}
+
+/** Отрисовать партиал с заданными переменными и GET. */
+function renderSidebar(array $vars, array $get = []): string {
+    global $ROOT;
+    $_GET = $get;
+    $_SERVER['SCRIPT_NAME'] = '/index.php';
+    extract($vars);
+    ob_start();
+    include $ROOT . '/templates/partials/dashboard/sidebar.php';
+    return (string)ob_get_clean();
+}
+
+function domOf(string $html): DOMXPath {
+    $doc = new DOMDocument();
+    libxml_use_internal_errors(true);
+    $doc->loadHTML('<?xml encoding="utf-8"?><body>' . $html . '</body>');
+    libxml_clear_errors();
+    return new DOMXPath($doc);
+}
+
+$data = [
+    'byStatus' => ['sold' => 1585, 'active' => 101, '' => 7, '<b>x</b>' => 2, '1' => 3],
+    'totals' => ['all' => 1698],
+    'availableTables' => ['accounts', 'accounts_2'],
+    'currentTable' => 'accounts_2',
+];
+
+echo "── Разметка\n";
+$html = renderSidebar($data);
+$x = domOf($html);
+$statusBtns = $x->query('//button[contains(@class,"sb-status")]');
+check('по строке на статус + «Без статуса»', $statusBtns->length === 5, (string)$statusBtns->length);
+$counts = [];
+foreach ($x->query('//*[contains(@class,"status-count")]') as $el) {
+    $counts[$el->getAttribute('data-status')] = trim($el->textContent);
+}
+check('у каждого числа status-count и data-status — его обновляет DashboardStatusFilter.updateCounts',
+    $counts === ['1' => '3', '<b>x</b>' => '2', 'active' => '101', 'sold' => '1,585', '__empty__' => '7'], json_encode($counts, JSON_UNESCAPED_UNICODE));
+check('имя статуса экранировано', strpos($html, '<b>x</b>') === false && strpos($html, '&lt;b&gt;x&lt;/b&gt;') !== false);
+check('«Аккаунты» показывает всего', trim($x->query('//*[@id="sbTotal"]')->item(0)->textContent) === '1,698');
+check('ссылки разделов несут таблицу', $x->query('//a[@href="favorites.php?table=accounts_2"]')->length === 1
+    && $x->query('//a[@href="trash.php?table=accounts_2"]')->length === 1);
+check('выбор таблицы: все таблицы, текущая отмечена', $x->query('//ul[contains(@class,"sb-tables-menu")]//a')->length === 2
+    && $x->query('//ul[contains(@class,"sb-tables-menu")]//a[@aria-current="true"][@href="?table=accounts_2"]')->length === 1);
+check('булавка не в порядке Tab (с клавиатуры закрепляют в списке фильтра)',
+    $x->query('//button[contains(@class,"sb-pin")][not(@tabindex="-1")]')->length === 0);
+check('у «Без статуса» нет булавки (пустой статус не закрепить)',
+    $x->query('//li[contains(@class,"sb-row--empty")]//button[contains(@class,"sb-pin")]')->length === 0);
+check('переключатель темы: три режима', $x->query('//div[contains(@class,"sb-seg")]/button[@data-theme-mode]')->length === 3);
+check('цвет точки — токен --st-*', preg_match_all('/style="--c: var\(--st-[a-z]+\)"/', $html) === 5);
+
+echo "── Подсветка по адресу (до JS)\n";
+$x = domOf(renderSidebar($data));
+check('без фильтра — «Аккаунты»', $x->query('//*[@id="sbAll"][@aria-current="page"]')->length === 1
+    && $x->query('//button[contains(@class,"sb-status")][@aria-current]')->length === 0);
+$x = domOf(renderSidebar($data, ['status' => ['sold']]));
+check('status[]=sold — подсвечен sold', $x->query('//button[@data-status="sold"][@aria-current="true"]')->length === 1
+    && $x->query('//*[@id="sbAll"][@aria-current]')->length === 0);
+$x = domOf(renderSidebar($data, ['empty_status' => '1']));
+check('empty_status — подсвечен «Без статуса»', $x->query('//button[@data-status=""][@aria-current="true"]')->length === 1);
+$x = domOf(renderSidebar($data, ['status' => [['x']]]));
+check('мусор в адресе не роняет колонку', $x->query('//*[@id="sbAll"]')->length === 1);
+
+echo "── Без данных партиал не падает\n";
+$html = renderSidebar([]);
+$x = domOf($html);
+check('пустая колонка рисуется', $x->query('//aside[@id="macSidebar"]')->length === 1
+    && $x->query('//button[contains(@class,"sb-status")]')->length === 0);
+check('одна таблица — без выпадающего списка', $x->query('//*[contains(@class,"sb-tables-menu")]')->length === 0);
+
+echo "── Подключение\n";
+$template = src('templates/dashboard.php');
+check('колонка подключена в главной', strpos($template, "partials/dashboard/sidebar.php") !== false);
+check('материал включён только на главной (html.mac-ui)', preg_match('/<html[^>]*class="mac-ui"/', $template) === 1);
+foreach (['templates/favorites.php', 'templates/trash.php', 'login.php', 'view.php'] as $other) {
+    check("на {$other} материала пока нет", strpos(src($other), 'mac-ui') === false);
+}
+check('скрипт в <head> ставит data-theme-mode до отрисовки', strpos($template, "setAttribute('data-theme-mode'") !== false);
+
+require_once $ROOT . '/includes/AssetBundles.php';
+$bundles = AssetBundles::all();
+$css = $bundles['core.css'];
+check('core-mac.css — последним в core.css (перебивает тёмную тему и телефонный слой)', end($css) === 'assets/css/core-mac.css');
+$sync = $bundles['dashboard.sync.js'];
+$pos = function ($f) use ($sync) { $i = array_search($f, $sync, true); return $i === false ? -1 : $i; };
+$side = $pos('assets/js/modules/sidebar.js');
+check('sidebar.js в бандле', $side >= 0);
+check('sidebar.js после status-filter.js и status-changes.js, до dashboard-main.js',
+    $side > $pos('assets/js/modules/status-filter.js') && $side > $pos('assets/js/modules/status-changes.js')
+    && $side < $pos('assets/js/modules/dashboard-main.js'));
+$main = src('assets/js/modules/dashboard-main.js');
+check('колонка запускается из dashboard-main.js после «что изменилось»',
+    strpos($main, 'window.DashboardSidebar.init()') !== false
+    && strpos($main, 'window.DashboardSidebar.init()') > strpos($main, 'window.DashboardStatusChanges.init()'));
+$refresh = src('assets/js/modules/dashboard-refresh.js');
+$apply = substr($refresh, (int)strpos($refresh, 'function applyStatsToDom'), 4000);
+check('после обновления счётчиков колонка получает числа', strpos($apply, 'DashboardSidebar.update(data.byStatus') !== false);
+
+echo "── Связи с соседними модулями\n";
+$filter = src('assets/js/modules/status-filter.js');
+foreach (['selectOnlyStatus', 'clearStatuses', 'togglePinStatus', 'pinnedStatuses', 'statusesInUrl'] as $fn) {
+    check("DashboardStatusFilter.{$fn} отдаётся наружу", preg_match('/window\.DashboardStatusFilter = \{[^}]*\b' . $fn . '\b/s', $filter) === 1);
+}
+check('список фильтра сообщает о смене закреплённых', substr_count($filter, 'notifyQuick()') >= 3);
+check('«что изменилось» сообщает колонке', strpos(src('assets/js/modules/status-changes.js'), "'dashboard:status-changes'") !== false);
+$theme = src('assets/js/theme-toggle.js');
+check('тема ставит data-theme-mode и сообщает колонке',
+    strpos($theme, "setAttribute('data-theme-mode'") !== false && strpos($theme, "'dashboard:theme-change'") !== false);
+$module = src('assets/js/modules/sidebar.js');
+check('модуль без innerHTML (имена статусов — из базы)', strpos($module, 'innerHTML') === false);
+
+echo "── Вид (core-mac.css)\n";
+$mac = src('assets/css/core-mac.css');
+check('колонка скрыта по умолчанию', preg_match('/html\.mac-ui \.sb \{ display: none; \}/', $mac) === 1);
+check('колонка видна только от 1200px', preg_match('/@media \(min-width: 1200px\) \{\s*html\.mac-ui \.sb \{ display: flex; \}/', $mac) === 1);
+check('поле поиска без белой подложки общих полей',
+    preg_match('/\.sb-search input \{[^}]*background: transparent !important/s', $mac) === 1);
+check('уважает «уменьшить прозрачность»', strpos($mac, 'prefers-reduced-transparency: reduce') !== false);
+check('нет синих и фиолетовых оттенков Tailwind из старой палитры',
+    !preg_match('/#(2563eb|3b82f6|1d4ed8|6366f1|4f46e5|8b5cf6|7c3aed)/i', $mac));
+
+echo "\n";
+if ($failures > 0) {
+    echo "ПРОВАЛ: $failures (пройдено $passed)\n";
+    exit(1);
+}
+echo "OK: $passed проверок\n";
+exit(0);
