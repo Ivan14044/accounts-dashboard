@@ -173,6 +173,27 @@ if (!$rafRanges) {
     }
 }
 
+// ── Инвариант 1б: чипы перерисовываются ДО таблицы ──────────────────────────
+// Найдено замером 05.12.2026 (профиль щелчка по статусу в колонке, процессор
+// замедлен вчетверо): reconcileFilterChips() меряет чипы getBoundingClientRect
+// для плавного сдвига, а вызывался ПОСЛЕ updateRows() — то есть когда в
+// таблице уже лежали 2 550 новых ячеек. Каждый замер заставлял браузер
+// разложить всю страницу посреди кадра: 112 мс из ~260 мс всей перерисовки.
+// Чипам данные таблицы не нужны (они строятся из адреса), поэтому порядок
+// «чипы → таблица» даёт тот же результат без лишней раскладки.
+$applyAt = strpos($refreshCode, 'function applyDataToDom(');
+$applyBody = $applyAt === false ? '' : substr($refreshCode, $applyAt, 6000);
+$chipsAt = strpos($applyBody, 'renderActiveFiltersFromUrl(');
+$rowsAt  = strpos($applyBody, 'updateRows(');
+if ($applyAt !== false && $chipsAt !== false && $rowsAt !== false && $chipsAt < $rowsAt) {
+    $passed++;
+    echo "  [OK]   чипы перерисовываются до таблицы — замер чипов не раскладывает новую таблицу\n";
+} else {
+    $failures++;
+    echo "  [FAIL] в applyDataToDom() чипы (renderActiveFiltersFromUrl) идут после updateRows() —\n"
+        . "         замер чипов заставит браузер разложить всю новую таблицу посреди кадра\n";
+}
+
 // ── Инвариант 2: крестик на chip обрабатывается ровно одним путём ───────────
 $filtersRel = 'templates/partials/dashboard/filters.php';
 $filtersHtml = file_get_contents($ROOT . '/' . $filtersRel);

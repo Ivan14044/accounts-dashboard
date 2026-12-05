@@ -1,6 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
   <!-- Значок «Кольцо» (выбран владельцем 05.12.2026). Тот же рисунок —
-       SidebarModel::brandMarkSvg() в колонке и шапке главной. -->
+       SidebarModel::brandMarkSvg() в колонке и шапке главной. Сегменты —
+       цвета статусов; с 05.12.2026 тёплые, без зелёного и мятного. -->
   <defs>
     <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#4c4c52"/>
@@ -9,11 +10,11 @@
   </defs>
   <rect width="64" height="64" rx="14" fill="url(#g)"/>
   <g fill="none" stroke-width="5" transform="rotate(-90 32 32)">
-    <circle cx="32" cy="32" r="18" stroke="#30d158" stroke-dasharray="30 83.1"/>
-    <circle cx="32" cy="32" r="18" stroke="#63e6e2" stroke-dasharray="24 89.1" stroke-dashoffset="-33.5"/>
-    <circle cx="32" cy="32" r="18" stroke="#e0b04f" stroke-dasharray="20 93.1" stroke-dashoffset="-61"/>
-    <circle cx="32" cy="32" r="18" stroke="#ff9f0a" stroke-dasharray="14 99.1" stroke-dashoffset="-84.5"/>
-    <circle cx="32" cy="32" r="18" stroke="#ac8e68" stroke-dasharray="7.6 105.5" stroke-dashoffset="-102"/>
+    <circle cx="32" cy="32" r="18" stroke="#f0b445" stroke-dasharray="30 83.1"/>
+    <circle cx="32" cy="32" r="18" stroke="#ec8644" stroke-dasharray="24 89.1" stroke-dashoffset="-33.5"/>
+    <circle cx="32" cy="32" r="18" stroke="#e5968c" stroke-dasharray="20 93.1" stroke-dashoffset="-61"/>
+    <circle cx="32" cy="32" r="18" stroke="#d4b98c" stroke-dasharray="14 99.1" stroke-dashoffset="-84.5"/>
+    <circle cx="32" cy="32" r="18" stroke="#b38b67" stroke-dasharray="7.6 105.5" stroke-dashoffset="-102"/>
   </g>
   <circle cx="32" cy="28.2" r="4.6" fill="#f5f5f7"/>
   <path d="M23.6 41.6a8.4 7.2 0 0 1 16.8 0z" fill="#f5f5f7"/>

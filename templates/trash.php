@@ -25,6 +25,13 @@ $pageTableQuery = $pageTable !== 'accounts' ? '?table=' . urlencode($pageTable) 
       t=m!=='auto'?m:((window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light');
       d.setAttribute('data-bs-theme',t);d.setAttribute('data-theme-mode',m);}catch(e){}})();
   </script>
+  <?php /* Плавная смена страниц «Аккаунты / Избранное / Корзина» (с 05.12.2026).
+           Браузер сменяет страницу мягко, только если правило объявили ОБЕ
+           стороны перехода, поэтому оно здесь, а не в общем файле стилей:
+           вход, журналы и карточка аккаунта открываются мгновенно, как
+           раньше. Колонка стоит на месте — у неё своё имя (core-mac.css,
+           раздел 8). Старые браузеры правило пропускают. */ ?>
+  <style>@view-transition { navigation: auto; } @media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }</style>
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">

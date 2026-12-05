@@ -512,14 +512,14 @@ function initTransferModal() {
     
     if (lines.length > maxLines) {
       if (typeof showToast === 'function') {
-        showToast(`⚠️ Слишком много строк (${lines.length.toLocaleString()}). Максимум ${maxLines.toLocaleString()}`, 'error');
+        showToast(`⚠️ Слишком много строк (${lines.length.toLocaleString('ru-RU')}). Максимум ${maxLines.toLocaleString('ru-RU')}`, 'error');
       }
       return;
     }
     
     if (lines.length > recommendedLines) {
-      const confirmMsg = `⚠️ Вы вставили ${lines.length.toLocaleString()} строк.\n\n` +
-        `Рекомендуется обрабатывать не более ${recommendedLines.toLocaleString()} строк за раз.\n` +
+      const confirmMsg = `⚠️ Вы вставили ${lines.length.toLocaleString('ru-RU')} строк.\n\n` +
+        `Рекомендуется обрабатывать не более ${recommendedLines.toLocaleString('ru-RU')} строк за раз.\n` +
         `При большом объёме обработка может занять 30-60 секунд.\n\n` +
         `Продолжить?`;
       
@@ -542,7 +542,7 @@ function initTransferModal() {
       loadingInfoEl.innerHTML = `
         <div style="font-size:48px;margin-bottom:15px;">⏳</div>
         <div style="font-size:18px;font-weight:600;color:#333;margin-bottom:10px;">Обработка массового переноса</div>
-        <div style="font-size:14px;color:#666;margin-bottom:15px;">Обрабатывается ${lines.length.toLocaleString()} строк...</div>
+        <div style="font-size:14px;color:#666;margin-bottom:15px;">Обрабатывается ${lines.length.toLocaleString('ru-RU')} строк...</div>
         <div style="font-size:12px;color:#999;">Пожалуйста, подождите. Это может занять некоторое время.</div>
         <div id="transferTimer" style="font-size:13px;color:#0d6efd;margin-top:15px;font-weight:500;">Прошло: 0 сек</div>
       `;

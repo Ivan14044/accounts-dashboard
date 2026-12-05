@@ -53,8 +53,8 @@
     <svg class="sparkline" viewBox="0 0 <?= $w ?> <?= $h ?>" preserveAspectRatio="none" aria-hidden="true">
       <defs>
         <linearGradient id="sparkline-gradient" x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.25"/>
-          <stop offset="100%" stop-color="#3b82f6" stop-opacity="0"/>
+          <stop offset="0%" stop-color="currentColor" stop-opacity="0.25"/>
+          <stop offset="100%" stop-color="currentColor" stop-opacity="0"/>
         </linearGradient>
       </defs>
       <path class="sparkline__area" d="<?= e($areaPath) ?>"/>

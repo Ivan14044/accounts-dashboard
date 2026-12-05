@@ -315,6 +315,11 @@
   margin-top: 0;
   overflow: visible;
   pointer-events: none; /* не мешает клику по карточке */
+  /* Заливка под линией (stop-color="currentColor" в stats-cards.php) берёт
+     цвет отсюда — тот же, что у линии и точки. До 05.12.2026 там стоял
+     готовый синий, и на графитовой главной под графиком оставалась синяя
+     полоса. */
+  color: var(--primary-500);
 }
 
 .sparkline__path {

@@ -232,6 +232,16 @@
         // «всего» — это найденное по фильтру, а счётчиков статусов нет вовсе.
         // Их кладёт applyStatsToDom по ответу второй фазы.
 
+        // Чипы — ДО таблицы. Они строятся из адреса, а не из ответа, но для
+        // плавного сдвига меряют себя (getBoundingClientRect). После
+        // updateRows() каждый такой замер заставлял браузер разложить всю новую
+        // таблицу посреди кадра: 112 мс из ~260 мс перерисовки на замедленном
+        // вчетверо процессоре (замер 05.12.2026). Стережёт
+        // tests/test_filter_chip_refresh.php.
+        if (typeof window.renderActiveFiltersFromUrl === 'function') {
+          window.renderActiveFiltersFromUrl();
+        }
+
         // Таблица (основная тяжёлая операция)
         if (window.tableModule && typeof window.tableModule.updateRows === 'function') {
           window.tableModule.updateRows(data);
@@ -268,10 +278,6 @@
 
         if (window.DashboardSelection && typeof window.DashboardSelection.updateSelectedOnPageCounter === 'function') {
           window.DashboardSelection.updateSelectedOnPageCounter();
-        }
-
-        if (typeof window.renderActiveFiltersFromUrl === 'function') {
-          window.renderActiveFiltersFromUrl();
         }
 
         // Скрываем прелоадер после полного обновления DOM

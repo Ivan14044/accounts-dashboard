@@ -236,6 +236,23 @@ $sb = src('assets/js/modules/sidebar.js');
 check('колонка умеет взять числа из ответа (syncCountsFrom)',
     preg_match('/window\.DashboardSidebar = \{[^}]*syncCountsFrom/s', $sb) === 1);
 
+echo "── Плавная смена страниц (с 05.12.2026)\n";
+// Переход между страницами плавный, только если правило объявили ОБЕ
+// стороны. Объявляют его три страницы с колонкой — и только они: вход,
+// журналы и карточка аккаунта открываются мгновенно, как раньше. Колонка
+// стоит на месте (своё имя перехода), иначе она мигала бы вместе со страницей.
+foreach (array('templates/dashboard.php', 'templates/favorites.php', 'templates/trash.php') as $tplRel) {
+    $tpl = src($tplRel);
+    check("{$tplRel}: страница объявляет плавную смену",
+        preg_match('~@view-transition\s*\{\s*navigation:\s*auto~', $tpl) === 1);
+    check("{$tplRel}: при «уменьшить движение» смена мгновенная",
+        preg_match('~prefers-reduced-motion:\s*reduce\)\s*\{\s*@view-transition\s*\{\s*navigation:\s*none~', $tpl) === 1);
+}
+check('правило не стоит в общем файле стилей (иначе плавно открывались бы все страницы)',
+    strpos(src('assets/css/core-mac.css'), '@view-transition') === false);
+check('у колонки своё имя перехода — она не мигает при смене страницы',
+    preg_match('~html\.mac-ui \.sb\s*\{[^}]*view-transition-name:\s*mac-sidebar~', src('assets/css/core-mac.css')) === 1);
+
 echo "\n";
 if ($failures > 0) {
     echo "ПРОВАЛ: $failures (пройдено $passed)\n";

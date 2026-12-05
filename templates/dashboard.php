@@ -18,6 +18,13 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
       t=m!=='auto'?m:((window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light');
       d.setAttribute('data-bs-theme',t);d.setAttribute('data-theme-mode',m);}catch(e){}})();
   </script>
+  <?php /* Плавная смена страниц «Аккаунты / Избранное / Корзина» (с 05.12.2026).
+           Браузер сменяет страницу мягко, только если правило объявили ОБЕ
+           стороны перехода, поэтому оно здесь, а не в общем файле стилей:
+           вход, журналы и карточка аккаунта открываются мгновенно, как
+           раньше. Колонка стоит на месте — у неё своё имя (core-mac.css,
+           раздел 8). Старые браузеры правило пропускают. */ ?>
+  <style>@view-transition { navigation: auto; } @media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }</style>
   <?php /* Скрытые карточки — ДО первой отрисовки.
            cards-hide-sync.js подключён с defer и прячет их уже после того, как
            браузер показал страницу: карточка мелькала и исчезала, а всё ниже неё
@@ -1139,10 +1146,10 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
     }
     .vld-step.active { color: #0d6efd; font-weight: 600; }
     .vld-step.done .vld-step-num {
-      background: #198754;
+      background: var(--success-600);
       color: #fff;
     }
-    .vld-step.done { color: #198754; }
+    .vld-step.done { color: var(--success-600); }
     .vld-step-line {
       flex: 1;
       height: 2px;
@@ -1161,7 +1168,7 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
       height: 100%;
       transition: width .5s cubic-bezier(.4, 0, .2, 1);
     }
-    .vld-ratio-valid { background: #198754; border-radius: 8px 0 0 8px; }
+    .vld-ratio-valid { background: var(--success-600); border-radius: 8px 0 0 8px; }
     .vld-ratio-invalid { background: #dc3545; border-radius: 0 8px 8px 0; }
     .vld-summary-card {
       border-radius: 12px;
@@ -1184,8 +1191,9 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
     .vld-res-ratio-track .vld-ratio-seg {
       transition: width .6s cubic-bezier(.4, 0, .2, 1);
     }
-    .vld-card-valid { background: linear-gradient(135deg, #d1fae5, #a7f3d0); color: #065f46; }
-    .vld-card-valid .vld-icon { background: rgba(5,150,105,.15); color: #059669; }
+    /* «Валидные» — цветом «успеха» (на главной это графит, core-mac.css) */
+    .vld-card-valid { background: linear-gradient(135deg, var(--success-50), var(--success-100)); color: var(--success-700); }
+    .vld-card-valid .vld-icon { background: rgba(var(--bs-success-rgb), .15); color: var(--success-600); }
     .vld-card-invalid { background: linear-gradient(135deg, #fee2e2, #fecaca); color: #991b1b; }
     .vld-card-invalid .vld-icon { background: rgba(220,38,38,.12); color: #dc2626; }
     .vld-card-skipped { background: linear-gradient(135deg, #f3f4f6, #e5e7eb); color: #374151; }

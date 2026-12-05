@@ -1548,7 +1548,7 @@ function animateStatNumbers() {
   const statValues = document.querySelectorAll('.stat-value');
   
   statValues.forEach(valueElement => {
-    const finalNumber = parseInt(valueElement.textContent.replace(/,/g, ''));
+    const finalNumber = parseInt(valueElement.textContent.replace(/[^\d-]/g, ''), 10);
     const duration = 2000; // 2 секунды
     const steps = 60;
     const stepValue = finalNumber / steps;
@@ -1561,10 +1561,10 @@ function animateStatNumbers() {
       const currentValue = Math.floor(stepValue * currentStep);
       
       if (currentStep >= steps) {
-        valueElement.textContent = finalNumber.toLocaleString();
+        valueElement.textContent = finalNumber.toLocaleString('ru-RU');
         clearInterval(timer);
       } else {
-        valueElement.textContent = currentValue.toLocaleString();
+        valueElement.textContent = currentValue.toLocaleString('ru-RU');
       }
     }, duration / steps);
   });
@@ -1588,7 +1588,7 @@ function initStatValues() {
     const n = getElementNumericValue(el);
     el.setAttribute('data-value', String(n));
     // Приводим отображение к локализованному формату без анимации
-    el.textContent = Number(n).toLocaleString();
+    el.textContent = Number(n).toLocaleString('ru-RU');
   });
 }
 
@@ -1603,13 +1603,13 @@ function updateStatValue(el, nextNumber, duration = 600) {
   const animate = (now) => {
     const p = Math.min(1, (now - startTime) / duration);
     const current = Math.round(from + (next - from) * p);
-    el.textContent = Number(current).toLocaleString();
+    el.textContent = Number(current).toLocaleString('ru-RU');
     if (p < 1) {
       el.__animFrameId = requestAnimationFrame(animate);
     } else {
       el.__animFrameId = null;
       el.setAttribute('data-value', String(next));
-      el.textContent = Number(next).toLocaleString();
+      el.textContent = Number(next).toLocaleString('ru-RU');
     }
   };
   el.__animFrameId = requestAnimationFrame(animate);

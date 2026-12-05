@@ -300,7 +300,7 @@
       setWidth('vldRatioValid', pv + '%');
       setWidth('vldRatioInvalid', pi + '%');
       setHTML('vldRatioLabel',
-        '<span style="color:#198754">✓ ' + vCount + ' (' + pv + '%)</span>' +
+        '<span style="color:var(--success-600)">✓ ' + vCount + ' (' + pv + '%)</span>' +
         ' · <span style="color:#dc3545">✗ ' + iCount + ' (' + pi + '%)</span>'
       );
     }

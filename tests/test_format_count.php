@@ -102,6 +102,17 @@ check('после обновления таблицы итог пишется т
     preg_match('/foundTotalTopEl\.textContent = [^;]*toLocaleString\(\'ru-RU\'\)/', $refresh) === 1
     && preg_match('/foundTotalEl\.textContent = [^;]*toLocaleString\(\'ru-RU\'\)/', $refresh) === 1);
 
+echo "── Числа, которые пишет JS главной, — тоже по-русски\n";
+// toLocaleString() без языка берёт язык БРАУЗЕРА: в Хроме на английском
+// карточка «Всего» сразу после загрузки становилась «4,197» — сервер
+// присылал «4 197», а initStatValues() переписывал его по-своему
+// (увидено на снимке стенда в английском браузере 05.12.2026).
+foreach (['assets/js/dashboard-init.js', 'assets/js/modules/dashboard-modals.js'] as $rel) {
+    $src = (string)file_get_contents($ROOT . '/' . $rel);
+    $bare = preg_match_all('/toLocaleString\(\s*\)/', $src);
+    check("{$rel}: нет toLocaleString() без 'ru-RU'", $bare === 0, "найдено: {$bare}");
+}
+
 echo "\n";
 if ($failures > 0) {
     echo "ПРОВАЛ: $failures (пройдено $passed)\n";
