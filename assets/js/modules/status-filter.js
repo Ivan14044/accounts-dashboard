@@ -303,11 +303,14 @@
     return isFinite(v) && v > 0 ? Math.floor(v) : 0;
   }
 
-  /** Как number_format() в PHP: 14319 → «14,319» — так рисует шаблон. */
+  /**
+   * Как format_count() в PHP: 14319 → «14 319» (неразрывный пробел) — так
+   * рисует шаблон и так же пишут карточки (toLocaleString('ru-RU')).
+   */
   function formatCount(n) {
     var v = Math.floor(Number(n));
     if (!isFinite(v) || v < 0) v = 0;
-    return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
   }
 
   var logic = {

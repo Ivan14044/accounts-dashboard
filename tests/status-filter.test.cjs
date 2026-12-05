@@ -217,13 +217,13 @@ test('счётчик «Пустой статус»: сервер присыла�
   assert.equal(l.statusCountFor(null, 'king'), 0);
 });
 
-test('счётчики пишутся с разделителем тысяч, как их рисует сервер', () => {
+test('счётчики пишутся с разделителем тысяч по-русски — неразрывным пробелом, как рисует сервер (format_count)', () => {
   const l = logic();
-  assert.equal(l.formatCount(14319), '14,319');
-  assert.equal(l.formatCount(1024), '1,024');
+  assert.equal(l.formatCount(14319), '14\u00a0319');
+  assert.equal(l.formatCount(1024), '1\u00a0024');
   assert.equal(l.formatCount(26), '26');
   assert.equal(l.formatCount(0), '0');
-  assert.equal(l.formatCount('7632'), '7,632');
+  assert.equal(l.formatCount('7632'), '7\u00a0632');
   assert.equal(l.formatCount(undefined), '0');
 });
 
@@ -285,5 +285,5 @@ test('обновление таблицы обновляет счётчики в
   const document = { querySelectorAll: sel => (sel === '.status-count' ? els : []) };
   const api = load({ document });
   api.updateCounts({ '': 436, king: 26, perechek_new: 14319 });
-  assert.deepEqual(els.map(e => e.textContent), ['436', '26', '14,319', '0']);
+  assert.deepEqual(els.map(e => e.textContent), ['436', '26', '14\u00a0319', '0']);
 });

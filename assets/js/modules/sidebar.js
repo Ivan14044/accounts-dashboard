@@ -75,8 +75,20 @@
     return { all: !Object.keys(selected).length, selected: selected };
   }
 
+  /**
+   * Число по-русски: 147137 → «147 137» (неразрывный пробел) — как
+   * format_count() на сервере и toLocaleString('ru-RU') на карточках.
+   * Отрицательное и мусор — «0».
+   */
+  function formatCount(n) {
+    var v = Math.floor(Number(n));
+    if (!isFinite(v) || v < 0) v = 0;
+    return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
+  }
+
+  /** Значок изменения: «+12», «−3» (настоящий минус), разряды — как formatCount. */
   function formatDelta(n) {
-    return (n > 0 ? '+' : '−') + String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return (n > 0 ? '+' : '−') + formatCount(Math.abs(n));
   }
 
   // ── DOM ────────────────────────────────────────────────────────────────
@@ -221,7 +233,7 @@
       var badge = document.createElement('span');
       badge.className = 'sb-delta ' + (c.delta > 0 ? 'is-up' : 'is-down');
       badge.textContent = formatDelta(c.delta);
-      badge.title = 'С прошлого просмотра: было ' + c.before + ', стало ' + c.after;
+      badge.title = 'С прошлого просмотра: было ' + formatCount(c.before) + ', стало ' + formatCount(c.after);
       var count = btn.querySelector('.sb-count');
       btn.insertBefore(badge, count);
     });
@@ -290,7 +302,7 @@
     });
     var totalEl = document.getElementById('sbTotal');
     if (totalEl && typeof total === 'number' && isFinite(total)) {
-      totalEl.textContent = String(Math.floor(total)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+      totalEl.textContent = formatCount(total);
     }
   }
 
@@ -341,6 +353,6 @@
   window.DashboardSidebar = {
     init: init,
     update: update,
-    logic: { shares: shares, activeFrom: activeFrom, formatDelta: formatDelta }
+    logic: { shares: shares, activeFrom: activeFrom, formatCount: formatCount, formatDelta: formatDelta }
   };
 })();

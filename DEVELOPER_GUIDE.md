@@ -150,6 +150,11 @@ $rows = Database::getInstance()->prepare("SELECT * FROM accounts WHERE status = 
     `DashboardSidebar.update(byStatus, total)` из `applyStatsToDom()`
     пересчитывает полоски. Стерегут `tests/sidebar.test.cjs`,
     `tests/test_sidebar_model.php`, `tests/test_sidebar_markup.php`.
+  - Числа на главной пишутся по-русски — разряды через неразрывный пробел:
+    на сервере `format_count()` из `includes/Utils.php` (не `number_format()`,
+    тот ставит запятую), в JS — `formatCount()` в `status-filter.js` и
+    `sidebar.js`, `countLabel()` в `status-picker.js`. Правило одно, потому что
+    JS переписывает числа, нарисованные сервером, после каждого обновления.
   - Тема: в `dashboard-theme` всегда конкретная тема (`light`/`dark`) — её
     читают загрузочные скрипты девяти страниц, не знающих про режим. Режим
     «как в системе» — отдельный ключ `dashboard-theme-mode`

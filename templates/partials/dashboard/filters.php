@@ -1,3 +1,4 @@
+<?php require_once __DIR__ . '/../../../includes/Utils.php'; /* e(), format_count() — партиал самодостаточен */ ?>
   <!-- Фильтры (Современный дизайн) -->
   <div class="filters-modern">
     <!-- Заголовок -->
@@ -348,7 +349,7 @@
                   <label class="form-check-label w-100 d-flex justify-content-between align-items-center" for="status_empty" title="Показать только аккаунты без статуса">
                     <span><i class="fas fa-exclamation-triangle text-warning me-1"></i>Пустой статус</span>
                     <span class="badge bg-warning status-count" data-status="__empty__">
-                      <?= isset($byStatus['']) ? number_format($byStatus['']) : 0 ?>
+                      <?= isset($byStatus['']) ? format_count($byStatus['']) : 0 ?>
                     </span>
                   </label>
                 </div>
@@ -376,7 +377,7 @@
                   <input class="form-check-input status-checkbox" type="checkbox" value="<?= e($st) ?>" id="<?= e($stId) ?>" name="status[]" title="Добавить к выбранным" <?= in_array($st, $statusArray, true) ? 'checked' : '' ?>>
                   <label class="form-check-label w-100 d-flex justify-content-between align-items-center" for="<?= e($stId) ?>" title="Показать только этот статус">
                     <span class="status-name"><?= e($st) ?></span>
-                    <span class="badge bg-secondary status-count" data-status="<?= e($st) ?>"><?= isset($byStatus[$st]) ? number_format($byStatus[$st]) : 0 ?></span>
+                    <span class="badge bg-secondary status-count" data-status="<?= e($st) ?>"><?= isset($byStatus[$st]) ? format_count($byStatus[$st]) : 0 ?></span>
                   </label>
                   <button type="button" class="status-pin-btn" aria-pressed="false" aria-label="Закрепить статус <?= e($st) ?>" title="Закрепить наверху"><i class="fas fa-thumbtack" aria-hidden="true"></i></button>
                 </div>

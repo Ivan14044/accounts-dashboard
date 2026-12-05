@@ -57,7 +57,10 @@ test('значок: знак и разряды как на карточках', 
   const l = logic();
   assert.equal(l.formatDelta(12), '+12');
   assert.equal(l.formatDelta(-3), '−3', 'настоящий минус, не дефис');
-  assert.equal(l.formatDelta(1234567), '+1,234,567');
+  assert.equal(l.formatDelta(1234567), '+1\u00a0234\u00a0567', 'разряды — неразрывным пробелом, как toLocaleString(\'ru-RU\') на карточках');
+  assert.equal(l.formatCount(147137), '147\u00a0137', 'число в строке — так же, как на карточке «Всего»');
+  assert.equal(l.formatCount(-5), '0');
+  assert.equal(l.formatCount('x'), '0');
 });
 
 test('модуль не пишет в разметку строками (имена статусов — из базы)', () => {

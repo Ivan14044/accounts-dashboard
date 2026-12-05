@@ -151,10 +151,10 @@ test('недавние: запомнить применённый, новый н
 
 // ── Число аккаунтов рядом со статусом ──────────────────────────────────
 
-test('число рядом со статусом — как в фильтре статусов: «14,319», нет данных — 0', () => {
+test('число рядом со статусом — как в фильтре статусов: «14 319» (неразрывный пробел), нет данных — 0', () => {
   const l = load();
   const counts = { perechek_new: 14319, king: 6, '': 436 };
-  assert.equal(l.countLabel(counts, 'perechek_new'), '14,319');
+  assert.equal(l.countLabel(counts, 'perechek_new'), '14\u00a0319');
   assert.equal(l.countLabel(counts, 'king'), '6');
   assert.equal(l.countLabel(counts, 'нет_такого'), '0');
   assert.equal(l.countLabel(null, 'king'), '0');
