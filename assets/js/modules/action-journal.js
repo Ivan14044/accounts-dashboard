@@ -16,9 +16,9 @@
  *   - имени входа в базу: сервер его в список не кладёт (половина строки
  *     подключения).
  *
- * Время: created_at записан часами базы, поэтому «N мин назад» считается от
- * server_now из того же ответа, а не от часов браузера (пояса могут не
- * совпадать).
+ * Время: created_at записан часами базы. «N мин назад» считается от
+ * server_now из того же ответа, а часы («сегодня в 11:27») переводятся в
+ * пояс браузера — см. formatWhen().
  *
  * Тостов модуль не показывает: итог отмены — плашкой в самой панели (тосты
  * встают в тот же угол и закрывали бы её). Пока панель открыта, undo.js тоже
@@ -88,28 +88,51 @@
     return (n < 10 ? '0' : '') + n;
   }
 
+  /** Настенные часы браузера как миллисекунды UTC (в той же «системе», что parseDbTime). */
+  function localWallMs() {
+    var d = new Date();
+    return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds());
+  }
+
   /**
    * «только что», «12 мин назад», «сегодня в 09:41», «вчера в 18:02»,
-   * «03.12 в 14:15», «03.12.2025 в 14:15». Без server_now — просто дата.
+   * «03.12 в 14:15», «03.12.2025 в 14:15».
+   *
+   * created_at и server_now — часы базы, а у базы свой пояс (на рабочей
+   * панели 05.12.2026: база UTC+2, браузер владельца UTC+7). Поэтому:
+   *   - «N мин назад» — разница created_at и server_now, пояс не важен;
+   *   - часы и «сегодня/вчера» — по часам человека: к времени базы
+   *     прибавляется разница поясов (local − server_now), округлённая до
+   *     15 минут, чтобы секундный разнобой часов не сдвигал минуты.
+   * Без server_now — дата и время как записаны в базе.
+   *
+   * @param {string} createdAt   'Y-m-d H:i:s' по часам базы
+   * @param {?string} serverNow  'Y-m-d H:i:s' по часам базы
+   * @param {number} localNowMs  Часы браузера, см. localWallMs()
    */
-  function formatWhen(createdAt) {
+  function formatWhen(createdAt, serverNow, localNowMs) {
     var t = parseDbTime(createdAt);
     if (!t) return String(createdAt || '');
-    var clock = pad(t.h) + ':' + pad(t.mi);
     var now = parseDbTime(serverNow);
-    if (!now) return pad(t.d) + '.' + pad(t.mo) + '.' + t.y + ' в ' + clock;
+    if (!now) return pad(t.d) + '.' + pad(t.mo) + '.' + t.y + ' в ' + pad(t.h) + ':' + pad(t.mi);
 
     var diff = Math.round((now.ms - t.ms) / 1000);
     if (diff >= 0 && diff < 60) return 'только что';
     if (diff >= 0 && diff < 3600) return Math.floor(diff / 60) + ' мин назад';
 
+    var step = 15 * 60 * 1000;
+    var shift = Math.round((localNowMs - now.ms) / step) * step;
+    var at = new Date(t.ms + shift);
+    var today = new Date(localNowMs);
+    var clock = pad(at.getUTCHours()) + ':' + pad(at.getUTCMinutes());
     var dayMs = 86400000;
-    var today = Date.UTC(now.y, now.mo - 1, now.d);
-    var thatDay = Date.UTC(t.y, t.mo - 1, t.d);
-    if (thatDay === today) return 'сегодня в ' + clock;
-    if (thatDay === today - dayMs) return 'вчера в ' + clock;
-    if (t.y === now.y) return pad(t.d) + '.' + pad(t.mo) + ' в ' + clock;
-    return pad(t.d) + '.' + pad(t.mo) + '.' + t.y + ' в ' + clock;
+    var atDay = Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate());
+    var todayDay = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
+    var dm = pad(at.getUTCDate()) + '.' + pad(at.getUTCMonth() + 1);
+    if (atDay === todayDay) return 'сегодня в ' + clock;
+    if (atDay === todayDay - dayMs) return 'вчера в ' + clock;
+    if (at.getUTCFullYear() === today.getUTCFullYear()) return dm + ' в ' + clock;
+    return dm + '.' + at.getUTCFullYear() + ' в ' + clock;
   }
 
   function el(tag, className, text) {
@@ -179,7 +202,7 @@
     var main = el('div', 'action-journal__main');
     main.appendChild(el('div', 'action-journal__desc', action.description || 'Операция'));
     var meta = el('div', 'action-journal__meta');
-    meta.appendChild(el('span', null, formatWhen(action.created_at)));
+    meta.appendChild(el('span', null, formatWhen(action.created_at, serverNow, localWallMs())));
     if (action.affected_count > 0) {
       meta.appendChild(el('span', null, formatNumber(action.affected_count) + ' ' +
         plural(action.affected_count, 'строка', 'строки', 'строк')));
@@ -414,5 +437,11 @@
     }
   }
 
-  window.DashboardActionJournal = { init: init, open: open, refresh: refresh };
+  window.DashboardActionJournal = {
+    init: init,
+    open: open,
+    refresh: refresh,
+    // Чистая логика — для tests/action-journal.test.cjs
+    logic: { formatWhen: formatWhen }
+  };
 })();
