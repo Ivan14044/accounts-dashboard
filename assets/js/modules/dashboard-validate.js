@@ -20,7 +20,11 @@
   var BATCH_SIZE  = 1000;  // элементов за один /check запрос (= VALIDATE_CHECK_MAX_ITEMS)
   var CONCURRENCY = 1;     // СТРОГО 1 — иначе НАШ nginx отдаёт 429 (не внешний API)
   var PREP_LIMIT  = 2000;  // лимит prepare за одну страницу
-  var ACTION_BATCH = 1000; // лимит ID за один запрос действия
+  // Лимит id за один запрос действия = потолок сервера (Validator::validateIds).
+  // Был 1000: перенос 3000 невалидных становился тремя действиями в журнале,
+  // и «Отменить последнее» возвращало только последнюю тысячу. Сервер сам
+  // идёт частями по 500 в одной транзакции.
+  var ACTION_BATCH = 50000;
 
   // ─── DOM ───────────────────────────────────────────────
   var $ = function (id) { return document.getElementById(id); };
@@ -645,6 +649,8 @@
   // ─── Действия ──────────────────────────────────────────
   function sendInBatches(url, ids, extraFields) {
     var totalAffected = 0;
+    var totalAlready = 0;   // смена статуса: уже стояли в нём (сервер не трогает)
+    var totalMissing = 0;   // нет среди живых: в корзине или удалены
     var errors = [];
     var i = 0;
 
@@ -664,6 +670,10 @@
         if (d.success) {
           // Считаем то, что вернул сервер. Раньше стояло `d.affected || … ||
           // batch.length`: честный ноль превращался в «обработано всё».
+          if (d.summary) {
+            totalAlready += d.summary.already || 0;
+            totalMissing += d.summary.missing || 0;
+          }
           if (typeof d.affected === 'number') totalAffected += d.affected;
           else if (typeof d.deleted_count === 'number') totalAffected += d.deleted_count;
           else totalAffected += batch.length;
@@ -676,7 +686,7 @@
     }
 
     return nextBatch().then(function () {
-      return { totalAffected: totalAffected, errors: errors };
+      return { totalAffected: totalAffected, totalAlready: totalAlready, totalMissing: totalMissing, errors: errors };
     });
   }
 
@@ -713,8 +723,11 @@
           toast('Ошибки: ' + result.errors.join('; '), 'error');
           showActionResult('Перенесено ' + done + ' из ' + ids.length + ' в «' + status + '». Остальные — с ошибкой: ' + result.errors.join('; '), 'error');
         } else {
+          var why = [];
+          if (result.totalAlready) why.push('уже были в нём: ' + result.totalAlready);
+          if (result.totalMissing) why.push('не найдено (в корзине или удалены): ' + result.totalMissing);
           var msg = (isNew ? 'Создан статус «' + status + '», перенесено: ' : 'Перенесено в «' + status + '»: ') +
-            done + (done !== ids.length ? ' из ' + ids.length : '');
+            done + (done !== ids.length ? ' из ' + ids.length : '') + (why.length ? ' (' + why.join(', ') + ')' : '');
           toast(msg, 'success');
           showActionResult(msg + '. Отменить можно кнопкой «Отменить последнее».', 'success');
         }

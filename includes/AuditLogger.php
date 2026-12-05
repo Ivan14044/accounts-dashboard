@@ -15,6 +15,15 @@ class AuditLogger {
     /** Таблица, над которой идёт текущее действие */
     private $currentActionTable = null;
 
+    /**
+     * Не дописалась ли история в последнем logBulkChange(): не подготовился
+     * запрос или упала вставка части строк. Раньше такой сбой молча давал 0,
+     * а изменение данных шло дальше — операция пропадала из журнала.
+     * Вызывающий, которому полнота журнала обязательна, проверяет
+     * {@see lastWriteFailed()} и при сбое откатывает действие {@see abortAction()}.
+     */
+    private $lastWriteFailed = false;
+
     private function __construct() {
         $this->mysqli = Database::getInstance()->getConnection();
         $this->ensureTableExists();
@@ -137,6 +146,41 @@ class AuditLogger {
     }
 
     /**
+     * Не дописалась ли история в последнем {@see logBulkChange()}.
+     *
+     * @return bool true — часть или все строки истории не записаны
+     */
+    public function lastWriteFailed(): bool {
+        return $this->lastWriteFailed;
+    }
+
+    /**
+     * Отменить незавершённое действие целиком: удалить его строки истории и
+     * саму запись в списке действий.
+     *
+     * Нужна, когда изменение данных не состоялось (не дописался журнал или упал
+     * сам UPDATE). Иначе в истории аккаунта остались бы «изменения», которых
+     * не было, а в списке действий — операция, которую нечем отменять.
+     */
+    public function abortAction(): void {
+        if ($this->currentActionId === null) {
+            return;
+        }
+        $actionId = $this->currentActionId;
+        $this->currentActionId = null;
+        $this->currentActionTable = null;
+
+        foreach (['DELETE FROM account_history WHERE action_id = ?', 'DELETE FROM user_actions WHERE id = ?'] as $sql) {
+            $stmt = $this->mysqli->prepare($sql);
+            if ($stmt) {
+                $stmt->bind_param('i', $actionId);
+                $stmt->execute();
+                $stmt->close();
+            }
+        }
+    }
+
+    /**
      * Валидация имени таблицы (как в TableResolver — защита от SQL-инъекций)
      */
     private function isValidTableName(string $name): bool {
@@ -249,6 +293,7 @@ class AuditLogger {
      * @return int Количество записанных логов
      */
     public function logBulkChange(array $accountIds, string $fieldName, $oldValue, $newValue, string $changedBy = null, ?string $tableName = null): int {
+        $this->lastWriteFailed = false;
         if (!$this->enabled || empty($accountIds)) {
             return 0;
         }
@@ -293,11 +338,20 @@ class AuditLogger {
                 $placeholders = implode(',', array_fill(0, count($chunk), '?'));
                 $stmt = $this->mysqli->prepare("SELECT id, `$fieldName` FROM `$tableName` WHERE id IN ($placeholders)");
                 if (!$stmt) {
+                    require_once __DIR__ . '/Logger.php';
+                    Logger::error('Audit log: failed to read old values', ['error' => $this->mysqli->error]);
+                    $this->lastWriteFailed = true;
                     return 0;
                 }
                 $stmt->bind_param(str_repeat('i', count($chunk)), ...$chunk);
-                $stmt->execute();
-                $result = $stmt->get_result();
+                $result = $stmt->execute() ? $stmt->get_result() : false;
+                if (!$result) {
+                    require_once __DIR__ . '/Logger.php';
+                    Logger::error('Audit log: failed to read old values', ['error' => $stmt->error]);
+                    $stmt->close();
+                    $this->lastWriteFailed = true;
+                    return 0;
+                }
                 while ($row = $result->fetch_assoc()) {
                     $oldValues[$row['id']] = $this->valueToString($row[$fieldName] ?? null);
                 }
@@ -348,6 +402,7 @@ class AuditLogger {
      *             список пуст или старое значение совпадает с новым)
      */
     public function logBulkKnownChange(array $accountIds, string $fieldName, $oldValue, $newValue, string $changedBy = null, ?string $tableName = null): int {
+        $this->lastWriteFailed = false;
         if (!$this->enabled || empty($accountIds)) {
             return 0;
         }
@@ -423,6 +478,7 @@ class AuditLogger {
                     'error' => $this->mysqli->error,
                     'chunk_size' => count($chunk),
                 ]);
+                $this->lastWriteFailed = true;
                 continue;
             }
             $stmt->bind_param($types, ...$params);
@@ -434,6 +490,7 @@ class AuditLogger {
                     'error' => $stmt->error,
                     'chunk_size' => count($chunk),
                 ]);
+                $this->lastWriteFailed = true;
             }
             $stmt->close();
         }

@@ -1170,136 +1170,63 @@ document.addEventListener('click', handleDocumentClick, { passive: false });
           body: JSON.stringify({ ids: [], csrf: (window.DashboardConfig && window.DashboardConfig.csrfToken) || '' })
         });
       } 
-      // Обычный режим - удаление выбранных ID (батчами по 1000)
-      else {
+      // Выбранные строки — ВСЕ одним запросом: одна операция в журнале и одна
+      // отмена. Раньше выбор резался на запросы по 1000, и каждая часть
+      // становилась отдельным действием («Отменить последнее» возвращало
+      // только последнюю тысячу). Сервер сам идёт частями по 500 в одной
+      // транзакции (AccountsRepoIdChunksTrait) и принимает до 50 000 id.
+      let requestedCount = null;
+      if (!(DS && DS.getSelectedAllFiltered())) {
         if (!DS || DS.getSelectedIds().size === 0) {
           logger.warn('⚠️ Попытка удаления без выбранных ID');
           showToast('Не выбрано ни одной записи для удаления', 'warning');
-          btn.disabled = false;
-          btn.innerHTML = originalText;
           return;
         }
-
         const allIds = Array.from(DS.getSelectedIds());
-        const BATCH_SIZE = 1000;
-        const totalCount = allIds.length;
-        let totalDeleted = 0;
-        let batchErrors = 0;
+        requestedCount = allIds.length;
+        logger.debug('🗑️ Удаление ' + requestedCount + ' записей одним запросом');
+        response = await fetch(window.getTableAwareUrl('delete.php'), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest'
+          },
+          body: JSON.stringify({ ids: allIds, csrf: (window.DashboardConfig && window.DashboardConfig.csrfToken) || '' })
+        });
+      }
 
-        logger.group('🗑️ Удаление ' + totalCount + ' записей (батчами по ' + BATCH_SIZE + ')');
+      let data = null;
+      try { data = await response.json(); } catch (e) { data = null; }
 
-        for (let i = 0; i < allIds.length; i += BATCH_SIZE) {
-          const batchIds = allIds.slice(i, i + BATCH_SIZE);
-          const batchNum = Math.floor(i / BATCH_SIZE) + 1;
-          const totalBatches = Math.ceil(allIds.length / BATCH_SIZE);
-
-          // Обновляем текст кнопки с прогрессом
-          if (totalBatches > 1) {
-            btn.innerHTML = '<span class="loader loader-sm loader-white me-2" style="display:inline-block;vertical-align:middle;width:16px;height:16px;border-top-width:2px;border-right-width:2px;"></span>Удаление ' + batchNum + '/' + totalBatches + '...';
-          }
-
-          logger.debug('Батч ' + batchNum + '/' + totalBatches + ': ' + batchIds.length + ' ID');
-
-          try {
-            const resp = await fetch(window.getTableAwareUrl('delete.php'), {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'X-Requested-With': 'XMLHttpRequest'
-              },
-              body: JSON.stringify({ ids: batchIds, csrf: (window.DashboardConfig && window.DashboardConfig.csrfToken) || '' })
-            });
-
-            if (!resp.ok) {
-              logger.error('❌ Батч ' + batchNum + ' HTTP ошибка:', resp.status);
-              batchErrors++;
-              continue;
-            }
-
-            const batchData = await resp.json();
-            if (batchData.success) {
-              totalDeleted += (batchData.deleted_count || 0);
-            } else {
-              logger.error('❌ Батч ' + batchNum + ' ошибка:', batchData.error);
-              batchErrors++;
-            }
-          } catch (batchErr) {
-            logger.error('❌ Батч ' + batchNum + ' сетевая ошибка:', batchErr);
-            batchErrors++;
-          }
-        }
-
-        logger.groupEnd();
-
-        // Результат
-        if (totalDeleted === 0 && batchErrors > 0) {
-          showToast('Ошибка при удалении записей', 'error');
-        } else {
-          if (batchErrors > 0) {
-            showToast('Удалено ' + totalDeleted + ' из ' + totalCount + ' (часть батчей завершилась с ошибкой)', 'warning');
-          } else if (totalDeleted === 0) {
-            showToast('Ни одна запись не была удалена. Возможно, записи уже нет в базе.', 'warning');
-          } else {
-            showToast('Удалено ' + totalDeleted + ' записей', 'success');
-          }
-
-          // Очищаем выбор
-          if (window.DashboardSelection) {
-            window.DashboardSelection.clearSelection();
-            window.DashboardSelection.initCheckboxStates();
-          }
-
-          // Закрываем модалку
-          const modal = bootstrap.Modal.getInstance(getElementById('deleteConfirmModal'));
-          if (modal) {
-            modal.hide();
-          }
-
-          logger.debug('✅ Удаление завершено. Удалено: ' + totalDeleted);
-          await refreshDashboardData();
-        }
-
-        // Пропускаем общую обработку ответа — уже обработано выше
-        btn.disabled = false;
-        btn.innerHTML = originalText;
+      if (!response.ok || !data || !data.success) {
+        const reason = (data && data.error) || ('ошибка сервера, код ' + response.status);
+        logger.error('❌ Удаление не выполнено:', response.status, reason);
+        showToast('Ничего не удалено: ' + reason, 'error');
         return;
       }
 
-      if (!response.ok) {
-        logger.error('❌ HTTP ошибка:', response.status, response.statusText);
-        const text = await response.text();
-        logger.error('Тело ответа:', text);
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-      }
-
-      const data = await response.json();
-
-      if (data.success) {
-        if (data.deleted_count === 0) {
-          showToast('Ни одна запись не была удалена. Возможно, записи уже нет в базе.', 'warning');
-        } else {
-          showToast(data.message, 'success');
-        }
-
-        // Очищаем выбор
-        if (window.DashboardSelection) {
-          window.DashboardSelection.clearSelection();
-          window.DashboardSelection.initCheckboxStates();
-        }
-
-        // Закрываем модалку
-        const modal = bootstrap.Modal.getInstance(getElementById('deleteConfirmModal'));
-        if (modal) {
-          modal.hide();
-        }
-
-        logger.debug('✅ Удаление завершено успешно. Обновляем статистику...');
-
-        await refreshDashboardData();
-        showToast('Удалено ' + (data.deleted_count || 0) + ' записей', 'success');
+      // Честный итог: сколько реально ушло в корзину и почему не все
+      const deleted = data.deleted_count || 0;
+      const fmt = (n) => Number(n).toLocaleString('ru-RU');
+      if (deleted === 0) {
+        showToast('Ни одна запись не удалена: выбранных строк уже нет в таблице (в корзине или удалены).', 'warning');
+      } else if (requestedCount !== null && deleted < requestedCount) {
+        showToast('В корзину: ' + fmt(deleted) + ' из ' + fmt(requestedCount) +
+          '. Остальные ' + fmt(requestedCount - deleted) + ' уже были в корзине или не найдены.', 'success');
       } else {
-        showToast('Ошибка: ' + (data.error || 'Неизвестная ошибка'), 'error');
+        showToast('В корзину: ' + fmt(deleted), 'success');
       }
+
+      if (window.DashboardSelection) {
+        window.DashboardSelection.clearSelection();
+        window.DashboardSelection.initCheckboxStates();
+      }
+      const modal = bootstrap.Modal.getInstance(getElementById('deleteConfirmModal'));
+      if (modal) {
+        modal.hide();
+      }
+      logger.debug('✅ Удаление завершено. Удалено: ' + deleted);
+      await refreshDashboardData();
     } catch (error) {
       logger.error('Error:', error);
       showToast('Ошибка сети при удалении', 'error');

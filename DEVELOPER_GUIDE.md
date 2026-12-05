@@ -62,6 +62,28 @@ $rows = Database::getInstance()->prepare("SELECT * FROM accounts WHERE status = 
 - `config.php` и `auth.php` создают подключение; остальные файлы используют `Database::getInstance()`.
 - Не используйте `global $mysqli` в новом коде.
 
+### Массовые изменения: одним запросом, журнал обязателен
+
+- **Клиент не режет выбор на части.** Смена статуса, удаление, правка поля и
+  действия окна проверки шлют весь выбор одним запросом (сервер принимает до
+  50 000 id — `Validator::validateIds`, сам идёт частями по 500 в одной
+  транзакции — `AccountsRepoIdChunksTrait`). Одна операция = одна строка в
+  `user_actions` = одна отмена. Стережёт `tests/test_bulk_actions_single_request.php`.
+- **Смена статуса — расчёт, потом применение** (`status_update.php`):
+  `preview: true` возвращает сводку `BulkStatusPlanner` (requested / found /
+  missing / already / change / from / fingerprint) и ничего не меняет;
+  `expect: <fingerprint>` применяет, только если набор не изменился, иначе
+  HTTP 409 `code: plan_changed` со свежей сводкой. Без `expect` применяет сразу
+  (старые вызовы). Меняются только строки, чей статус строго (`===`) отличается
+  от целевого.
+- **Сбой журнала = отказ, а не молчаливый успех.** `AccountsService::applyStatusPlan()`
+  проверяет `AuditLogger::lastWriteFailed()` и при сбое зовёт `abortAction()`
+  (удаляет строки истории и саму операцию) и бросает исключение — статус не
+  меняется. Упал UPDATE — тоже `abortAction()`. Новые массовые операции
+  делайте по этому образцу; старые `updateStatus()/updateStatusByFilter()`
+  остались для переноса и утилит и ошибки журнала по-прежнему глотают.
+  Стережёт `tests/integration_bulk_status_mysql.php`.
+
 ## JavaScript модули
 
 ### Порядок загрузки скриптов и бандлы

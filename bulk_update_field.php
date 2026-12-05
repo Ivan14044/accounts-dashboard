@@ -51,6 +51,11 @@ try {
     
     // Безопасное чтение JSON с ограничением размера
     $input = read_json_input(1048576); // 1MB максимум
+    // Окно шлёт весь выбор одним запросом (до 50 000 id) — сервер идёт частями
+    // по 500 в одной транзакции, на медленном хостинге это может занять минуту
+    if (function_exists('set_time_limit')) {
+        set_time_limit(300);
+    }
     if (!is_array($input)) {
         throw new InvalidArgumentException('Invalid input');
     }
