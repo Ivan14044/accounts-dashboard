@@ -59,7 +59,30 @@ function initializeTrash() {
         // все сообщения корзины, кроме ошибок, молча пропадали (проверено 15.09.2026).
         if (typeof showToast === 'function') showToast(message, type);
         else if (window.Toast && typeof window.Toast.show === 'function') window.Toast.show(message, { type: type });
-        else if (type === 'error') alert(message);
+        else if (type === 'error' && window.DashboardDialogs) window.DashboardDialogs.alert({ title: message });
+    }
+
+    /**
+     * Вопрос «да / нет» в своём окне (modules/dialogs.js) вместо системного
+     * confirm. Обработчики, которые спрашивают, стали async: сначала ответ,
+     * потом действие. Пока окно открыто, страница под ним не принимает ни
+     * щелчков, ни клавиш — как и при системном окошке.
+     */
+    function ask(opts) {
+        return window.DashboardDialogs.confirm(opts);
+    }
+
+    /**
+     * Необратимое удаление спрашиваем ДВАЖДЫ — как раньше шли два системных
+     * вопроса подряд: второй шаг ловит машинальное «да» на первом. Оба окна
+     * «опасные»: красная кнопка, а фокус стоит на «Отмена», чтобы случайный
+     * Enter ничего не удалил.
+     *
+     * @returns {Promise<boolean>} true — только если подтверждены оба шага.
+     */
+    async function askTwice(first, second) {
+        if (!(await ask(Object.assign({ danger: true, confirmText: 'Удалить навсегда' }, first)))) return false;
+        return ask(Object.assign({ danger: true, confirmText: 'Да, удалить навсегда' }, second));
     }
 
     /**
@@ -174,27 +197,32 @@ function initializeTrash() {
     // ─────────────────────────────────────────────────────────────────────────
 
     if (restoreSelectedBtn) {
-        listen(restoreSelectedBtn, 'click', function() {
+        listen(restoreSelectedBtn, 'click', async function() {
             if (restoreSelectedBtn.disabled) return;
 
             if (filterMode) {
-                if (!confirm('Восстановить все ' + formatCount(cfg.filteredTotal) + ' аккаунт(ов) по текущему фильтру?')) return;
+                if (!(await ask({
+                    title: 'Восстановить все ' + formatCount(cfg.filteredTotal) + ' аккаунт(ов) по текущему фильтру?',
+                    confirmText: 'Восстановить'
+                }))) return;
                 restoreSelectedBtn.disabled = true;
                 runMutation(() => restoreByFilter());
                 return;
             }
 
             if (selectedIds.size === 0) return;
-            if (!confirm('Восстановить ' + formatCount(selectedIds.size) + ' аккаунт(ов)?')) return;
+            // Список берём ДО вопроса: что человек подтвердил, то и восстановится.
+            const ids = Array.from(selectedIds);
+            if (!(await ask({ title: 'Восстановить ' + formatCount(ids.length) + ' аккаунт(ов)?', confirmText: 'Восстановить' }))) return;
             restoreSelectedBtn.disabled = true;
-            runMutation(() => restoreAccounts(Array.from(selectedIds)));
+            runMutation(() => restoreAccounts(ids));
         });
     }
 
     document.querySelectorAll('.restore-btn').forEach(btn => {
-        listen(btn, 'click', function() {
+        listen(btn, 'click', async function() {
             const id = parseInt(this.dataset.id, 10);
-            if (!confirm('Восстановить этот аккаунт?')) return;
+            if (!(await ask({ title: 'Восстановить этот аккаунт?', confirmText: 'Восстановить' }))) return;
             runMutation(() => restoreAccounts([id]));
         });
     });
@@ -254,7 +282,7 @@ function initializeTrash() {
     // ─────────────────────────────────────────────────────────────────────────
 
     if (deletePermanentlyBtn) {
-        listen(deletePermanentlyBtn, 'click', function() {
+        listen(deletePermanentlyBtn, 'click', async function() {
             if (deletePermanentlyBtn.disabled) return;
 
             if (filterMode) {
@@ -268,18 +296,24 @@ function initializeTrash() {
             }
 
             if (selectedIds.size === 0) return;
-            if (!confirm('ВНИМАНИЕ! Вы уверены, что хотите окончательно удалить ' + formatCount(selectedIds.size) + ' аккаунт(ов)?\n\nЭто действие нельзя отменить!')) return;
-            if (!confirm('Это действие невозможно отменить. Вы действительно уверены?')) return;
+            // Список берём ДО вопросов: что человек подтвердил, то и удалится.
+            const ids = Array.from(selectedIds);
+            if (!(await askTwice(
+                { title: 'Удалить навсегда ' + formatCount(ids.length) + ' аккаунт(ов)?', message: 'Это действие нельзя отменить.' },
+                { title: 'Вы действительно уверены?', message: 'Вернуть удалённые аккаунты будет невозможно.' }
+            ))) return;
             deletePermanentlyBtn.disabled = true;
-            runMutation(() => deletePermanently(Array.from(selectedIds)));
+            runMutation(() => deletePermanently(ids));
         });
     }
 
     document.querySelectorAll('.delete-permanent-btn').forEach(btn => {
-        listen(btn, 'click', function() {
+        listen(btn, 'click', async function() {
             const id = parseInt(this.dataset.id, 10);
-            if (!confirm('ВНИМАНИЕ! Вы уверены, что хотите окончательно удалить этот аккаунт?\n\nЭто действие нельзя отменить!')) return;
-            if (!confirm('Это действие невозможно отменить. Вы действительно уверены?')) return;
+            if (!(await askTwice(
+                { title: 'Удалить этот аккаунт навсегда?', message: 'Это действие нельзя отменить.' },
+                { title: 'Вы действительно уверены?', message: 'Вернуть удалённый аккаунт будет невозможно.' }
+            ))) return;
             runMutation(() => deletePermanently([id]));
         });
     });
@@ -340,10 +374,12 @@ function initializeTrash() {
     // ─────────────────────────────────────────────────────────────────────────
 
     if (emptyTrashBtn) {
-        listen(emptyTrashBtn, 'click', function() {
+        listen(emptyTrashBtn, 'click', async function() {
             if (emptyTrashBtn.disabled) return;
-            if (!confirm('ВНИМАНИЕ! Вы уверены, что хотите окончательно удалить ВСЕ аккаунты из корзины?\n\nЭто действие нельзя отменить!')) return;
-            if (!confirm('Это действие невозможно отменить. Вы действительно уверены, что хотите удалить все аккаунты из корзины?')) return;
+            if (!(await askTwice(
+                { title: 'Удалить навсегда ВСЕ аккаунты из корзины?', message: 'Это действие нельзя отменить.', confirmText: 'Очистить корзину' },
+                { title: 'Вы действительно уверены?', message: 'Корзина будет очищена целиком, вернуть аккаунты будет невозможно.', confirmText: 'Да, очистить корзину' }
+            ))) return;
             emptyTrashBtn.disabled = true;
             runMutation(() => emptyTrash());
         });
@@ -406,8 +442,10 @@ function initializeTrash() {
         listen(purgeOldBtn, 'click', async function() {
             const days = parseInt(retentionDays.value, 10);
             if (isNaN(days) || days < 1) { notify('Укажите корректное число дней (>= 1)', 'error'); return; }
-            if (!confirm('Окончательно удалить ВСЕ записи корзины старше ' + days + ' дн.?\n\nЭто действие необратимо.')) return;
-            if (!confirm('Подтвердите: безвозвратное удаление записей старше ' + days + ' дн.')) return;
+            if (!(await askTwice(
+                { title: 'Удалить навсегда все записи корзины старше ' + days + ' дн.?', message: 'Это действие необратимо.' },
+                { title: 'Подтвердите удаление', message: 'Записи старше ' + days + ' дн. будут удалены безвозвратно.' }
+            ))) return;
 
             await runMutation(async () => {
                 purgeOldBtn.disabled = true;

@@ -195,10 +195,14 @@ class FavoritesManager {
             this.updateFavoritesUI(accountId);
             
             const errorMessage = error.message || 'Ошибка при обновлении избранного';
+            // На главной и на странице аккаунта есть showToast, в избранном —
+            // только экземпляр window.Toast (toast.js). Системного окошка нет.
             if (typeof window.showToast === 'function') {
                 window.showToast(errorMessage, 'error');
-            } else {
-                alert(errorMessage);
+            } else if (window.Toast && typeof window.Toast.show === 'function') {
+                window.Toast.show(errorMessage, { type: 'error' });
+            } else if (window.DashboardDialogs) {
+                window.DashboardDialogs.alert({ title: errorMessage });
             }
         } finally {
             // Убираем из списка обрабатываемых

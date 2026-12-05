@@ -178,8 +178,13 @@ class SavedFiltersManager {
     /**
      * Показ диалога сохранения фильтра
      */
-    showSaveDialog() {
-        const name = prompt('Введите название для сохранения фильтра:');
+    async showSaveDialog() {
+        // Своё окно с полем ввода (modules/dialogs.js) вместо системного prompt.
+        const name = await window.DashboardDialogs.prompt({
+            title: 'Сохранить фильтр',
+            label: 'Название фильтра',
+            confirmText: 'Сохранить'
+        });
         if (!name || name.trim() === '') {
             return;
         }
@@ -207,8 +212,8 @@ class SavedFiltersManager {
         if (Object.keys(filters).length === 0) {
             if (typeof window.showToast === 'function') {
                 window.showToast('Нет активных фильтров для сохранения', 'warning');
-            } else {
-                alert('Нет активных фильтров для сохранения');
+            } else if (window.DashboardDialogs) {
+                window.DashboardDialogs.alert({ title: 'Нет активных фильтров для сохранения' });
             }
             return;
         }
@@ -305,7 +310,11 @@ class SavedFiltersManager {
      * Удаление сохранённого фильтра
      */
     async deleteFilter(filterId) {
-        if (!confirm('Удалить этот сохранённый фильтр?')) {
+        if (!(await window.DashboardDialogs.confirm({
+            title: 'Удалить этот сохранённый фильтр?',
+            confirmText: 'Удалить',
+            danger: true
+        }))) {
             return;
         }
         

@@ -193,6 +193,20 @@ $rows = Database::getInstance()->prepare("SELECT * FROM accounts WHERE status = 
     - выбранная строка `<select multiple>` перекрашивается только градиентом
       плюс `-webkit-text-fill-color` — одну заливку Хром игнорирует и
       оставляет системный синий.
+    - вопросы «да / нет», сообщения и ввод одной строки — только через
+      `window.DashboardDialogs` (`assets/js/modules/dialogs.js`, с 06.12.2026):
+      `await DashboardDialogs.confirm({ title, message, confirmText, danger })`,
+      `.alert(...)`, `.prompt(...)`. Системные `confirm()` / `alert()` /
+      `prompt()` в скриптах главной, избранного и корзины запрещены — их вид
+      задаёт браузер (стережёт `tests/test_app_dialogs.php`). Окно — это
+      `<dialog>`, открытый `showModal()`: он в верхнем слое браузера, поэтому
+      встаёт поверх открытого окна Bootstrap и не спорит с ним за фокус.
+      Второе окно Bootstrap поверх первого для вопросов не использовать.
+      Обработчик, который спрашивает, становится `async`; то, над чем
+      выполняется действие (список id), берётся ДО вопроса. Текст в окно
+      попадает только как текст. Необратимое — `danger: true` (красная
+      кнопка, фокус на «Отмена»). Стили — блок `.app-dialog` в
+      `core-components.css` (размеры в `core-mac.css` класть нельзя);
     - таблица внутри окна (`.modal .table`) лежит на листе окна: фон и
       линии — через переменные Bootstrap (`--bs-table-bg`,
       `--bs-table-border-color`), строка с ошибкой — `.table-danger` со

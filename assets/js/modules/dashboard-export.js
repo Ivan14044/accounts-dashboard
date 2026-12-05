@@ -240,7 +240,7 @@
 
     function notify(msg, type) {
         if (typeof window.showToast === 'function') { window.showToast(msg, type || 'info'); }
-        else if (type === 'error') { alert(msg); }
+        else if (type === 'error' && window.DashboardDialogs) { window.DashboardDialogs.alert({ title: msg }); }
     }
 
     function getProgress() {
