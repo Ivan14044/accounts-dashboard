@@ -373,6 +373,13 @@ require_once __DIR__ . '/../includes/AssetBundles.php';
         <?php endif; ?>
       </div>
     </section>
+    <?php /* «Что изменилось с прошлого захода» — текст и показ ведёт
+             modules/status-changes.js; до его запуска строки нет. */ ?>
+    <div class="status-changes" id="statusChanges" role="status" aria-live="polite" hidden>
+      <i class="fas fa-clock-rotate-left status-changes-icon" aria-hidden="true"></i>
+      <span class="status-changes-text" id="statusChangesText"></span>
+      <button type="button" class="btn btn-sm btn-link status-changes-seen" id="statusChangesSeen">Отметить просмотренным</button>
+    </div>
     <!-- Статистические карточки -->
     <?php include __DIR__ . '/partials/dashboard/stats-cards.php'; ?>
     

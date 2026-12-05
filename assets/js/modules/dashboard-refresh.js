@@ -400,6 +400,10 @@
     if (window.DashboardStatusPicker && typeof window.DashboardStatusPicker.updateCounts === 'function') {
       window.DashboardStatusPicker.updateCounts(data.byStatus);
     }
+    // И значки «+12 / −3 с прошлого захода» (modules/status-changes.js).
+    if (window.DashboardStatusChanges) {
+      window.DashboardStatusChanges.update(data.byStatus, data.totals && typeof data.totals.all === 'number' ? data.totals.all : undefined);
+    }
   }
 
   /**

@@ -71,6 +71,13 @@ class DashboardMain {
         logger.warn('⚠️ Модуль DashboardActionJournal не найден');
       }
 
+      // «Что изменилось с прошлого захода»: значки +/− на карточках статусов
+      if (typeof window.DashboardStatusChanges !== 'undefined') {
+        window.DashboardStatusChanges.init();
+      } else if (typeof logger !== 'undefined') {
+        logger.warn('⚠️ Модуль DashboardStatusChanges не найден');
+      }
+
       // «Найти по списку»: вставленные строки → отмеченные аккаунты
       if (typeof window.DashboardFindByList !== 'undefined') {
         window.DashboardFindByList.init();

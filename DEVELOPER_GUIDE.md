@@ -113,6 +113,20 @@ $rows = Database::getInstance()->prepare("SELECT * FROM accounts WHERE status = 
   заменяет `DashboardSelection` целиком. Ничего не пишет в базу. Стерегут
   `tests/test_pasted_list_matcher.php`, `tests/test_find_by_list_markup.php`,
   `tests/integration_find_by_list_mysql.php`.
+- **«Что изменилось с прошлого просмотра»** (`assets/js/modules/status-changes.js`,
+  строка `#statusChanges` в `templates/dashboard.php`). У сервера ничего не
+  спрашивает. Первые числа — `window.__DASHBOARD_CONFIG__.statusCounts` и
+  `totalAll` (`config-script.php`, тот же `byStatus`, что у карточек: вся
+  таблица без фильтра; отдаётся объектом, иначе статусы «0», «1» стали бы
+  индексами массива). Дальше — `DashboardStatusChanges.update(byStatus, total)`
+  из `applyStatsToDom()` в `dashboard-refresh.js`. Снимок —
+  localStorage `dashboard_status_changes:<таблица>`, `{baseline, last}`;
+  перерыв дольше `GAP_MS` (30 мин) делает базой прошлый `last`, внутри захода
+  база не двигается. Снимок в браузере, а не на сервере: все входят под одним
+  входом в базу (см. CLAUDE.md), серверный был бы общим на всех. Значок
+  ставится рядом с числом в `.stat-value-row` (модуль заворачивает в неё
+  `.stat-value`), а не внутрь: число перерисовывают через `textContent`.
+  Стерегут `tests/status-changes.test.cjs` и `tests/test_status_changes_markup.php`.
 
 ## JavaScript модули
 
