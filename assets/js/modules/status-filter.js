@@ -722,6 +722,7 @@
     // клавиатуры можно было сразу открепить обратно.
     if (hadFocus && row.isConnected) btn.focus({ preventScroll: true });
     announce((wasPinned ? 'Статус откреплён: ' : 'Статус закреплён наверху: ') + status);
+    notifyQuick();
   }
 
   function recordVisitFrom(search) {
@@ -839,6 +840,7 @@
       state = loadState(browserStorage(), table);
       if (isOpen()) render(true, null);
       else layoutSections();
+      notifyQuick();
     });
   }
 
@@ -896,8 +898,67 @@
     bind();
   }
 
+  // ── Для боковой колонки (modules/sidebar.js) ─────────────────────────────
+  // Колонка сама ничего не фильтрует и не хранит: щелчок по статусу там —
+  // тот же «только этот», что щелчок по названию здесь, а закреплённые —
+  // тот же список. Иначе у статуса было бы два состояния, и они разошлись бы.
+
+  /** Сообщить колонке, что закреплённые/недавние поменялись. */
+  function notifyQuick() {
+    try {
+      document.dispatchEvent(new CustomEvent('dashboard:status-quick-changed'));
+    } catch (_) { /* старый браузер без CustomEvent — колонка обновится при перезагрузке */ }
+  }
+
+  function checkboxFor(status) {
+    if (!ui) return null;
+    if (status === '' || status === '__empty__') {
+      return ui.emptyRow ? ui.emptyRow.querySelector('input.status-checkbox') : null;
+    }
+    var row = rowsByStatus[status];
+    return row ? row.querySelector('input.status-checkbox') : null;
+  }
+
+  /**
+   * Только этот статус — по имени. '' или '__empty__' — «Пустой статус».
+   * @return {boolean} false — такого статуса нет в списке (фильтр не тронут)
+   */
+  function selectOnlyStatus(status) {
+    var cb = checkboxFor(String(status == null ? '' : status));
+    if (!cb) return false;
+    checkboxes().forEach(function (c) { c.checked = c === cb; });
+    updateLabel();
+    applyNow();
+    return true;
+  }
+
+  /** Снять фильтр по статусу (все статусы) — как «Очистить» в списке. */
+  function clearStatuses() {
+    if (!ui) return;
+    setAllStatuses(false);
+  }
+
+  /** Закрепить/открепить статус по имени. */
+  function togglePinStatus(status) {
+    if (!ui || !status) return;
+    state = togglePin(state, status);
+    persist();
+    render(false, null);
+    notifyQuick();
+  }
+
+  /** Закреплённые по порядку (копия). */
+  function pinnedStatuses() {
+    return state ? state.pinned.slice() : [];
+  }
+
   window.DashboardStatusFilter = {
     init: init,
+    selectOnlyStatus: selectOnlyStatus,
+    clearStatuses: clearStatuses,
+    togglePinStatus: togglePinStatus,
+    pinnedStatuses: pinnedStatuses,
+    statusesInUrl: function () { return ui ? statusesInUrl() : []; },
     updateCounts: updateCounts,
     updateLabel: updateLabel,
     logic: logic

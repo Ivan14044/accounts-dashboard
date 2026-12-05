@@ -55,7 +55,8 @@ class AssetBundles
             'assets/css/core-mobile.css',     // мобильные оверрайды — после базовых
             'assets/css/core-design-v2.css',  // слой полировки дизайна
             'assets/css/core-dark.css',       // тёмная тема
-            'assets/css/core-touch.css',      // телефон/планшет: цели под палец, шторки, нижняя панель — самым последним
+            'assets/css/core-touch.css',      // телефон/планшет: цели под палец, шторки, нижняя панель
+            'assets/css/core-mac.css',        // материал «как Почта на Маке» и колонка главной; только под html.mac-ui — самым последним
         ),
 
         // ── JS без defer: выполняются по ходу парсинга, строго в этом порядке ──
@@ -97,6 +98,7 @@ class AssetBundles
             'assets/js/modules/dashboard-validate.js',
             'assets/js/modules/status-cards-toggle.js',      // кнопка «Свернуть статусы»; запускает dashboard-main.js ниже
             'assets/js/modules/status-changes.js',           // «+/− с прошлого захода» на карточках; запускает dashboard-main.js ниже
+            'assets/js/modules/sidebar.js',                  // боковая колонка главной; ПОСЛЕ status-filter.js и status-changes.js, запускает dashboard-main.js ниже
             'assets/js/modules/dashboard-main.js',
             'assets/js/sticky-scrollbar.js',
             'assets/js/table-module.js',

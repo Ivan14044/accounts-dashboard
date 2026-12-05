@@ -404,6 +404,11 @@
     if (window.DashboardStatusChanges) {
       window.DashboardStatusChanges.update(data.byStatus, data.totals && typeof data.totals.all === 'number' ? data.totals.all : undefined);
     }
+    // Полоски величины и «Аккаунты» в боковой колонке (modules/sidebar.js);
+    // числа в её строках уже обновил updateCounts выше.
+    if (window.DashboardSidebar && typeof window.DashboardSidebar.update === 'function') {
+      window.DashboardSidebar.update(data.byStatus, data.totals && typeof data.totals.all === 'number' ? data.totals.all : undefined);
+    }
   }
 
   /**

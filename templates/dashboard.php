@@ -4,15 +4,18 @@
 require_once __DIR__ . '/../includes/AssetBundles.php';
 ?>
 <!DOCTYPE html>
-<html lang="ru" data-bs-theme="light">
+<html lang="ru" data-bs-theme="light" class="mac-ui">
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <!-- Тема: выставляем data-bs-theme ДО отрисовки (no-flash) -->
+  <!-- Тема: выставляем data-bs-theme ДО отрисовки (no-flash). data-theme-mode —
+       режим «светлая / тёмная / как в системе» для переключателя в колонке;
+       правила те же, что resolveMode() в theme-toggle.js. -->
   <script>
-    (function(){try{var t=localStorage.getItem('dashboard-theme');
-      if(!t){t=(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';}
-      document.documentElement.setAttribute('data-bs-theme',t);}catch(e){}})();
+    (function(){try{var d=document.documentElement,t=localStorage.getItem('dashboard-theme'),m=localStorage.getItem('dashboard-theme-mode');
+      if(m!=='auto'&&m!=='light'&&m!=='dark'){m=(t==='light'||t==='dark')?t:'auto';}
+      t=m!=='auto'?m:((window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light');
+      d.setAttribute('data-bs-theme',t);d.setAttribute('data-theme-mode',m);}catch(e){}})();
   </script>
   <?php /* Скрытые карточки — ДО первой отрисовки.
            cards-hide-sync.js подключён с defer и прячет их уже после того, как
@@ -313,6 +316,8 @@ require_once __DIR__ . '/../includes/AssetBundles.php';
   </style>
 </head>
 <body>
+  <?php /* Боковая колонка «как Почта на Маке» — видна только от 1200px (core-mac.css) */ ?>
+  <?php include __DIR__ . '/partials/dashboard/sidebar.php'; ?>
   <!-- Прелоадер страницы -->
   <div class="page-loader" id="pageLoader">
     <div class="middle">

@@ -85,10 +85,46 @@ $bundled = array('templates/dashboard.php', 'templates/favorites.php', 'template
 
 echo "── 1. Каждая страница подключает мобильный слой\n";
 
-check('core-touch.css — последний файл бандла core.css', function () {
+// После телефонного слоя может стоять только core-mac.css — материал главной
+// (с 05.12.2026). Ему нужно перебивать цвета core-dark.css и core-touch.css,
+// поэтому он последний. Цели под палец он при этом не трогает — это стережёт
+// следующая проверка.
+check('core-touch.css — последний файл бандла core.css (после него — только core-mac.css)', function () {
     $files = AssetBundles::files('core.css');
     $last  = end($files);
-    return array($last === 'assets/css/core-touch.css', 'последний: ' . $last);
+    if ($last === 'assets/css/core-mac.css') {
+        $last = prev($files);
+    }
+    return array($last === 'assets/css/core-touch.css', 'перед core-mac.css: ' . $last);
+});
+
+check('core-mac.css не меняет размеры за пределами колонки и широкого экрана', function () use ($ROOT) {
+    $css = (string)file_get_contents($ROOT . '/assets/css/core-mac.css');
+    $css = preg_replace('~/\*.*?\*/~s', '', $css);
+    // Блок «от 1200px» — мышь и широкий экран, телефонного слоя там нет
+    $start = strpos($css, '@media (min-width: 1200px)');
+    if ($start !== false) {
+        $depth = 0;
+        for ($i = strpos($css, '{', $start); $i < strlen($css); $i++) {
+            if ($css[$i] === '{') { $depth++; }
+            if ($css[$i] === '}' && --$depth === 0) { break; }
+        }
+        $css = substr($css, 0, $start) . substr($css, $i + 1);
+    }
+    $bad = array();
+    if (preg_match_all('~([^{}]+)\{([^{}]*)\}~', $css, $m, PREG_SET_ORDER)) {
+        foreach ($m as $rule) {
+            $sel = trim($rule[1]);
+            // Колонка (.sb*) видна только от 1200px; значок в шапке — картинка, не цель под палец
+            if (preg_match('~\.sb\b|\.sb-|workspace-brand-mark|^:root|^html\.mac-ui(\[[^\]]+\])?$~', $sel)) {
+                continue;
+            }
+            if (preg_match('~(^|;)\s*(min-|max-)?(height|width)\s*:|(^|;)\s*padding(-[a-z]+)?\s*:~', $rule[2])) {
+                $bad[] = $sel;
+            }
+        }
+    }
+    return array(!$bad, implode(' | ', $bad));
 });
 
 foreach ($pages as $p) {
