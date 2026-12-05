@@ -690,12 +690,20 @@ main {
   padding-left: var(--space-sm);
 }
 
-/* Main action buttons group */
+/* Main action buttons group.
+   Переносится на вторую строку, а не вылезает за край: с кнопками «Найти по
+   списку» и «Журнал» ряд занимает ~970px, и на ширине 768–1100 без переноса
+   страница получала прокрутку вбок (замер 05.12.2026: +234px на 768, +22px
+   на 1000). min-width: 0 — иначе flex-элемент не ужмётся уже своего
+   содержимого и перенос не включится. */
 .toolbar-actions__main {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 8px;
   margin-left: auto;
+  min-width: 0;
 }
 
 /* Selected counter — right edge */

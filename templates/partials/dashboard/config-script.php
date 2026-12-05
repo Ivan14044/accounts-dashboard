@@ -12,6 +12,12 @@ $cfg = [
   'numericCols'   => isset($NUMERIC_COLS) && is_array($NUMERIC_COLS) ? $NUMERIC_COLS : [],
   'filteredTotal' => (int)($filteredTotal ?? 0),
   'currentTable' => $currentTable ?? 'accounts',
+  // Числа по статусам всей таблицы (без фильтра) и «Всего» — для
+  // modules/status-changes.js («Что изменилось с прошлого захода»). Со
+  // страницы, а не с экрана: скрытые и свёрнутые карточки не видны.
+  // (object): статусы с именами '0','1',… иначе стали бы JSON-массивом.
+  'statusCounts' => (object)(isset($byStatus) && is_array($byStatus) ? $byStatus : []),
+  'totalAll'     => (int)(isset($totals['all']) ? $totals['all'] : 0),
   // longFields/clipLen — для клиентского renderCell, чтобы он мог обрезать preview
   // в HTML и положить полное значение в data-full / data-copy-text. SQL-обрезание
   // (Phase 1) удалено — backend всегда возвращает полные значения.
