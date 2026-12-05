@@ -74,7 +74,11 @@
     lastKnownActionId = action ? action.id : null;
     updateButton(action);
 
-    if (opts.offerToast && action && prevId !== null && action.id !== prevId && window.Toast) {
+    // Журнал действий открыт — новая операция и так видна в нём сверху, а
+    // тост встал бы поверх самой панели (тот же правый верхний угол)
+    const journal = document.getElementById('actionJournal');
+    const journalOpen = !!(journal && journal.classList.contains('show'));
+    if (opts.offerToast && !journalOpen && action && prevId !== null && action.id !== prevId && window.Toast) {
       window.Toast.info('Можно отменить: ' + action.description, {
         duration: 8000,
         action: { label: 'Отменить', onClick: performUndo }

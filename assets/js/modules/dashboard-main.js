@@ -64,6 +64,13 @@ class DashboardMain {
         logger.warn('⚠️ Модуль DashboardStatusCards не найден');
       }
 
+      // Журнал действий: список операций, отмена любой из них
+      if (typeof window.DashboardActionJournal !== 'undefined') {
+        window.DashboardActionJournal.init();
+      } else if (typeof logger !== 'undefined') {
+        logger.warn('⚠️ Модуль DashboardActionJournal не найден');
+      }
+
       // Инициализация модуля статистики
       if (typeof window.DashboardStats !== 'undefined') {
         window.DashboardStats.init();

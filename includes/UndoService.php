@@ -1,9 +1,13 @@
 <?php
 /**
- * Отмена последнего действия пользователя (undo).
+ * Отмена действий пользователя (undo) и журнал действий.
  *
  * Работает поверх журнала user_actions и строк account_history с action_id:
- * последнее не отменённое действие пользователя откатывается к old_value.
+ * выбранное не отменённое действие откатывается к old_value. Кнопка
+ * «Отменить последнее» берёт самое свежее ({@see getLastUndoableAction()}),
+ * журнал действий ({@see listActions()}) даёт отменить любое из списка.
+ * Отменять не последнее безопасно по той же гарантии, что ниже: строки,
+ * которые после этого действия кто-то поменял, не трогаются.
  *
  * Ключевые гарантии:
  *  - откатываются только строки, чьё текущее значение совпадает с new_value
@@ -68,6 +72,132 @@ class UndoService {
         $row['id'] = (int)$row['id'];
         $row['affected_count'] = (int)$row['affected_count'];
         return $row;
+    }
+
+    /**
+     * Журнал действий: последние операции над таблицей, новые сверху.
+     *
+     * Все в панели работают под одним входом в базу (см. CLAUDE.md, «Все
+     * работают под одним входом»), поэтому «мои действия» на деле — действия
+     * всей команды под этим входом. Отменить можно любое из них.
+     *
+     * @param string      $username Пользователь сессии (user@host строки подключения)
+     * @param string|null $table    Таблица; null — все таблицы
+     * @param int         $limit    Сколько строк (1..100)
+     * @param int         $beforeId Только действия с id меньше этого (листание вниз); 0 — с начала
+     * @return array{actions: array<int,array>, has_more: bool}
+     *         Строки — в форме {@see presentAction()}
+     * @throws Exception Если журнал прочитать не удалось (пустой список вместо
+     *         ошибки выглядел бы как «действий не было»)
+     */
+    public function listActions(string $username, ?string $table, int $limit = 30, int $beforeId = 0): array {
+        $limit = max(1, min(100, $limit));
+        $sql = "SELECT id, action_type, table_name, description, affected_count, created_at, undone_at, undo_action_id
+                FROM user_actions WHERE username = ?";
+        $types = 's';
+        $params = [$username];
+        if ($table !== null) {
+            $sql .= " AND table_name = ?";
+            $types .= 's';
+            $params[] = $table;
+        }
+        if ($beforeId > 0) {
+            $sql .= " AND id < ?";
+            $types .= 'i';
+            $params[] = $beforeId;
+        }
+        // Берём на одну больше: так без второго запроса понятно, есть ли ещё
+        $sql .= " ORDER BY id DESC LIMIT " . ($limit + 1);
+
+        $stmt = $this->mysqli->prepare($sql);
+        if (!$stmt) {
+            Logger::error('UNDO: listActions prepare failed', ['error' => $this->mysqli->error]);
+            throw new Exception('Не удалось прочитать журнал действий');
+        }
+        $stmt->bind_param($types, ...$params);
+        $result = $stmt->execute() ? $stmt->get_result() : false;
+        if (!$result) {
+            Logger::error('UNDO: listActions execute failed', ['error' => $stmt->error]);
+            $stmt->close();
+            throw new Exception('Не удалось прочитать журнал действий');
+        }
+        $rows = [];
+        while ($row = $result->fetch_assoc()) {
+            $rows[] = self::presentAction($row);
+        }
+        $stmt->close();
+
+        $hasMore = count($rows) > $limit;
+        if ($hasMore) {
+            array_pop($rows);
+        }
+        return ['actions' => $rows, 'has_more' => $hasMore];
+    }
+
+    /**
+     * Текущее время базы ('Y-m-d H:i:s'): по нему окно журнала считает
+     * «N мин назад» — created_at записан часами базы, и часы браузера или
+     * PHP могут стоять в другом поясе. Сбой — null (окно покажет только дату).
+     */
+    public function databaseNow(): ?string {
+        $res = $this->mysqli->query("SELECT DATE_FORMAT(NOW(), '%Y-%m-%d %H:%i:%s') AS now_at");
+        if (!$res) {
+            return null;
+        }
+        $row = $res->fetch_assoc();
+        $res->free();
+        return $row ? (string)$row['now_at'] : null;
+    }
+
+    /**
+     * Можно ли отменить действие, и если нет — почему (для подсказки в журнале).
+     *
+     * Совпадает с проверками {@see undoAction()}: кнопка в журнале не должна
+     * обещать то, от чего сервер потом откажется.
+     *
+     * @param array $action Строка user_actions (action_type, affected_count, undone_at)
+     * @return array{can_undo: bool, reason: ?string}
+     */
+    public static function undoability(array $action): array {
+        if (!empty($action['undone_at'])) {
+            return ['can_undo' => false, 'reason' => 'Уже отменено'];
+        }
+        $type = (string)($action['action_type'] ?? '');
+        if ($type === 'undo') {
+            return ['can_undo' => false, 'reason' => 'Это отмена — её саму не отменить'];
+        }
+        if (!in_array($type, self::UNDOABLE_TYPES, true)) {
+            return ['can_undo' => false, 'reason' => 'Такое действие не отменяется'];
+        }
+        if ((int)($action['affected_count'] ?? 0) <= 0) {
+            return ['can_undo' => false, 'reason' => 'Ничего не изменилось — нечего отменять'];
+        }
+        return ['can_undo' => true, 'reason' => null];
+    }
+
+    /**
+     * Строка журнала в том виде, в каком её получает окно: числа — int,
+     * плюс can_undo/reason/undone. Имени входа в базу здесь нет: оно — половина
+     * строки подключения и в браузер не уходит.
+     *
+     * @param array $row Строка user_actions
+     * @return array
+     */
+    public static function presentAction(array $row): array {
+        $u = self::undoability($row);
+        return [
+            'id'             => (int)$row['id'],
+            'action_type'    => (string)$row['action_type'],
+            'table_name'     => (string)$row['table_name'],
+            'description'    => (string)$row['description'],
+            'affected_count' => (int)$row['affected_count'],
+            'created_at'     => (string)$row['created_at'],
+            'undone'         => !empty($row['undone_at']),
+            'undone_at'      => !empty($row['undone_at']) ? (string)$row['undone_at'] : null,
+            'undo_action_id' => isset($row['undo_action_id']) && $row['undo_action_id'] !== null ? (int)$row['undo_action_id'] : null,
+            'can_undo'       => $u['can_undo'],
+            'reason'         => $u['reason'],
+        ];
     }
 
     /**
@@ -394,12 +524,18 @@ class UndoService {
         $stmt = $this->mysqli->prepare(
             "SELECT account_id, field_name, old_value, new_value FROM account_history WHERE action_id = ? ORDER BY id"
         );
+        // Сбой чтения — исключение, а не пустой список: undoAction() вызывает
+        // это внутри транзакции, и пустой список пометил бы действие
+        // отменённым, ничего не вернув (повторить отмену было бы уже нельзя).
         if (!$stmt) {
-            return [];
+            throw new Exception('Не удалось прочитать историю действия');
         }
         $stmt->bind_param('i', $actionId);
-        $stmt->execute();
-        $result = $stmt->get_result();
+        $result = $stmt->execute() ? $stmt->get_result() : false;
+        if (!$result) {
+            $stmt->close();
+            throw new Exception('Не удалось прочитать историю действия');
+        }
         $rows = [];
         while ($row = $result->fetch_assoc()) {
             $rows[] = $row;

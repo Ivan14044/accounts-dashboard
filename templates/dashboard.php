@@ -406,6 +406,10 @@ require_once __DIR__ . '/../includes/AssetBundles.php';
         <button class="btn btn-sm btn-outline-warning" id="undoLastActionBtn" style="display: none;" disabled>
           <i class="fas fa-undo"></i> Отменить последнее
         </button>
+        <button class="btn btn-sm btn-outline-secondary" id="actionJournalBtn" type="button"
+                aria-controls="actionJournal" title="Последние операции — любую можно отменить">
+          <i class="fas fa-history" aria-hidden="true"></i> Журнал
+        </button>
       </div>
 
       <div class="toolbar-row toolbar-row--selection">
@@ -994,6 +998,30 @@ require_once __DIR__ . '/../includes/AssetBundles.php';
         </button>
       </div>
     </div>
+  </div>
+</div>
+
+<?php /* Журнал действий: последние операции над этой таблицей, любую можно
+         отменить (не только последнюю). Список рисует
+         assets/js/modules/action-journal.js из undo.php?list=1. Панель лежит
+         на уровне body, как и модалки: внутри таблицы или тулбара её обрезали
+         бы контейнеры с overflow и transform. */ ?>
+<div class="offcanvas offcanvas-end action-journal" tabindex="-1" id="actionJournal" aria-labelledby="actionJournalTitle">
+  <div class="offcanvas-header action-journal__header">
+    <div>
+      <h5 class="offcanvas-title" id="actionJournalTitle">Журнал действий</h5>
+      <p class="action-journal__hint">
+        Отменить можно любую операцию. Строки, которые после неё уже кто-то
+        поменял, останутся как есть.
+      </p>
+    </div>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Закрыть"></button>
+  </div>
+  <div class="offcanvas-body action-journal__body">
+    <div class="action-journal__notice" id="actionJournalNotice" role="status" aria-live="polite" hidden></div>
+    <ol class="action-journal__list" id="actionJournalList" aria-label="Операции, новые сверху"></ol>
+    <div class="action-journal__state" id="actionJournalState" aria-live="polite"></div>
+    <button type="button" class="btn btn-sm btn-outline-secondary w-100" id="actionJournalMore" hidden>Показать ещё</button>
   </div>
 </div>
 
