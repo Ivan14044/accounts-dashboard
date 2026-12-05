@@ -98,6 +98,30 @@ check('пустая таблица — без строк и без делени�
 $only = SidebarModel::statusRows(['' => 5]);
 check('только пустой статус', $only['rows'] === [] && $only['empty'] === 5);
 
+echo "── Заголовок «где я» (те же случаи, что в sidebar.test.cjs)\n";
+$viewCases = [
+    [[], false, ['a' => 5, '' => 2], 7, 'Все аккаунты', 7],
+    [['ban'], false, ['ban' => 122, 'sold' => 1585], 4198, 'ban', 122],
+    [['ban', 'sold'], false, ['ban' => 122, 'sold' => 1585], 4198, 'ban, sold', 1707],
+    [['a', 'b', 'c', 'd'], false, ['a' => 1, 'b' => 2, 'c' => 3, 'd' => 4], 99, 'a, b и ещё 2', 10],
+    [[], true, ['' => 7, 'ban' => 3], 10, 'Без статуса', 7],
+    [['ban'], true, ['ban' => 3, '' => 7], 10, 'ban, Без статуса', 10],
+    [['ban', 'ban'], false, ['ban' => 3], 10, 'ban', 3],
+    [['нет_такого'], false, [], 10, 'нет_такого', 0],
+    [['1'], false, [1 => 4], 10, '1', 4],
+];
+foreach ($viewCases as $c) {
+    $got = SidebarModel::viewTitle($c[0], $c[1], $c[2], $c[3]);
+    check('«' . $c[4] . '» — ' . $c[5], $got === ['title' => $c[4], 'count' => $c[5]], json_encode($got, JSON_UNESCAPED_UNICODE));
+}
+$nb = "\u{00A0}";
+foreach ([[0, '0 аккаунтов'], [1, '1 аккаунт'], [2, '2 аккаунта'], [4, '4 аккаунта'], [5, '5 аккаунтов'],
+          [11, '11 аккаунтов'], [14, '14 аккаунтов'], [21, '21 аккаунт'], [22, '22 аккаунта'], [111, '111 аккаунтов'],
+          [1585, "1{$nb}585 аккаунтов"], [1001, "1{$nb}001 аккаунт"]] as $c) {
+    $got = SidebarModel::countCaption($c[0]);
+    check("подпись для {$c[0]}", $got === $c[1], $got);
+}
+
 echo "── Значок\n";
 $a = SidebarModel::brandMarkSvg('sbLogo');
 $b = SidebarModel::brandMarkSvg('hdLogo');

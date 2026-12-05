@@ -14,11 +14,15 @@
  *   - поиск по статусам — те же правила, что в списке (раскладка, регистр);
  *   - значки «+12 / −3 с прошлого просмотра» — из modules/status-changes.js
  *     (событие dashboard:status-changes);
- *   - тема: светлая / тёмная / как в системе через window.DashboardTheme.
+ *   - тема: светлая / тёмная / как в системе через window.DashboardTheme;
+ *   - заголовок «где я» над таблицей (#viewTitle, #viewCaption): что выбрано
+ *     и сколько в этом аккаунтов, как имя ящика в «Почте». При загрузке его
+ *     рисует сервер (SidebarModel::viewTitle), здесь — после обновления
+ *     таблицы и «Назад» в браузере.
  *
  * Чего здесь осознанно НЕТ:
  *   - своих чисел: числа в колонке обновляет DashboardStatusFilter.updateCounts
- *     (у них класс status-count); здесь — только полоски величины и «Всего»;
+ *     (у них класс status-count); здесь — только полоски, «Всего» и заголовок;
  *   - новых строк для статусов, появившихся после загрузки: в списке фильтра
  *     их тоже нет до перезагрузки, а щелчок по такой строке ничего бы не нашёл.
  *
@@ -32,6 +36,8 @@
   var root = null;
   var lists = [];
   var lastChanges = [];
+  var lastByStatus = null;   // последний byStatus из update() — для заголовка «где я»
+  var lastTotal = null;
 
   function warn(msg) {
     if (typeof logger !== 'undefined' && logger && typeof logger.warn === 'function') logger.warn(msg);
@@ -86,6 +92,63 @@
     return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
   }
 
+  /**
+   * Заголовок «где я»: что выбрано в фильтре по статусу и сколько в этом
+   * аккаунтов. Тот же расчёт — SidebarModel::viewTitle() на сервере.
+   * @param {string[]} statuses выбранные статусы (повторы не считаются)
+   * @param {boolean} empty выбран «Без статуса»
+   * @param {Object<string, number>} byStatus пустой статус — под ключом ''
+   * @param {number} total всего; не число — сумма по статусам
+   * @return {{title: string, count: number}}
+   */
+  function viewTitle(statuses, empty, byStatus, total) {
+    var by = byStatus && typeof byStatus === 'object' ? byStatus : {};
+    function countOf(name) {
+      if (!Object.prototype.hasOwnProperty.call(by, name)) return 0;
+      var v = Math.floor(Number(by[name]));
+      return isFinite(v) && v > 0 ? v : 0;
+    }
+    var seen = {};
+    var labels = [];
+    var count = 0;
+    (statuses || []).forEach(function (st) {
+      if (st === null || typeof st === 'object' || st === undefined) return;
+      st = String(st);
+      if (st === '' || seen[st]) return;
+      seen[st] = true;
+      labels.push(st);
+      count += countOf(st);
+    });
+    if (empty) {
+      labels.push('Без статуса');
+      count += countOf('');
+    }
+    if (!labels.length) {
+      var all = Math.floor(Number(total));
+      if (total === null || total === undefined || total === '' || !isFinite(all)) {
+        all = 0;
+        Object.keys(by).forEach(function (k) { all += countOf(k); });
+      }
+      return { title: 'Все аккаунты', count: Math.max(0, all) };
+    }
+    var title = labels.length === 1 ? labels[0]
+      : labels.length === 2 ? labels[0] + ', ' + labels[1]
+      : labels[0] + ', ' + labels[1] + ' и ещё ' + (labels.length - 2);
+    return { title: title, count: count };
+  }
+
+  /** «1 аккаунт», «2 аккаунта», «1 585 аккаунтов» — как SidebarModel::countCaption(). */
+  function countCaption(n) {
+    var v = Math.floor(Number(n));
+    if (!isFinite(v) || v < 0) v = 0;
+    var m10 = v % 10;
+    var m100 = v % 100;
+    var word = (m10 === 1 && m100 !== 11) ? 'аккаунт'
+      : (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) ? 'аккаунта'
+      : 'аккаунтов';
+    return formatCount(v) + ' ' + word;
+  }
+
   /** Значок изменения: «+12», «−3» (настоящий минус), разряды — как formatCount. */
   function formatDelta(n) {
     return (n > 0 ? '+' : '−') + formatCount(Math.abs(n));
@@ -118,8 +181,43 @@
     return activeFrom(statuses, !!params.get('empty_status'));
   }
 
+  /** Числа статусов из строк колонки — пока update() ещё не приходил. */
+  function countsFromDom() {
+    var out = {};
+    Array.prototype.forEach.call(root.querySelectorAll('.sb-status'), function (btn) {
+      var c = btn.querySelector('.sb-count');
+      if (c) out[btn.getAttribute('data-status') || ''] = parseInt(c.textContent.replace(/\D/g, ''), 10) || 0;
+    });
+    return out;
+  }
+
+  /** Переписать заголовок «где я» по адресу страницы и последним числам. */
+  function renderView() {
+    var titleEl = document.getElementById('viewTitle');
+    var capEl = document.getElementById('viewCaption');
+    if (!root || (!titleEl && !capEl)) return;
+    var params = new URLSearchParams(window.location.search);
+    var f = filter();
+    var statuses = f && typeof f.statusesInUrl === 'function'
+      ? f.statusesInUrl()
+      : (typeof window.getStatusValuesFromUrl === 'function' ? window.getStatusValuesFromUrl(params) : params.getAll('status[]'));
+    var total = lastTotal;
+    if (total === null) {
+      var t = document.getElementById('sbTotal');
+      total = t ? (parseInt(t.textContent.replace(/\D/g, ''), 10) || 0) : null;
+    }
+    var v = viewTitle(statuses, !!params.get('empty_status'), lastByStatus || countsFromDom(), total);
+    if (titleEl && titleEl.textContent !== v.title) {
+      titleEl.textContent = v.title;
+      titleEl.title = v.title;
+    }
+    var cap = countCaption(v.count);
+    if (capEl && capEl.textContent !== cap) capEl.textContent = cap;
+  }
+
   function syncActive() {
     if (!root) return;
+    renderView();
     var st = urlState();
     var all = document.getElementById('sbAll');
     if (all) {
@@ -294,6 +392,8 @@
    */
   function update(byStatus, total) {
     if (!root || !byStatus || typeof byStatus !== 'object') return;
+    lastByStatus = byStatus;
+    if (typeof total === 'number' && isFinite(total)) lastTotal = total;
     var s = shares(byStatus);
     Array.prototype.forEach.call(root.querySelectorAll('.sb-status'), function (btn) {
       var name = btn.getAttribute('data-status') || '';
@@ -304,6 +404,7 @@
     if (totalEl && typeof total === 'number' && isFinite(total)) {
       totalEl.textContent = formatCount(total);
     }
+    renderView();
   }
 
   function init() {
@@ -353,6 +454,6 @@
   window.DashboardSidebar = {
     init: init,
     update: update,
-    logic: { shares: shares, activeFrom: activeFrom, formatCount: formatCount, formatDelta: formatDelta }
+    logic: { shares: shares, activeFrom: activeFrom, formatCount: formatCount, formatDelta: formatDelta, viewTitle: viewTitle, countCaption: countCaption }
   };
 })();

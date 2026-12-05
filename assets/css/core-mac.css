@@ -80,6 +80,10 @@ html.mac-ui {
   --mac-fill: rgba(120, 120, 128, 0.13);
   --mac-fill-2: rgba(120, 120, 128, 0.075);
   --mac-sep: rgba(60, 60, 67, 0.12);
+  --mac-sep-2: rgba(60, 60, 67, 0.22);
+  --mac-ctl: rgba(255, 255, 255, 0.82);     /* капсула кнопок на обоях */
+  --mac-danger: #d70015;                    /* «Удалить»: 5,9:1 на белом */
+  --mac-danger-soft: rgba(215, 0, 21, 0.08);
   --mac-hl: rgba(255, 255, 255, 0.94);
   --mac-cur: rgba(0, 0, 0, 0.085);
   --mac-thumb: #ffffff;
@@ -157,6 +161,10 @@ html.mac-ui[data-bs-theme="dark"] {
   --mac-fill: rgba(120, 120, 128, 0.26);
   --mac-fill-2: rgba(120, 120, 128, 0.15);
   --mac-sep: rgba(255, 255, 255, 0.075);
+  --mac-sep-2: rgba(255, 255, 255, 0.15);
+  --mac-ctl: rgba(255, 255, 255, 0.075);
+  --mac-danger: #ff6961;
+  --mac-danger-soft: rgba(255, 69, 58, 0.15);
   --mac-hl: rgba(255, 255, 255, 0.13);
   --mac-cur: rgba(255, 255, 255, 0.115);
   --mac-thumb: #5c5c60;
@@ -365,6 +373,26 @@ html.mac-ui .vld-step.active .vld-step-num {
   color: var(--mac-surface);
   box-shadow: 0 0 0 3px var(--mac-fill);
 }
+
+
+/* Шаг 2 переноса: группы кнопок над таблицей (капсула, «Отменить/Журнал»),
+   разделители в панели выбранных и заголовок «где я» нужны только виду от
+   1200px (раздел 6). Ниже обёртки не существуют для раскладки, и кнопки
+   ложатся как прямые дети ряда — ровно как до шага 2 (стережёт
+   tests/test_toolbar_dock.php). */
+html.mac-ui .toolbar-capsule,
+html.mac-ui .toolbar-history { display: contents; }
+html.mac-ui .toolbar-bulk-sep { display: none; }
+html.mac-ui .wt-view { display: none; }
+
+/* Панель выбранных (fixed, на телефоне и от 1200px) живёт внутри .toolbar, а
+   у .toolbar в core-base.css z-index: 5 — свой слой, выше 5 ничто внутри не
+   поднимется. Блок фильтров стоит на 15, и панель пряталась под ним, стоило
+   отметить строки и прокрутить к фильтрам (замер на стенде 05.12.2026:
+   в центре панели elementFromPoint находил поле фильтра). Других z-index
+   внутри .toolbar нет, поэтому снятие слоя меняет только панель; фильтры
+   по-прежнему выше самой полосы кнопок — их списки открываются поверх. */
+html.mac-ui .toolbar { z-index: auto; }
 
 
 /* ── 5. Колонка ────────────────────────────────────────────────────────── */
@@ -719,12 +747,260 @@ html.mac-ui .sb :focus-visible {
   /* Без карточек статусов «Всего» и свои карточки не растягиваем на всю
      ширину: auto-fit раздувал 1–3 оставшиеся до края экрана */
   html.mac-ui #statsRow.stats-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); }
+
+  /* ── Заголовок «где я» вместо «Аккаунты / Рабочее пространство» ── */
+  html.mac-ui .workspace-intro .wt-default,
+  html.mac-ui .workspace-intro .workspace-description { display: none; }
+  html.mac-ui .workspace-intro .wt-view { display: inline; }
+  html.mac-ui #viewTitle {
+    display: inline-block;
+    max-width: min(52vw, 720px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
+  }
+  html.mac-ui #viewCaption {
+    font-size: 13px;
+    color: var(--mac-ink-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ── Полоса действий над таблицей: одна строка на обоях ──
+     Было: белая карточка в две-три строки (212px на 1280 — «Журнал»
+     переносился). Стало: главная кнопка, капсула «Проверить · Перенос ·
+     Найти по списку» и справа «Отменить / Журнал», как панель окна в macOS.
+     Действия с выбранными уехали в плавающую панель ниже. */
+  html.mac-ui .toolbar,
+  html.mac-ui[data-bs-theme="dark"] .toolbar {
+    container: mactb / inline-size;
+    display: block;
+    margin: 0 0 12px;
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+    border: 0;
+  }
+  html.mac-ui .toolbar-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  html.mac-ui .toolbar-actions__main {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    margin-left: 0;
+    width: 100%;
+  }
+  html.mac-ui .toolbar-actions__main .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 34px;
+    padding: 0 14px;
+    white-space: nowrap;
+    font-size: 13px;
+    transition: background .15s, transform .15s var(--mac-ease);
+  }
+  html.mac-ui .toolbar-actions__main .btn:active:not(:disabled) { transform: scale(.96); }
+  html.mac-ui .toolbar-capsule,
+  html.mac-ui .toolbar-history {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    height: 34px;
+    padding: 2px;
+    border-radius: 999px;
+    background: var(--mac-ctl);
+    box-shadow: 0 0 0 .5px var(--mac-sep-2), 0 1px 2px var(--mac-sh-2);
+  }
+  html.mac-ui .toolbar-history { margin-left: auto; gap: 0; }
+  html.mac-ui .toolbar-capsule .btn,
+  html.mac-ui .toolbar-history .btn,
+  html.mac-ui[data-bs-theme="dark"] .toolbar-capsule .btn,
+  html.mac-ui[data-bs-theme="dark"] .toolbar-history .btn {
+    position: relative;
+    height: 30px;
+    padding: 0 12px;
+    border: 0 !important;
+    background: transparent !important;
+    color: var(--mac-ink) !important;
+    font-weight: 500;
+    box-shadow: none !important;
+  }
+  html.mac-ui .toolbar-capsule .btn:hover:not(:disabled),
+  html.mac-ui .toolbar-history .btn:hover:not(:disabled) { background: var(--mac-fill-2) !important; }
+  html.mac-ui .toolbar-capsule .btn i,
+  html.mac-ui .toolbar-history .btn i { color: var(--mac-ink-2); }
+  html.mac-ui .toolbar-capsule .btn:disabled,
+  html.mac-ui .toolbar-history .btn:disabled { opacity: .45; }
+  /* Тонкие разделители между кнопками капсулы — как в сегментах macOS */
+  html.mac-ui .toolbar-capsule .btn + .btn::before,
+  html.mac-ui .toolbar-history .btn + .btn::before {
+    content: "";
+    position: absolute;
+    left: -.5px;
+    top: 7px;
+    bottom: 7px;
+    width: 1px;
+    background: var(--mac-sep-2);
+  }
+  /* «Отменить» скрыт, пока отменять нечего: разделитель у «Журнала» не нужен */
+  html.mac-ui .toolbar-history #undoLastActionBtn[style*="none"] + .btn::before { display: none; }
+
+  /* Узкое окно рядом с колонкой: в капсуле и справа остаются значки,
+     подписи — в подсказке и для чтения с экрана (font-size: 0 текст не
+     убирает из доступного имени). «Добавить» всегда с подписью. */
+  @container mactb (max-width: 940px) {
+    html.mac-ui .toolbar-capsule .btn,
+    html.mac-ui .toolbar-history .btn { font-size: 0; gap: 0; padding: 0 11px; }
+    html.mac-ui .toolbar-capsule .btn i,
+    html.mac-ui .toolbar-history .btn i { font-size: 14px; }
+  }
+
+  /* ── Панель выбранных: стекло у нижнего края, над таблицей ──
+     Выезжает, когда что-то отмечено (body.has-selection ставит
+     dashboard-selection.js) — новой логики нет, только вид. Центр — по
+     середине области справа от колонки. fixed + transform: таблица под ней
+     не сдвигается. */
+  html.mac-ui .toolbar-row--selection,
+  html.mac-ui[data-bs-theme="dark"] .toolbar-row--selection {
+    position: fixed;
+    z-index: 1030;               /* над таблицей и колонкой (1020), под окнами Bootstrap (1045+) */
+    left: calc(50% + (var(--side-w) + 10px) / 2);
+    bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    max-width: calc(100vw - var(--side-w) - 60px);
+    margin: 0;
+    padding: 6px;
+    border: 0;
+    border-radius: 24px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    color: var(--mac-ink);
+    background: var(--mac-glass-bg);
+    -webkit-backdrop-filter: var(--mac-blur);
+    backdrop-filter: var(--mac-blur);
+    box-shadow:
+      inset 0 1px 0 var(--mac-glass-hi),
+      inset 0 0 0 1px var(--mac-glass-line),
+      0 0 0 .5px var(--mac-glass-edge),
+      0 22px 48px -16px var(--mac-sh),
+      0 2px 6px var(--mac-sh-2);
+    opacity: 0;
+    visibility: hidden;
+    transform: translate(-50%, 22px) scale(.97);
+    /* уход — быстро */
+    transition: opacity .18s ease, transform .18s ease, visibility 0s linear .18s;
+  }
+  html.mac-ui .toolbar-row--selection::-webkit-scrollbar { display: none; }
+  html.mac-ui body.has-selection .toolbar-row--selection {
+    opacity: 1;
+    visibility: visible;
+    transform: translate(-50%, 0) scale(1);
+    /* появление — с лёгкой пружиной */
+    transition: opacity .3s var(--mac-ease), transform .5s cubic-bezier(.34, 1.36, .64, 1), visibility 0s;
+  }
+  /* Низ страницы (переключатель страниц) не прячется под панелью */
+  html.mac-ui body.has-selection { padding-bottom: 88px; }
+
+  /* Счётчик — графитовая «таблетка» с крестиком, как в «Почте» */
+  html.mac-ui .toolbar-row--selection .toolbar-selected {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 40px;
+    margin-right: 4px;
+    padding: 4px 7px 4px 14px;
+    border-radius: 18px;
+    background: var(--mac-ink);
+    color: var(--mac-surface);
+    font-weight: 600;
+  }
+  html.mac-ui .toolbar-row--selection .toolbar-selected__label { color: inherit; opacity: .72; font-weight: 500; }
+  html.mac-ui .toolbar-row--selection .toolbar-selected__count,
+  html.mac-ui[data-bs-theme="dark"] .toolbar-row--selection .toolbar-selected__count {
+    min-width: 0;
+    height: auto;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    box-shadow: none;
+  }
+  html.mac-ui .toolbar-row--selection .toolbar-selected__clear,
+  html.mac-ui[data-bs-theme="dark"] .toolbar-row--selection .toolbar-selected__clear {
+    width: 26px;
+    height: 26px;
+    margin-left: 4px;
+    padding: 0;
+    display: inline-grid;
+    place-items: center;
+    border: 0;
+    border-radius: 50%;
+    font-size: 0;                /* подпись «Сбросить» остаётся в aria-label */
+    color: inherit;
+    background: color-mix(in srgb, var(--mac-surface) 20%, transparent);
+  }
+  html.mac-ui .toolbar-row--selection .toolbar-selected__clear:hover {
+    background: color-mix(in srgb, var(--mac-surface) 32%, transparent);
+  }
+  html.mac-ui .toolbar-row--selection .toolbar-selected__clear i { font-size: 13px; }
+
+  html.mac-ui .toolbar-row--selection .toolbar-actions__bulk {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 0;
+    border: 0;
+  }
+  html.mac-ui .toolbar-row--selection .toolbar-actions__bulk .btn,
+  html.mac-ui[data-bs-theme="dark"] .toolbar-row--selection .toolbar-actions__bulk .btn {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 40px;
+    padding: 0 13px;
+    border: 0;
+    border-radius: 16px !important;
+    background: transparent;
+    color: var(--mac-ink);
+    font-size: 14px;
+    font-weight: 500;
+    white-space: nowrap;
+    box-shadow: none;
+    transition: background .15s, transform .15s var(--mac-ease);
+  }
+  html.mac-ui .toolbar-row--selection .toolbar-actions__bulk .btn i { font-size: 15px; color: var(--mac-ink-2); }
+  html.mac-ui .toolbar-row--selection .toolbar-actions__bulk .btn:hover:not(:disabled) { background: var(--mac-fill); }
+  html.mac-ui .toolbar-row--selection .toolbar-actions__bulk .btn:active:not(:disabled) { transform: scale(.95); }
+  html.mac-ui .toolbar-row--selection #deleteSelected,
+  html.mac-ui .toolbar-row--selection #deleteSelected i { color: var(--mac-danger); }
+  html.mac-ui .toolbar-row--selection #deleteSelected:hover:not(:disabled) { background: var(--mac-danger-soft); }
+  html.mac-ui .toolbar-row--selection .toolbar-bulk-sep {
+    display: block;
+    flex: none;
+    width: 1px;
+    height: 22px;
+    margin: 0 4px;
+    background: var(--mac-sep-2);
+  }
 }
 
 
 /* ── 7. Доступность ───────────────────────────────────────────────────── */
 
 @media (prefers-reduced-transparency: reduce) {
+  html.mac-ui .toolbar-row--selection,
+  html.mac-ui[data-bs-theme="dark"] .toolbar-row--selection,
   html.mac-ui .sb,
   html.mac-ui .workspace-header.modern-header,
   html.mac-ui[data-bs-theme="dark"] .workspace-header.modern-header {
@@ -738,4 +1014,7 @@ html.mac-ui .sb :focus-visible {
 @media (prefers-reduced-motion: reduce) {
   html.mac-ui .sb-mag i,
   html.mac-ui .sb-seg-thumb { transition: none; }
+  /* Панель выбранных появляется и исчезает без выезда и пружины */
+  html.mac-ui .toolbar-row--selection,
+  html.mac-ui body.has-selection .toolbar-row--selection { transition: none; transform: translate(-50%, 0); }
 }

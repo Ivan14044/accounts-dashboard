@@ -18,6 +18,8 @@
  * красного (красный — только «плохим») и без индиго/фиолетового (решение
  * владельца 05.12.2026: «эти цвета мне не подходят»).
  */
+require_once __DIR__ . '/Utils.php'; // format_count()
+
 class SidebarModel
 {
     /** Слово в имени статуса → цвет. Порядок важен: первое совпадение. */
@@ -112,6 +114,95 @@ class SidebarModel
      *                    документе ломают заливку у второго
      * @return string SVG, декоративный (aria-hidden)
      */
+    /**
+     * Заголовок «где я» над таблицей, как имя ящика в «Почте»: что выбрано в
+     * фильтре по статусу и сколько в этом аккаунтов.
+     *
+     * Тот же расчёт — viewTitle() в assets/js/modules/sidebar.js: сервер
+     * рисует заголовок при загрузке, JS переписывает его после обновления
+     * таблицы. Случаи в тестах общие (test_sidebar_model.php и
+     * sidebar.test.cjs).
+     *
+     * Число — сколько аккаунтов в выбранных статусах целиком, а не сколько
+     * осталось после поиска и быстрых фильтров (то видно над таблицей:
+     * «Показано: 50 из …»). Так же «Почта» показывает число писем ящика.
+     *
+     * @param array $statuses выбранные статусы (status[] из адреса), повторы не считаются
+     * @param bool  $empty    выбран «Без статуса» (empty_status)
+     * @param array $byStatus статус → число, пустой статус под ключом ''
+     * @param mixed $total    всего аккаунтов; не число — берётся сумма по статусам
+     * @return array{title: string, count: int}
+     */
+    public static function viewTitle(array $statuses, bool $empty, array $byStatus, $total): array
+    {
+        $names = [];
+        $count = 0;
+        foreach ($statuses as $st) {
+            if (!is_scalar($st)) {
+                continue;
+            }
+            $st = (string)$st;
+            if ($st === '' || isset($names[$st])) {
+                continue;
+            }
+            $names[$st] = true;
+            $count += self::countOf($byStatus, $st);
+        }
+        $labels = array_map('strval', array_keys($names));
+        if ($empty) {
+            $labels[] = 'Без статуса';
+            $count += self::countOf($byStatus, '');
+        }
+        if (!$labels) {
+            if (is_numeric($total)) {
+                $all = max(0, (int)$total);
+            } else {
+                $all = 0;
+                foreach ($byStatus as $n) {
+                    $all += is_numeric($n) ? max(0, (int)$n) : 0;
+                }
+            }
+            return ['title' => 'Все аккаунты', 'count' => $all];
+        }
+        $n = count($labels);
+        if ($n === 1) {
+            $title = $labels[0];
+        } elseif ($n === 2) {
+            $title = $labels[0] . ', ' . $labels[1];
+        } else {
+            $title = $labels[0] . ', ' . $labels[1] . ' и ещё ' . ($n - 2);
+        }
+        return ['title' => $title, 'count' => $count];
+    }
+
+    /**
+     * Подпись под заголовком: «1 аккаунт», «2 аккаунта», «1 585 аккаунтов».
+     * Число — format_count() (разряды неразрывным пробелом), как на карточках.
+     */
+    public static function countCaption(int $n): string
+    {
+        $n = max(0, $n);
+        $mod10 = $n % 10;
+        $mod100 = $n % 100;
+        if ($mod10 === 1 && $mod100 !== 11) {
+            $word = 'аккаунт';
+        } elseif ($mod10 >= 2 && $mod10 <= 4 && ($mod100 < 12 || $mod100 > 14)) {
+            $word = 'аккаунта';
+        } else {
+            $word = 'аккаунтов';
+        }
+        return format_count($n) . ' ' . $word;
+    }
+
+    /** Число статуса из byStatus; нет ключа или не число — 0. */
+    private static function countOf(array $byStatus, string $status): int
+    {
+        if (!array_key_exists($status, $byStatus) || !is_numeric($byStatus[$status])) {
+            return 0;
+        }
+        return max(0, (int)$byStatus[$status]);
+    }
+
     public static function brandMarkSvg(string $uid): string
     {
         $id = preg_replace('~[^a-z0-9_-]+~i', '', $uid) . 'g';
