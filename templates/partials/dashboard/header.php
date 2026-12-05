@@ -1,4 +1,10 @@
 <header class="modern-header workspace-header">
+  <?php /* Колонка «как Почта на Маке» шторкой — кнопка видна только уже 1200px
+           (core-mac.css); шире колонка стоит слева всегда. header-action-btn —
+           ради размера под палец из core-touch.css. Поведение — modules/sidebar.js. */ ?>
+  <button type="button" class="header-action-btn sb-open" id="sbOpenBtn" aria-controls="macSidebar" aria-expanded="false" aria-label="Статусы и разделы" title="Статусы и разделы">
+    <svg class="sb-open-i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M9.5 5v14"/><path d="M5.8 8.5h1.6M5.8 11h1.6"/></svg>
+  </button>
   <a class="workspace-brand" href="index.php" aria-label="Dashboard — главная">
     <?php require_once __DIR__ . '/../../../includes/SidebarModel.php'; ?>
     <span class="workspace-brand-mark"><?= SidebarModel::brandMarkSvg('hdLogo') ?></span>

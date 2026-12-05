@@ -7,7 +7,11 @@
  * $next      — номер следующей страницы
  * $startPage, $endPage, $pageNumbers — окно кнопок
  * $filteredTotal, $rows, $perPage — данные таблицы
+ *
+ * Итог пишется format_count() — «4 198», как карточки и колонка; после
+ * обновления таблицы его переписывает dashboard-refresh.js тем же видом.
  */
+require_once __DIR__ . '/../../../includes/Utils.php'; // e(), format_count()
 
 // Формируем базовый набор query-параметров (без page) для href ссылок
 $__qs = $_GET;
@@ -45,7 +49,7 @@ $page        = isset($page)  ? (int)$page  : 1;
 <footer class="dashboard-table__footer">
 
   <div class="dashboard-table__footer-info text-muted small">
-    Найдено: <span id="foundTotal"><?= number_format((int)$filteredTotal) ?></span>
+    Найдено: <span id="foundTotal"><?= format_count($filteredTotal) ?></span>
     <?php
       // Спаны pageNum/pagesCount всегда в DOM, чтобы AJAX-refresh мог их обновить
       // при переходе из state pages=1 → pages>1 (иначе getElementById вернёт null
