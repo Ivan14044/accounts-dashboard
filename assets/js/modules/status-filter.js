@@ -941,9 +941,29 @@
     setAllStatuses(false);
   }
 
+  // Без списка на странице (избранное, корзина — с 05.12.2026) закреплённые
+  // всё равно нужны колонке: тот же список того же браузера для той же
+  // таблицы. Читаем его при первом обращении; таблица — из DashboardConfig,
+  // как в init().
+  var bareLoaded = false;
+
+  function ensureBareState() {
+    if (ui || bareLoaded) return;
+    bareLoaded = true;
+    table = (window.DashboardConfig && window.DashboardConfig.currentTable) || 'accounts';
+    state = loadState(browserStorage(), table);
+  }
+
   /** Закрепить/открепить статус по имени. */
   function togglePinStatus(status) {
-    if (!ui || !status) return;
+    if (!status) return;
+    if (!ui) {
+      ensureBareState();
+      state = togglePin(state, status);
+      persist();
+      notifyQuick();
+      return;
+    }
     state = togglePin(state, status);
     persist();
     render(false, null);
@@ -952,6 +972,7 @@
 
   /** Закреплённые по порядку (копия). */
   function pinnedStatuses() {
+    ensureBareState();
     return state ? state.pinned.slice() : [];
   }
 

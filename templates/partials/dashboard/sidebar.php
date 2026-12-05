@@ -14,6 +14,11 @@
  * status-count и data-status. Без JS ссылки «Аккаунты/Избранное/Корзина» и
  * таблицы работают как обычные ссылки.
  *
+ * Та же колонка стоит в избранном и корзине (с 05.12.2026). Там фильтровать
+ * на месте нечего, и щелчок по статусу ведёт на главную с этим статусом;
+ * страницу колонка знает по data-page. Статус в адресе там НЕ подсвечивается:
+ * в корзине status[] — фильтр самой корзины, а не выбор в колонке.
+ *
  * Вход (партиал самодостаточен, всё нормализуется здесь):
  *   $byStatus        статус => число (вся таблица, без фильтра)
  *   $totals          ['all' => число]
@@ -30,16 +35,24 @@ $sbTable = isset($currentTable) && is_string($currentTable) && $currentTable !==
 $sbModel = SidebarModel::statusRows($sbByStatus);
 $sbTableQuery = $sbTable !== 'accounts' ? '?table=' . urlencode($sbTable) : '';
 
-// Какие статусы сейчас в фильтре — подсветка до запуска JS (дальше её ведёт sidebar.js)
-$sbSelected = array();
-foreach (function_exists('get_param_array') ? get_param_array('status') : array() as $sbSt) {
-    $sbSelected[$sbSt] = true;
-}
-$sbEmptySelected = isset($_GET['empty_status']) && is_scalar($_GET['empty_status']) && (string)$_GET['empty_status'] !== '';
-$sbAllActive = !$sbSelected && !$sbEmptySelected;
 $sbPage = basename(isset($_SERVER['SCRIPT_NAME']) ? (string)$_SERVER['SCRIPT_NAME'] : 'index.php');
+// Какая это страница — для sidebar.js: на главной статус фильтрует таблицу,
+// в избранном и корзине ведёт на главную
+$sbPageKey = $sbPage === 'favorites.php' ? 'favorites' : ($sbPage === 'trash.php' ? 'trash' : 'index');
+
+// Какие статусы сейчас в фильтре — подсветка до запуска JS (дальше её ведёт
+// sidebar.js). Только на главной: в корзине status[] — фильтр корзины.
+$sbSelected = array();
+$sbEmptySelected = false;
+if ($sbPageKey === 'index') {
+    foreach (function_exists('get_param_array') ? get_param_array('status') : array() as $sbSt) {
+        $sbSelected[$sbSt] = true;
+    }
+    $sbEmptySelected = isset($_GET['empty_status']) && is_scalar($_GET['empty_status']) && (string)$_GET['empty_status'] !== '';
+}
+$sbAllActive = !$sbSelected && !$sbEmptySelected;
 ?>
-<aside class="sb" id="macSidebar" aria-label="Разделы и статусы" data-table="<?= e($sbTable) ?>">
+<aside class="sb" id="macSidebar" aria-label="Разделы и статусы" data-table="<?= e($sbTable) ?>" data-page="<?= e($sbPageKey) ?>">
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
     <defs>
       <symbol id="sb-i-inbox" viewBox="0 0 24 24"><path d="M3.5 13.5h4.6l1.4 2.5h5l1.4-2.5h4.6"/><path d="M5.6 5.5h12.8l2.1 8v4a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-4z"/></symbol>

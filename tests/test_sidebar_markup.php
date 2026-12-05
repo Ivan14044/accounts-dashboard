@@ -114,8 +114,10 @@ check('одна таблица — без выпадающего списка', 
 echo "── Подключение\n";
 $template = src('templates/dashboard.php');
 check('колонка подключена в главной', strpos($template, "partials/dashboard/sidebar.php") !== false);
-check('материал включён только на главной (html.mac-ui)', preg_match('/<html[^>]*class="mac-ui"/', $template) === 1);
-foreach (['templates/favorites.php', 'templates/trash.php', 'login.php', 'view.php'] as $other) {
+check('материал включён на главной (html.mac-ui)', preg_match('/<html[^>]*class="mac-ui"/', $template) === 1);
+// Избранное и корзина переехали 05.12.2026 — их стережёт
+// tests/test_sidebar_other_pages.php. Остальные страницы пока прежние.
+foreach (['login.php', 'view.php'] as $other) {
     check("на {$other} материала пока нет", strpos(src($other), 'mac-ui') === false);
 }
 check('скрипт в <head> ставит data-theme-mode до отрисовки', strpos($template, "setAttribute('data-theme-mode'") !== false);

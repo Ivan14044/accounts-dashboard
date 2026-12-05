@@ -101,18 +101,23 @@ for (const file of ['templates/dashboard.php', 'templates/favorites.php', 'templ
   });
 }
 
-test('главная: скрипт в <head> ставит data-theme-mode как resolveMode()', () => {
-  const l = toggleLogic();
-  const code = bootScript('templates/dashboard.php');
-  for (const c of CASES) {
-    const stored = {};
-    if (c.mode !== null) stored['dashboard-theme-mode'] = c.mode;
-    if (c.theme !== null) stored['dashboard-theme'] = c.theme;
-    const e = env(stored, c.sys);
-    vm.runInContext(code, e.ctx);
-    assert.equal(e.attrs['data-theme-mode'], l.resolveMode(c.mode, c.theme), JSON.stringify(c));
-  }
-});
+// Переключатель темы в колонке «как Почта на Маке» есть на главной, в
+// избранном и в корзине (с 05.12.2026): ползунок встаёт по data-theme-mode
+// ещё до запуска скриптов, иначе он перепрыгивает после загрузки.
+for (const file of ['templates/dashboard.php', 'templates/favorites.php', 'templates/trash.php']) {
+  test(`${file}: скрипт в <head> ставит data-theme-mode как resolveMode()`, () => {
+    const l = toggleLogic();
+    const code = bootScript(file);
+    for (const c of CASES) {
+      const stored = {};
+      if (c.mode !== null) stored['dashboard-theme-mode'] = c.mode;
+      if (c.theme !== null) stored['dashboard-theme'] = c.theme;
+      const e = env(stored, c.sys);
+      vm.runInContext(code, e.ctx);
+      assert.equal(e.attrs['data-theme-mode'], l.resolveMode(c.mode, c.theme), JSON.stringify(c));
+    }
+  });
+}
 
 test('выбор режима пишет конкретную тему в dashboard-theme, а «auto» — только в режим', () => {
   for (const sys of [false, true]) {

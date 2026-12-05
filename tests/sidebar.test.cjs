@@ -105,3 +105,30 @@ test('модуль не пишет в разметку строками (име�
   const code = fs.readFileSync('assets/js/modules/sidebar.js', 'utf8');
   assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML\s*=/.test(code));
 });
+
+// ── Избранное и корзина (с 05.12.2026) ───────────────────────────────────
+// Там нет таблицы, которую колонка могла бы отфильтровать на месте: щелчок по
+// статусу ведёт на главную с этим статусом. Адрес строится от ссылки
+// «Аккаунты» в самой колонке — в ней уже есть выбранная таблица.
+
+test('со страниц избранного и корзины статус открывает главную с этим статусом', () => {
+  const l = logic();
+  assert.equal(typeof l.homeHref, 'function', 'нужен logic.homeHref');
+  assert.equal(l.homeHref('index.php', 'sold'), 'index.php?status%5B%5D=sold');
+  assert.equal(l.homeHref('index.php?table=accounts_2', 'sold'), 'index.php?table=accounts_2&status%5B%5D=sold',
+    'таблица сохраняется');
+  assert.equal(l.homeHref('index.php', ''), 'index.php?empty_status=1', 'пустой статус — «Без статуса»');
+  assert.equal(l.homeHref('index.php', 'Активен в работе'),
+    'index.php?status%5B%5D=%D0%90%D0%BA%D1%82%D0%B8%D0%B2%D0%B5%D0%BD%20%D0%B2%20%D1%80%D0%B0%D0%B1%D0%BE%D1%82%D0%B5');
+  assert.equal(l.homeHref('index.php', 'a&b=c#d'), 'index.php?status%5B%5D=a%26b%3Dc%23d', 'имя статуса не ломает адрес');
+});
+
+test('адрес главной: старый фильтр по статусу и номер страницы не тянутся, мусор не роняет', () => {
+  const l = logic();
+  assert.equal(l.homeHref('index.php?table=t&status%5B%5D=old&empty_status=1&page=3', 'new'),
+    'index.php?table=t&status%5B%5D=new');
+  assert.equal(l.homeHref('index.php?table=t#x', 'new'), 'index.php?table=t&status%5B%5D=new');
+  assert.equal(l.homeHref(null, 'x'), 'index.php?status%5B%5D=x');
+  assert.equal(l.homeHref('', 'x'), 'index.php?status%5B%5D=x');
+  assert.equal(l.homeHref('index.php?%E0%A4%A=1', 'x'), 'index.php?%E0%A4%A=1&status%5B%5D=x', 'битая кодировка в адресе');
+});

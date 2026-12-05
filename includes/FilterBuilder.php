@@ -798,6 +798,22 @@ class FilterBuilder {
     }
     
     /**
+     * Условие без ведущего «WHERE» — для мест, где его дописывают сами
+     * («… WHERE $body AND deleted_at IS NULL», Database::getCount()).
+     *
+     * Снимается ТОЛЬКО ведущее слово. Прежняя замена каждого «WHERE » на пусто
+     * вырезала и WHERE внутри подзапроса избранного (favoritesExistsClause), и
+     * MySQL отвечал синтаксической ошибкой (стенд, 05.12.2026). Стережёт
+     * tests/test_where_body.php.
+     *
+     * @param string $where Результат getWhereClause(): '' или 'WHERE …'
+     * @return string Условие без «WHERE»; '' — условий нет
+     */
+    public static function whereBody(string $where): string {
+        return (string)preg_replace('/^\s*WHERE\s+/', '', $where, 1);
+    }
+
+    /**
      * Возвращает WHERE условие для SQL-запроса
      * 
      * Автоматически добавляет фильтр по deleted_at, если не включены удалённые записи.

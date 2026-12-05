@@ -287,3 +287,49 @@ test('обновление таблицы обновляет счётчики в
   api.updateCounts({ '': 436, king: 26, perechek_new: 14319 });
   assert.deepEqual(els.map(e => e.textContent), ['436', '26', '14\u00a0319', '0']);
 });
+
+// ── Без списка на странице (избранное, корзина — с 05.12.2026) ───────────
+// В колонке «как Почта на Маке» там есть булавки и раздел «Закреплённые», а
+// списка статусов фильтра нет. Закреплённые — тот же список того же браузера
+// для той же таблицы: закрепил в корзине — видно на главной, и наоборот.
+
+function pageWithoutList(stored, table) {
+  const st = memoryStorage();
+  Object.keys(stored || {}).forEach((k) => st.setItem(k, stored[k]));
+  const window = { localStorage: st, DashboardConfig: table ? { currentTable: table } : undefined };
+  const api = load({ window });
+  return { api, st };
+}
+
+test('без списка: закреплённые читаются из памяти браузера для своей таблицы', () => {
+  const { api } = pageWithoutList({
+    'dashboard_status_quick_v1:accounts_2': JSON.stringify({ pinned: ['king', 'sold'], recent: [] }),
+    'dashboard_status_quick_v1:accounts': JSON.stringify({ pinned: ['чужое'], recent: [] }),
+  }, 'accounts_2');
+  assert.deepEqual(Array.from(api.pinnedStatuses()), ['king', 'sold']);
+});
+
+test('без списка: булавка закрепляет и открепляет, запоминается, чужая таблица не задета', () => {
+  const { api, st } = pageWithoutList({
+    'dashboard_status_quick_v1:accounts': JSON.stringify({ pinned: ['чужое'], recent: ['r1'] }),
+  }, 'accounts_2');
+  api.togglePinStatus('king');
+  api.togglePinStatus('sold');
+  assert.deepEqual(Array.from(api.pinnedStatuses()), ['king', 'sold']);
+  assert.deepEqual(JSON.parse(st.getItem('dashboard_status_quick_v1:accounts_2')).pinned, ['king', 'sold']);
+  api.togglePinStatus('king');
+  assert.deepEqual(JSON.parse(st.getItem('dashboard_status_quick_v1:accounts_2')).pinned, ['sold']);
+  api.togglePinStatus('');
+  assert.deepEqual(Array.from(api.pinnedStatuses()), ['sold'], 'пустое имя игнорируется');
+  assert.deepEqual(JSON.parse(st.getItem('dashboard_status_quick_v1:accounts')),
+    { pinned: ['чужое'], recent: ['r1'] }, 'список другой таблицы не тронут');
+});
+
+test('без списка: недавние не теряются при закреплении', () => {
+  const { api, st } = pageWithoutList({
+    'dashboard_status_quick_v1:accounts': JSON.stringify({ pinned: [], recent: ['r1', 'r2'] }),
+  }, null);
+  api.togglePinStatus('king');
+  assert.deepEqual(JSON.parse(st.getItem('dashboard_status_quick_v1:accounts')), { pinned: ['king'], recent: ['r1', 'r2'] },
+    'таблица не указана — accounts, как на главной');
+});

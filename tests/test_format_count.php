@@ -82,6 +82,21 @@ foreach (['templates/partials/table/footer.php', 'templates/partials/table/toolb
     check("{$rel}: итог через format_count()", preg_match('/id="(foundTotal|foundTotalTop)"><\?= format_count\(/', $src) === 1);
     check("{$rel}: без number_format()", strpos($src, 'number_format(') === false);
 }
+echo "── Избранное и корзина (с 05.12.2026) — так же, как главная\n";
+// В корзине было три записи сразу: «Всего записей: 1,234» (запятая) и
+// «удалит 1 234» (обычный пробел, который переносится посреди числа).
+foreach (['templates/favorites.php', 'templates/trash.php'] as $rel) {
+    $src = (string)file_get_contents($ROOT . '/' . $rel);
+    check("{$rel}: без number_format()", strpos($src, 'number_format(') === false);
+    check("{$rel}: использует format_count()", strpos($src, 'format_count(') !== false);
+}
+$trashJs = (string)file_get_contents($ROOT . '/assets/js/trash.js');
+check('trash.js: числа в сообщениях — через formatCount (toLocaleString(\'ru-RU\'))',
+    strpos($trashJs, "toLocaleString('ru-RU')") !== false
+    && preg_match("/'(Восстановлено|Окончательно удалено) ' \+ (?!formatCount)/u", $trashJs) === 0);
+check('trash.js: число для подтверждения вводом остаётся цифрами (иначе «4 198» не совпадёт с набранным)',
+    preg_match('/openTypedConfirm\(\s*cfg\.filteredTotal,/', $trashJs) === 1);
+
 $refresh = (string)file_get_contents($ROOT . '/assets/js/modules/dashboard-refresh.js');
 check('после обновления таблицы итог пишется так же (toLocaleString(\'ru-RU\'), как карточки)',
     preg_match('/foundTotalTopEl\.textContent = [^;]*toLocaleString\(\'ru-RU\'\)/', $refresh) === 1
