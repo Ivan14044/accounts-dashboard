@@ -9,6 +9,9 @@
  *   - почта ищется по индексу на префикс (email(255)) — и находится;
  *   - больше 500 значений — запросы частями, ничего не теряется;
  *   - корзина считается отдельно и не отмечается;
+ *   - значения с пробелом, табуляцией, переводом строки, неразрывным
+ *     пробелом или BOM В НАЧАЛЕ находятся
+ *     (на проде 05.12.2026 минимум 26 логинов « 100…»; точный IN их не видит);
  *   - таблица без колонок email/id_soc_account не роняет поиск;
  *   - поиск ничего не меняет (дата правки строк не сдвигается).
  *
@@ -83,6 +86,23 @@ $mysqli->query("INSERT INTO accounts (login, email, id_soc_account, status, upda
 // 7 и 8 — в корзине; 9 и 10 — один логин на двоих
 $mysqli->query("UPDATE accounts SET deleted_at = '2026-02-01 00:00:00', updated_at = '2026-01-01 00:00:00' WHERE id IN (7, 8)");
 $mysqli->query("UPDATE accounts SET login = 'twin', updated_at = '2026-01-01 00:00:00' WHERE id IN (9, 10)");
+// 1201..1207: «грязные» значения — пробел(ы), табуляция, перевод строки,
+// неразрывный пробел или метка BOM впереди
+$nbsp = "\u{00A0}";
+$stmt = $mysqli->prepare("INSERT INTO accounts (id, login, email, id_soc_account, status, updated_at) VALUES (?, ?, ?, ?, 'new', '2026-01-01 00:00:00')");
+foreach ([
+    [1201, ' 100077788899', null, null],
+    [1202, 'dirty2', ' Space.Mail@Example.TEST', null],
+    [1203, 'dirty3', null, ' 61500000077777'],
+    [1204, $nbsp . 'nbsp_login', null, null],
+    [1205, '  two_spaces', null, null],
+    [1206, "\r\ncrlf_login", "\tTab.Mail@Example.TEST", null],
+    [1207, "\u{FEFF}bom_login", null, null],
+] as $r) {
+    $stmt->bind_param('isss', $r[0], $r[1], $r[2], $r[3]);
+    $stmt->execute();
+}
+$stmt->close();
 
 require_once __DIR__ . '/../includes/AccountsService.php';
 ColumnMetadata::clearCache();
@@ -108,6 +128,21 @@ ok('не найдена строка 5', $r['not_found'] === [5], json_encode($r
 ok('строка 6 нашла двоих', $r['ambiguous'] === [['n' => 6, 'count' => 2]], json_encode($r['ambiguous']));
 ok('итог по строкам: 7 строк, найдено по 5', $r['searched_lines'] === 7 && $r['found_lines'] === 5,
     json_encode(['searched' => $r['searched_lines'], 'found' => $r['found_lines']]));
+
+echo "── пробел и прочее невидимое в начале значения в базе\n";
+$r = $svc->findByPastedList(implode("\n", [
+    '100077788899|pw',                                   // 1: логин « 100077788899»
+    'space.mail@example.test:pw',                        // 2: почта «␣Space.Mail@…»
+    'https://facebook.com/profile.php?id=61500000077777', // 3: номер профиля « 6150…»
+    'nbsp_login',                                        // 4: логин «\u00A0nbsp_login»
+    'two_spaces',                                        // 5: логин «  two_spaces»
+    'crlf_login',                                        // 6: логин «\r\ncrlf_login»
+    'tab.mail@example.test',                             // 7: почта «\tTab.Mail@…» (того же 1206)
+    'bom_login',                                         // 8: логин «\u{FEFF}bom_login»
+]));
+ok('все восемь строк нашли свои аккаунты', $r['ids'] === [1201, 1202, 1203, 1204, 1205, 1206, 1207]
+    && $r['not_found'] === [] && $r['found_lines'] === 8,
+    json_encode(['ids' => $r['ids'], 'nf' => $r['not_found']]));
 
 echo "── больше 500 значений — частями\n";
 $lines = [];
