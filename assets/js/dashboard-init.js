@@ -433,10 +433,10 @@ function handleDocumentClick(e) {
   if (card && !t.closest('.stat-card-hide-btn')) {
     document.querySelectorAll('.stat-card[data-card-type="custom"]').forEach(function(c) { c.classList.remove('active'); });
     card.classList.add('active');
-    card.style.background = 'linear-gradient(135deg, rgba(59, 130, 246, 0.4) 0%, rgba(59, 130, 246, 0.6) 100%)';
-    card.style.border = '2px solid var(--card-color, #3b82f6)';
-    card.style.boxShadow = '0 0 0 3px var(--card-color, #3b82f6), 0 14px 24px rgba(59, 130, 246, 0.4)';
-    card.style.opacity = '1';
+    // Вид выбранной карточки — один на оба места (здесь и при возврате по
+    // ссылке): modules/custom-cards.js. До 05.12.2026 здесь стоял синий
+    // градиент при любом цвете карточки.
+    if (typeof window.paintActiveCustomCard === 'function') window.paintActiveCustomCard(card);
     if (typeof logger !== 'undefined') logger.debug('Card clicked, active class added:', card);
     handleCardSwipe(card);
     return;
@@ -1389,11 +1389,11 @@ function startEditing(labelElement) {
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.5px;
-    border: 2px solid #667eea;
+    border: 2px solid var(--mac-accent, var(--primary-500));
     border-radius: 8px;
     padding: 0.25rem 0.5rem;
-    background: white;
-    color: #495057;
+    background: var(--mac-surface, #fff);
+    color: var(--mac-ink, #495057);
     width: 100%;
     max-width: 200px;
   `;

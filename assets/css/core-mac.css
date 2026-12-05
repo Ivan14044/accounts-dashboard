@@ -25,6 +25,9 @@
      6. Раскладка с колонкой — от 1200px.
      7. Доступность: prefers-reduced-transparency, prefers-reduced-motion.
      8. Смена страниц: колонка стоит на месте.
+     9. Окна: лист, затемнение, шапка, крестик, «опасно» и «внимание»,
+        полосы хода, боковая панель, меню, таблицы и плашки внутри окон
+        (стоит перед разделом 7 — тот должен перебивать размытие).
 
    Размеры (width/height/padding) вне колонки меняются только в разделе 6:
    телефонный слой core-touch.css задаёт цели под палец, и их здесь не
@@ -121,8 +124,33 @@ html.mac-ui {
   --mac-sep: rgba(60, 60, 67, 0.12);
   --mac-sep-2: rgba(60, 60, 67, 0.22);
   --mac-ctl: rgba(255, 255, 255, 0.82);     /* капсула кнопок на обоях */
-  --mac-danger: #d70015;                    /* «Удалить»: 5,9:1 на белом */
-  --mac-danger-soft: rgba(215, 0, 21, 0.08);
+  /* «Опасно» и «внимание» — спокойные (05.12.2026, перебор окон). До этого
+     «Удалить» было #d70015 здесь и #dc2626 в окнах (насыщенность по OKLCH
+     0,22) — вдвое ярче акцента, который владелец в тот же день просил
+     приглушить («бьёт по глазам»). Теперь кирпичный: оттенок 27° против 49°
+     у акцента — красный не путается с оранжевым, а насыщенность 0,14.
+     Белая надпись на нём — 6,5:1, на наведении — 8,0:1; сам он как текст на
+     листе окна — 6,5:1. «Внимание» — приглушённый янтарь, 4,7:1 на листе.
+     Стережёт tests/test_mac_windows.php. */
+  --mac-danger: #a43b35;
+  --mac-danger-hover: #912e29;
+  --mac-danger-ink: #ffffff;
+  --mac-danger-soft: rgba(164, 59, 53, 0.08);
+  --mac-danger-line: rgba(164, 59, 53, 0.3);
+  --mac-warn: #966b27;
+  /* Окно: лист чуть «выше» страницы, тёплое затемнение под ним. Лист
+     непрозрачный — в окнах формы и длинный текст, стекло там мешает читать;
+     глубину даёт размытая страница под затемнением. */
+  --mac-win: #ffffff;
+  --mac-win-hi: rgba(255, 255, 255, 0.9);
+  --mac-win-edge: rgba(0, 0, 0, 0.1);
+  --mac-win-sh: rgba(40, 32, 24, 0.34);
+  --mac-backdrop: rgba(46, 38, 30, 0.34);
+  /* Тени одной строкой — чтобы окна, собранные скриптами (быстрый поиск,
+     «весь текст ячейки», плашки переноса и выгрузки), брали ту же тень, что
+     и обычные. В тёмной теме подставляются её --mac-win-hi/-edge/-sh. */
+  --mac-win-shadow: inset 0 1px 0 var(--mac-win-hi), 0 0 0 .5px var(--mac-win-edge), 0 36px 80px -28px var(--mac-win-sh), 0 10px 24px -14px var(--mac-sh);
+  --mac-pop-shadow: inset 0 1px 0 var(--mac-win-hi), 0 0 0 .5px var(--mac-win-edge), 0 18px 44px -18px var(--mac-win-sh), 0 4px 12px -6px var(--mac-sh);
   --mac-hl: rgba(255, 255, 255, 0.96);
   --mac-hl-2: rgba(255, 255, 255, 0.78);
   --mac-cur: rgba(0, 0, 0, 0.085);
@@ -185,6 +213,32 @@ html.mac-ui {
   --bs-success-text-emphasis: #1d1d1f;
   --bs-success-bg-subtle: #efeeeb;
   --bs-success-border-subtle: #d8d5d0;
+
+  /* «Опасно» и «внимание» — те же переменные старых слоёв и Bootstrap,
+     переведённые на спокойные цвета (см. --mac-danger выше). */
+  --danger-50:  #f9f1f1;
+  --danger-100: #f2e4e3;
+  --danger-200: #e4c4c2;
+  --danger-500: #b74941;
+  --danger-600: #a43b35;
+  --danger-700: #842a25;
+  --bs-danger: #a43b35;
+  --bs-danger-rgb: 164, 59, 53;
+  --bs-danger-text-emphasis: #842a25;
+  --bs-danger-bg-subtle: #f9f1f1;
+  --bs-danger-border-subtle: #e4c4c2;
+  --warning-50:  #f7f3ee;
+  --warning-100: #eee7dc;
+  --warning-200: #dbcdb6;
+  --warning-400: #b7893b;
+  --warning-500: #a4772e;
+  --warning-600: #966b27;
+  --warning-700: #785214;
+  --bs-warning: #a4772e;
+  --bs-warning-rgb: 164, 119, 46;
+  --bs-warning-text-emphasis: #785214;
+  --bs-warning-bg-subtle: #f7f3ee;
+  --bs-warning-border-subtle: #dbcdb6;
 
   /* Галочки: заливка отмеченной и цвет самой галочки — пара на тему. Раньше
      в тёмной теме отмеченная была почти белой с белой галочкой, а наведение
@@ -260,8 +314,19 @@ html.mac-ui[data-bs-theme="dark"] {
   --mac-sep: rgba(255, 255, 255, 0.075);
   --mac-sep-2: rgba(255, 255, 255, 0.15);
   --mac-ctl: rgba(255, 255, 255, 0.075);
-  --mac-danger: #ff6961;
-  --mac-danger-soft: rgba(255, 69, 58, 0.15);
+  /* Тёмная тема: «опасный» светлее, надпись на нём ТЁМНАЯ (6,0:1; белая —
+     2,6:1). Как текст на листе окна — 6,0:1. */
+  --mac-danger: #e47c75;
+  --mac-danger-hover: #ee9089;
+  --mac-danger-ink: #1d1d1f;
+  --mac-danger-soft: rgba(228, 124, 117, 0.13);
+  --mac-danger-line: rgba(228, 124, 117, 0.34);
+  --mac-warn: #dbb06b;
+  --mac-win: #1c1c1f;
+  --mac-win-hi: rgba(255, 255, 255, 0.09);
+  --mac-win-edge: rgba(0, 0, 0, 0.7);
+  --mac-win-sh: rgba(0, 0, 0, 0.72);
+  --mac-backdrop: rgba(0, 0, 0, 0.56);
   --mac-hl: rgba(255, 255, 255, 0.16);
   --mac-hl-2: rgba(255, 255, 255, 0.09);
   --mac-cur: rgba(255, 255, 255, 0.115);
@@ -299,6 +364,33 @@ html.mac-ui[data-bs-theme="dark"] {
   --bs-success-text-emphasis: #f2f2f4;
   --bs-success-bg-subtle: #2c2c2e;
   --bs-success-border-subtle: #48484a;
+
+  /* В тёмной теме ступени 50–200 — ТЁМНЫЕ подложки (в базе они светлые, и
+     всё, что красилось ими мимо core-dark.css, выходило бледно-розовым на
+     тёмном листе), 500–700 — светлые цвета для текста и значков. */
+  --danger-50:  #342829;
+  --danger-100: #442f30;
+  --danger-200: #643f3e;
+  --danger-500: #e47c75;
+  --danger-600: #e47c75;
+  --danger-700: #f2a7a1;
+  --bs-danger: #e47c75;
+  --bs-danger-rgb: 228, 124, 117;
+  --bs-danger-text-emphasis: #f2a7a1;
+  --bs-danger-bg-subtle: #342829;
+  --bs-danger-border-subtle: #643f3e;
+  --warning-50:  #332e28;
+  --warning-100: #423a2e;
+  --warning-200: #61513a;
+  --warning-400: #dbb06b;
+  --warning-500: #dbb06b;
+  --warning-600: #dbb06b;
+  --warning-700: #eac992;
+  --bs-warning: #dbb06b;
+  --bs-warning-rgb: 219, 176, 107;
+  --bs-warning-text-emphasis: #eac992;
+  --bs-warning-bg-subtle: #332e28;
+  --bs-warning-border-subtle: #61513a;
 
   --mac-check-bg: rgba(255, 255, 255, 0.05);
   --mac-check-line: rgba(255, 255, 255, 0.3);
@@ -493,17 +585,6 @@ html.mac-ui .alert-info {
 }
 html.mac-ui .alert-info .fa-info-circle,
 html.mac-ui .text-info { color: var(--mac-ink-2) !important; }
-/* Окно «Проверка на валидность»: шаги и полоса ожидания */
-html.mac-ui #validateAccountsModal .vld-indeterminate .progress-bar {
-  background: linear-gradient(90deg, var(--mac-ink) 0%, var(--gray-400) 50%, var(--mac-ink) 100%) !important;
-  background-size: 200% 100% !important;
-}
-html.mac-ui .vld-step.active { color: var(--mac-ink); }
-html.mac-ui .vld-step.active .vld-step-num {
-  background: var(--mac-ink);
-  color: var(--mac-surface);
-  box-shadow: 0 0 0 3px var(--mac-fill);
-}
 
 
 /* Шаг 2 переноса: группы кнопок над таблицей (капсула, «Отменить/Журнал»),
@@ -629,23 +710,6 @@ html.mac-ui .btn-outline-success:hover:not(:disabled) {
   background: var(--mac-fill);
   border-color: var(--mac-sep-2);
 }
-html.mac-ui[data-bs-theme="dark"] .btn-success,
-html.mac-ui[data-bs-theme="dark"] button.btn-success {
-  background: #f2f2f4 !important;
-  border-color: #f2f2f4 !important;
-  color: #111113 !important;
-}
-html.mac-ui[data-bs-theme="dark"] .btn-success:hover:not(:disabled) {
-  background: #ffffff !important;
-  border-color: #ffffff !important;
-}
-html.mac-ui[data-bs-theme="dark"] .alert-success {
-  background: var(--mac-fill-2);
-  border-color: var(--mac-sep-2);
-  border-left-color: var(--mac-ink);
-  color: var(--mac-ink);
-}
-html.mac-ui[data-bs-theme="dark"] .toast-success .toast-icon { background: var(--mac-fill); color: var(--mac-ink); }
 
 
 /* ── 4г. Оранжевый акцент (с 05.12.2026) ─────────────────────────────────
@@ -724,7 +788,6 @@ html.mac-ui #accountsTable tr.row-selected td.ac-cell--id {
 }
 html.mac-ui .stat-delta.is-up,
 html.mac-ui[data-bs-theme="dark"] .stat-delta.is-up { color: var(--mac-ink); background: var(--mac-fill); }
-html.mac-ui[data-bs-theme="dark"] #validateAccountsModal .vld-card-valid { background: var(--mac-fill-2); color: var(--mac-ink); }
 /* Плашка «отменено» в журнале действий и точка «база на связи» в шапке */
 html.mac-ui[data-bs-theme="dark"] .action-journal__notice.is-success {
   background: var(--mac-fill-2);
@@ -738,7 +801,8 @@ html.mac-ui .db-status-dot { background: var(--mac-ink-2); }
    шапки главной. Заголовок, поиск, предупреждения — белые листы, как блоки
    главной; цветную полосу слева и жёлтую/красную плашку числа сняли: цвет на
    странице — только у статусов и у предупреждения перед безвозвратным
-   удалением (.trash-warning, его не трогаем). */
+   удалением (.trash-warning). Оно остаётся цветным; в тёмной теме ему лишь
+   приглушён готовый янтарный — см. конец раздела. */
 html.mac-ui .page-nav,
 html.mac-ui[data-bs-theme="dark"] .page-nav {
   margin: 10px 10px 0;
@@ -798,6 +862,18 @@ html.mac-ui .select-all-banner {
   background: var(--mac-fill-2);
   border-color: var(--mac-sep-2);
 }
+/* Тёмная тема корзины: во встроенных стилях страницы остались готовые яркие
+   цвета. Предупреждение о безвозвратном удалении остаётся предупреждением,
+   но приглушённым янтарным палитры; срок хранения в строках — «внимание» и
+   «опасно» палитры. */
+html.mac-ui[data-bs-theme="dark"] .trash-warning {
+  background: var(--warning-50);
+  border-color: var(--warning-200);
+  border-left-color: var(--warning-500);
+  color: var(--warning-700);
+}
+html.mac-ui[data-bs-theme="dark"] .age-soon { color: var(--mac-warn); }
+html.mac-ui[data-bs-theme="dark"] .age-overdue { color: var(--mac-danger); }
 
 
 /* ── 5. Колонка ────────────────────────────────────────────────────────── */
@@ -1519,6 +1595,342 @@ html.mac-ui .sb-open-i {
 }
 
 
+/* ── 9. Окна (с 05.12.2026) ───────────────────────────────────────────────
+   До этого дня слой главной до окон почти не доходил: окна брали только
+   переопределённые токены, а всё, что написано готовым цветом, оставалось
+   как было. Владелец прислал снимок окна «Проверка на валидность» в тёмной
+   теме (розовая плитка «Невалидные», почти белая «Пропущено», красная рамка
+   блока действий): «не оптимизировано, и ещё очень много окон не
+   оптимизировано; нужно абсолютно всё сделать под наш стиль».
+
+   Перебор на стенде в обеих темах (12 окон главной, журнал, три меню,
+   быстрый поиск, уведомления, окна корзины) дал четыре вида поломок:
+     1. Шапки со своей заливкой (bg-success/-warning/-danger/-light): слой
+        красит эти классы светлым, в тёмной теме заголовок на них не
+        читался. Исправлено в разметке — заливок у шапок больше нет.
+     2. Готовые цвета мимо палитры в разметке и в скриптах (плитки окна
+        проверки, БЕЛОЕ окно быстрого поиска в тёмной теме, белая плашка
+        переноса). Исправлено там же, где они были вписаны.
+     3. Яркие «опасно» и «внимание» — приглушены токенами (раздел 1).
+     4. Главная кнопка окна трёх цветов — теперь везде акцент.
+   Здесь — общий материал: лист окна, затемнение, шапка, подвал, крестик,
+   и то, что старые слои красят мимо токенов. Размеров здесь нет (их задаёт
+   телефонный слой, см. шапку файла); скругление листа — от 576px, уже
+   окно становится шторкой снизу со своим скруглением (core-touch.css).
+   Стережёт tests/test_mac_windows.php. */
+
+/* 9.1 Затемнение: тёплое, со слабым размытием страницы — окно читается как
+   слой над ней. Непрозрачность Bootstrap (0.5) умножала цвет ещё раз, и
+   страница под окном почти не темнела. */
+html.mac-ui .modal-backdrop,
+html.mac-ui .offcanvas-backdrop {
+  --bs-backdrop-opacity: 1;
+  background-color: var(--mac-backdrop) !important;
+  -webkit-backdrop-filter: blur(6px) saturate(115%);
+  backdrop-filter: blur(6px) saturate(115%);
+}
+html.mac-ui .modal-backdrop.show,
+html.mac-ui .offcanvas-backdrop.show { opacity: 1; }
+
+/* 9.2 Лист окна */
+html.mac-ui .modal-content {
+  background: var(--mac-win);
+  color: var(--mac-ink);
+  border-color: transparent !important;
+  box-shadow: var(--mac-win-shadow) !important;
+}
+@media (min-width: 576px) {
+  html.mac-ui .modal-content { border-radius: 18px !important; }
+  /* Крестик мельче: в кружке наведения он не должен упираться в края */
+  html.mac-ui .btn-close { background-size: .68em; }
+}
+
+/* 9.3 Шапка и подвал — часть того же листа: без полос заливки, тонкая линия */
+html.mac-ui .modal-header,
+html.mac-ui .modal-footer {
+  background: transparent;
+  border-color: var(--mac-sep);
+}
+html.mac-ui .modal-title,
+html.mac-ui .modal-body,
+html.mac-ui .offcanvas-title { color: var(--mac-ink); }
+/* Значок в заголовке — тише текста. «Опасный» заголовок (удаление) красит
+   и значок, его не трогаем. */
+html.mac-ui .modal-title:not(.text-danger) > i { color: var(--mac-ink-2) !important; }
+
+/* 9.4 Крестик: при наведении — серый кружок, как у кнопок окна в macOS */
+html.mac-ui .btn-close {
+  border-radius: 50%;
+  opacity: .6;
+  transition: background-color .15s ease, opacity .15s ease;
+}
+html.mac-ui .btn-close:hover,
+html.mac-ui .btn-close:focus-visible {
+  background-color: var(--mac-fill);
+  opacity: 1;
+  transform: none;
+}
+
+/* 9.5 Кнопки. Главное действие окна — акцент, чем бы оно ни было размечено:
+   btn-success в тёмной теме был белой кнопкой, btn-warning — жёлтой, и рядом
+   с акцентом получалось три «главных» цвета. !important — как у .btn-primary
+   выше: core-theme.css и core-dark.css красят эти кнопки с !important. */
+html.mac-ui .btn-success,
+html.mac-ui button.btn-success,
+html.mac-ui .btn-warning,
+html.mac-ui button.btn-warning {
+  background: var(--mac-accent) !important;
+  border-color: var(--mac-accent) !important;
+  color: var(--mac-accent-ink) !important;
+}
+html.mac-ui .btn-success:hover:not(:disabled),
+html.mac-ui .btn-warning:hover:not(:disabled) {
+  background: var(--mac-accent-hover) !important;
+  border-color: var(--mac-accent-hover) !important;
+  color: var(--mac-accent-ink) !important;
+}
+html.mac-ui .btn-danger,
+html.mac-ui button.btn-danger {
+  background: var(--mac-danger) !important;
+  border-color: var(--mac-danger) !important;
+  color: var(--mac-danger-ink) !important;
+}
+html.mac-ui .btn-danger:hover:not(:disabled) {
+  background: var(--mac-danger-hover) !important;
+  border-color: var(--mac-danger-hover) !important;
+  color: var(--mac-danger-ink) !important;
+}
+html.mac-ui .btn-outline-danger {
+  --bs-btn-color: var(--mac-danger);
+  --bs-btn-border-color: var(--mac-danger-line);
+  --bs-btn-hover-color: var(--mac-danger);
+  --bs-btn-hover-bg: var(--mac-danger-soft);
+  --bs-btn-hover-border-color: var(--mac-danger-line);
+  --bs-btn-active-color: var(--mac-danger);
+  --bs-btn-active-bg: var(--mac-danger-soft);
+  --bs-btn-active-border-color: var(--mac-danger-line);
+  color: var(--mac-danger);
+  border-color: var(--mac-danger-line);
+  background: transparent;
+}
+html.mac-ui .btn-outline-danger:hover:not(:disabled) {
+  color: var(--mac-danger);
+  background: var(--mac-danger-soft);
+  border-color: var(--mac-danger-line);
+}
+
+/* 9.6 Цветной текст. В тёмной теме core-dark.css пишет его готовым цветом с
+   !important (#f87171, #fbbf24) — мимо токенов, поэтому перебиваем явно. */
+html.mac-ui .text-danger,
+html.mac-ui[data-bs-theme="dark"] .text-danger { color: var(--mac-danger) !important; }
+html.mac-ui .text-warning,
+html.mac-ui[data-bs-theme="dark"] .text-warning { color: var(--mac-warn) !important; }
+
+/* 9.7 Подсказки и предупреждения: нейтральный лист с тонкой рамкой, цвет —
+   только у значка. Толстой цветной полосы слева больше нет: в тёмной теме
+   предупреждение было жёлтым текстом в жёлтой рамке. */
+html.mac-ui .alert {
+  border: 1px solid var(--mac-sep);
+  border-radius: 12px;
+}
+/* Полосу слева core-theme.css задаёт с !important — снимаем так же */
+html.mac-ui .alert-success,
+html.mac-ui .alert-warning,
+html.mac-ui .alert-info { border-left: 1px solid var(--mac-sep) !important; }
+html.mac-ui .alert-danger { border-left: 1px solid var(--mac-danger-line) !important; }
+html.mac-ui .alert-warning,
+html.mac-ui .alert-success,
+html.mac-ui .alert-secondary,
+html.mac-ui .alert-light {
+  --bs-alert-bg: var(--mac-fill-2);
+  --bs-alert-color: var(--mac-ink);
+  --bs-alert-border-color: var(--mac-sep);
+  --bs-alert-link-color: var(--mac-ink);
+  background: var(--mac-fill-2);
+  color: var(--mac-ink);
+}
+html.mac-ui .alert-warning i { color: var(--mac-warn); }
+html.mac-ui .alert-danger {
+  --bs-alert-bg: var(--mac-danger-soft);
+  --bs-alert-color: var(--mac-ink);
+  --bs-alert-border-color: var(--mac-danger-line);
+  --bs-alert-link-color: var(--mac-ink);
+  background: var(--mac-danger-soft);
+  color: var(--mac-ink);
+  border-color: var(--mac-danger-line);
+}
+html.mac-ui .alert-danger i { color: var(--mac-danger); }
+
+/* 9.8 <code> — у Bootstrap он розовый (#d63384, в тёмной теме ещё ярче).
+   Цвет текста — везде; серая подложка — только в окнах и подсказках, чтобы
+   не менять вид кода в таблице. Подложка шире текста за счёт тени того же
+   цвета: отступы здесь задавать нельзя (см. шапку файла). */
+html.mac-ui code { color: var(--mac-ink); }
+html.mac-ui .modal code,
+html.mac-ui .alert code {
+  background: var(--mac-fill);
+  border-radius: 4px;
+  box-shadow: 0 0 0 2px var(--mac-fill);
+}
+
+/* 9.9 Полосы хода и светлые подложки, собранные скриптами */
+html.mac-ui .progress {
+  --bs-progress-bg: var(--mac-fill);
+  background-color: var(--mac-fill);
+}
+/* Второй селектор — не дубль. Дизайн-слой (core-theme.css) красит
+   .bg-primary / .bg-success «не кнопок» почти белым с !important и силой в
+   три класса; правило из двух классов ему проигрывало, и полоса хода проверки
+   была цвета своей подложки (в светлой теме — почти белая на белом). */
+html.mac-ui .progress-bar,
+html.mac-ui .progress > .progress-bar[class] {
+  background-color: var(--mac-accent) !important;
+  color: var(--mac-accent-ink) !important;
+}
+html.mac-ui .bg-light {
+  background-color: var(--mac-fill-2) !important;
+  color: var(--mac-ink);
+}
+/* Выбранные строки в списке с множественным выбором (статусы своей
+   карточки): без этого — системный синий. Градиент нужен Хрому: одной
+   заливкой цвет выбранной строки не перебивается. */
+html.mac-ui select[multiple] option:checked {
+  background: var(--mac-accent) linear-gradient(0deg, var(--mac-accent), var(--mac-accent));
+  color: var(--mac-accent-ink);
+}
+
+/* 9.10 Боковая панель (журнал действий) */
+html.mac-ui .offcanvas {
+  background: var(--mac-win);
+  color: var(--mac-ink);
+  border-color: transparent;
+  box-shadow: 0 0 0 .5px var(--mac-win-edge), -28px 0 70px -30px var(--mac-win-sh);
+}
+html.mac-ui .action-journal__header { border-color: var(--mac-sep); }
+html.mac-ui .action-journal__notice.is-warning {
+  background: var(--mac-fill-2);
+  border-color: var(--mac-sep-2);
+  color: var(--mac-ink);
+}
+html.mac-ui .action-journal__notice.is-error {
+  background: var(--mac-danger-soft);
+  border-color: var(--mac-danger-line);
+  color: var(--mac-ink);
+}
+html.mac-ui .action-journal__state.is-error { color: var(--mac-danger); }
+
+/* 9.11 Всплывающие листы: меню, список выбора статуса, уведомления */
+html.mac-ui .dropdown-menu {
+  --bs-dropdown-bg: var(--mac-win);
+  background-color: var(--mac-win);
+  border-color: transparent;
+  box-shadow: var(--mac-pop-shadow);
+}
+html.mac-ui .status-picker-list {
+  background: var(--mac-win);
+  border-color: transparent;
+  box-shadow: var(--mac-pop-shadow);
+}
+html.mac-ui .status-picker-option.is-active,
+html.mac-ui .status-picker-option.is-create.is-active { background: var(--mac-fill); }
+html.mac-ui .status-picker-option.is-selected,
+html.mac-ui .status-picker-option.is-create { color: var(--mac-ink); }
+html.mac-ui .toast {
+  background: var(--mac-win);
+  color: var(--mac-ink);
+  border: 0;
+  border-radius: 14px;
+  box-shadow: var(--mac-pop-shadow);
+}
+html.mac-ui .toast-success .toast-icon,
+html.mac-ui .toast-info .toast-icon { background: var(--mac-fill); color: var(--mac-ink); }
+html.mac-ui .toast-warning .toast-icon { background: var(--mac-fill); color: var(--mac-warn); }
+html.mac-ui .toast-error .toast-icon { background: var(--mac-danger-soft); color: var(--mac-danger); }
+html.mac-ui .toast-progress-bar { background: transparent; }
+html.mac-ui .toast .toast-progress-fill { background: var(--mac-sep-2); }
+html.mac-ui .toast-error .toast-progress-fill { background: var(--mac-danger-line); }
+
+/* 9.12 Таблицы внутри окон (предпросмотр загружаемого файла, история в
+   корзине). Bootstrap даёт ячейкам собственный фон и рамки — в тёмной теме
+   это холодные #212529 и #495057 поверх графитового листа, а строке с
+   ошибкой — готовый розовый #f8d7da, на котором светлый текст тёмной темы не
+   читался. Таблица в окне лежит прямо на листе окна. Главную таблицу аккаунтов
+   это не трогает: правило только для таблиц внутри .modal. */
+html.mac-ui .modal .table {
+  --bs-table-bg: transparent;
+  --bs-table-color: var(--mac-ink);
+  --bs-table-border-color: var(--mac-sep);
+  --bs-table-hover-bg: var(--mac-fill-2);
+  --bs-table-hover-color: var(--mac-ink);
+  background: transparent;
+  color: var(--mac-ink);
+  border-color: var(--mac-sep);
+}
+html.mac-ui .table-light {
+  --bs-table-bg: var(--mac-fill-2);
+  --bs-table-color: var(--mac-ink-2);
+  --bs-table-border-color: var(--mac-sep);
+  color: var(--mac-ink-2);
+  border-color: var(--mac-sep);
+}
+html.mac-ui .table-danger {
+  --bs-table-bg: var(--mac-danger-soft);
+  --bs-table-color: var(--mac-ink);
+  --bs-table-border-color: var(--mac-sep);
+  --bs-table-hover-bg: var(--mac-danger-soft);
+  --bs-table-hover-color: var(--mac-ink);
+  color: var(--mac-ink);
+  border-color: var(--mac-sep);
+}
+html.mac-ui .modal .table tbody td { color: var(--mac-ink); }
+/* Шапка таблицы в окне: общий вид шапки (core-theme.css) пишет серый текст
+   с !important — для главной таблицы, где шапка прописными. В окне он давал
+   2,4:1 в светлой теме и 3,3:1 в тёмной. Подложка шапки сплошная (лист окна
+   под полупрозрачной заливкой): шапка предпросмотра залипает при прокрутке. */
+html.mac-ui .modal .table thead { background: var(--mac-win); }
+html.mac-ui .modal .table thead th {
+  background: var(--mac-fill-2) !important;
+  color: var(--mac-ink-2) !important;
+  border-bottom-color: var(--mac-sep) !important;
+}
+/* Предпросмотр загружаемого файла (core-plugins.css, блок csv-preview): там
+   готовые светлые цвета — серая подложка, тёмный заголовок, розовая строка с
+   ошибкой. Розовый лежал на самой строке, поэтому убирается здесь, а оттенок
+   строке дают ячейки (--bs-table-bg у .table-danger выше). */
+html.mac-ui .csv-preview {
+  background: var(--mac-fill-2);
+  border-color: var(--mac-sep);
+  border-radius: 12px;
+}
+html.mac-ui .modal .csv-preview h6 { color: var(--mac-ink); }
+html.mac-ui .modal .csv-preview .table { background: transparent; color: var(--mac-ink); }
+html.mac-ui .csv-preview .table-danger,
+html.mac-ui .csv-preview .table-danger:hover { background-color: transparent; }
+/* !important — потому что .text-muted у Bootstrap тоже с !important; на
+   оттенке строки с ошибкой его серый давал 4,1:1. */
+html.mac-ui .modal .csv-preview em.text-muted { color: var(--mac-ink-2) !important; }
+
+/* 9.13 Плашки внутри окон, которым core-components.css пишет готовый цвет
+   для тёмной темы (янтарный #fbbf24, розовый #fca5a5): расчёт в окне смены
+   статуса, вопрос «точно отменить?» в журнале, «не нашли» в «Найти по
+   списку». «Внимание» — нейтральный лист, как .alert-warning; «ошибка» —
+   тот же спокойный «опасный», что и везде. */
+html.mac-ui .status-preview__alert.is-warning,
+html.mac-ui .action-journal__confirm {
+  background: var(--mac-fill-2);
+  border-color: var(--mac-sep-2);
+  color: var(--mac-ink);
+}
+html.mac-ui .status-preview__alert.is-error {
+  background: var(--mac-danger-soft);
+  border-color: var(--mac-danger-line);
+  color: var(--mac-ink);
+}
+html.mac-ui .find-list__message.is-error,
+html.mac-ui .find-list__group.is-danger .find-list__group-title { color: var(--mac-danger); }
+html.mac-ui .find-list__group.is-warning .find-list__group-title { color: var(--mac-warn); }
+
+
 /* ── 7. Доступность ───────────────────────────────────────────────────── */
 
 @media (prefers-reduced-transparency: reduce) {
@@ -1539,6 +1951,12 @@ html.mac-ui .sb-open-i {
   html.mac-ui .stats-grid .stat-card,
   html.mac-ui[data-bs-theme="dark"] .filters-modern,
   html.mac-ui[data-bs-theme="dark"] .stats-grid .stat-card { background: var(--mac-surface); }
+  /* Под окном — только затемнение, без размытия страницы */
+  html.mac-ui .modal-backdrop,
+  html.mac-ui .offcanvas-backdrop {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   /* Шторка появляется и исчезает без выезда */

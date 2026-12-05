@@ -75,7 +75,9 @@
     <div class="stat-value" id="emptyStatusCount"><?= $emptyStatusCount > 0 ? format_count($emptyStatusCount) : '-' ?></div>
     <?php if ($emptyStatusCount > 0): ?>
     <div class="stat-action">
-      <a href="empty_status_page.php" class="btn btn-sm btn-warning">
+      <?php /* Тихая кнопка, а не btn-warning: жёлтой на главной больше нет, а
+               акцент оставлен одной главной кнопке экрана («Добавить аккаунт»). */ ?>
+      <a href="empty_status_page.php" class="btn btn-sm btn-outline-secondary">
         <i class="fas fa-edit me-1"></i>
         Управление
       </a>

@@ -505,20 +505,20 @@ function initTransferModal() {
     
     if (sizeInBytes > maxSize) {
       if (typeof showToast === 'function') {
-        showToast(`⚠️ Слишком большой текст (${(sizeInBytes/1024/1024).toFixed(1)}MB). Максимум 20MB`, 'error');
+        showToast(`Слишком большой текст (${(sizeInBytes/1024/1024).toFixed(1)}MB). Максимум 20MB`, 'error');
       }
       return;
     }
     
     if (lines.length > maxLines) {
       if (typeof showToast === 'function') {
-        showToast(`⚠️ Слишком много строк (${lines.length.toLocaleString('ru-RU')}). Максимум ${maxLines.toLocaleString('ru-RU')}`, 'error');
+        showToast(`Слишком много строк (${lines.length.toLocaleString('ru-RU')}). Максимум ${maxLines.toLocaleString('ru-RU')}`, 'error');
       }
       return;
     }
     
     if (lines.length > recommendedLines) {
-      const confirmMsg = `⚠️ Вы вставили ${lines.length.toLocaleString('ru-RU')} строк.\n\n` +
+      const confirmMsg = `Вы вставили ${lines.length.toLocaleString('ru-RU')} строк.\n\n` +
         `Рекомендуется обрабатывать не более ${recommendedLines.toLocaleString('ru-RU')} строк за раз.\n` +
         `При большом объёме обработка может занять 30-60 секунд.\n\n` +
         `Продолжить?`;
@@ -538,13 +538,17 @@ function initTransferModal() {
       
       const loadingInfoEl = document.createElement('div');
       loadingInfoEl.id = 'massTransferLoadingInfo';
-      loadingInfoEl.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:10001;background:#fff;padding:30px;border-radius:12px;box-shadow:0 10px 40px rgba(0,0,0,0.3);text-align:center;min-width:350px;';
+      // Цвета — через палитру главной (--mac-*) с запасным значением. До
+      // 05.12.2026 плашка была белой с синим таймером и в тёмной теме, а
+      // вместо значка стояли песочные часы-эмодзи.
+      loadingInfoEl.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:10001;background:var(--mac-win,#fff);color:var(--mac-ink,#333);padding:30px;border-radius:18px;box-shadow:var(--mac-win-shadow,0 10px 40px rgba(0,0,0,0.3));text-align:center;min-width:350px;';
+      loadingInfoEl.setAttribute('role', 'status');
       loadingInfoEl.innerHTML = `
-        <div style="font-size:48px;margin-bottom:15px;">⏳</div>
-        <div style="font-size:18px;font-weight:600;color:#333;margin-bottom:10px;">Обработка массового переноса</div>
-        <div style="font-size:14px;color:#666;margin-bottom:15px;">Обрабатывается ${lines.length.toLocaleString('ru-RU')} строк...</div>
-        <div style="font-size:12px;color:#999;">Пожалуйста, подождите. Это может занять некоторое время.</div>
-        <div id="transferTimer" style="font-size:13px;color:#0d6efd;margin-top:15px;font-weight:500;">Прошло: 0 сек</div>
+        <div style="font-size:28px;margin-bottom:14px;color:var(--mac-accent,currentColor);"><i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i></div>
+        <div style="font-size:18px;font-weight:600;margin-bottom:10px;">Обработка массового переноса</div>
+        <div style="font-size:14px;color:var(--mac-ink-2,#666);margin-bottom:15px;">Обрабатывается ${lines.length.toLocaleString('ru-RU')} строк...</div>
+        <div style="font-size:12px;color:var(--mac-ink-2,#666);">Пожалуйста, подождите. Это может занять некоторое время.</div>
+        <div id="transferTimer" style="font-size:13px;margin-top:15px;font-weight:500;font-variant-numeric:tabular-nums;">Прошло: 0 сек</div>
       `;
       document.body.appendChild(loadingInfoEl);
       

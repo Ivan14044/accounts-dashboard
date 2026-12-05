@@ -219,9 +219,12 @@
     modal = document.createElement('div');
     modal.id = 'fullDataModal';
     modal.innerHTML =
-      '<div class="fdm-backdrop" style="position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:99999;">' +
-        '<div class="fdm-dialog" style="max-width:70vw;max-height:70vh;width:70vw;background:var(--bs-body-bg,#fff);color:var(--bs-body-color,#111);border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.2);display:flex;flex-direction:column;">' +
-          '<div style="padding:12px 16px;border-bottom:1px solid rgba(0,0,0,.1);display:flex;align-items:center;justify-content:space-between;">' +
+      // Цвета — через палитру главной (--mac-*) с запасным значением: окно
+      // должно выглядеть как остальные окна и в тёмной теме (стережёт
+      // tests/test_mac_windows.php).
+      '<div class="fdm-backdrop" style="position:fixed;inset:0;background:var(--mac-backdrop,rgba(0,0,0,.5));-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;z-index:99999;">' +
+        '<div class="fdm-dialog" style="max-width:70vw;max-height:70vh;width:70vw;background:var(--mac-win,var(--bs-body-bg,#fff));color:var(--mac-ink,var(--bs-body-color,#111));border-radius:14px;box-shadow:var(--mac-win-shadow,0 10px 30px rgba(0,0,0,.2));display:flex;flex-direction:column;overflow:hidden;">' +
+          '<div style="padding:12px 16px;border-bottom:1px solid var(--mac-sep,rgba(0,0,0,.1));display:flex;align-items:center;justify-content:space-between;">' +
             '<div class="fdm-title" style="font-weight:600"></div>' +
             '<button type="button" class="fdm-close" style="border:none;background:transparent;font-size:20px;line-height:1;cursor:pointer;color:inherit">×</button>' +
           '</div>' +

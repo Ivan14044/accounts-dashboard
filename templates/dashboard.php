@@ -105,7 +105,17 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
       border-radius: 0.375rem;
     }
     #customCardStatuses option { padding: 0.5rem; border-bottom: 1px solid var(--gray-100); }
-    #customCardStatuses option:checked { background: var(--primary-600); color: white; font-weight: 600; }
+    /* Выбранная строка — акцент палитры. Хром красит выбранную строку списка
+       системным синим и одну заливку игнорирует — перебивается только
+       градиентом; цвет текста у строки в фокусе он тоже подменяет, поэтому
+       -webkit-text-fill-color. До 05.12.2026 здесь стояла одна заливка, и
+       выбранные статусы в окне своей карточки были голубыми в обеих темах. */
+    #customCardStatuses option:checked {
+      background: var(--mac-accent, var(--primary-600)) linear-gradient(0deg, var(--mac-accent, var(--primary-600)), var(--mac-accent, var(--primary-600)));
+      color: var(--mac-accent-ink, #fff);
+      -webkit-text-fill-color: var(--mac-accent-ink, #fff);
+      font-weight: 600;
+    }
 
     /* ── Dropdown checkbox items (status, currency, geo, etc.) ── */
     .status-dropdown-menu,
@@ -745,7 +755,7 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
-        <button type="submit" form="uploadAccountsForm" class="btn btn-success" id="uploadAccountsBtn">
+        <button type="submit" form="uploadAccountsForm" class="btn btn-primary" id="uploadAccountsBtn">
           <i class="fas fa-upload me-2"></i>Загрузить аккаунты
         </button>
       </div>
@@ -993,7 +1003,7 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
           <div class="mb-2">
             <label class="form-label small">Цвет карточки</label>
             <div class="d-flex align-items-center gap-2">
-              <input type="color" class="form-control form-control-color" id="customCardColor" value="#3b82f6" style="width: 60px; height: 35px;">
+              <input type="color" class="form-control form-control-color" id="customCardColor" value="#a65f36" style="width: 60px; height: 35px;">
               <span class="text-muted" style="font-size: 0.75rem;">Выберите цвет для карточки</span>
             </div>
           </div>
@@ -1081,29 +1091,27 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
 <!-- Модалка проверки аккаунтов на валидность -->
 <div class="modal fade" id="validateAccountsModal" tabindex="-1" aria-hidden="true">
   <style>
-    /* ─── Validate Modal Styles ─── */
-    #validateAccountsModal .modal-content {
-      border-radius: 12px;
-    }
+    /* ─── Окно «Проверка на валидность» ───
+       Цвета — только через палитру главной (--mac-*, assets/css/core-mac.css):
+       страница всегда идёт с html.mac-ui. До 05.12.2026 здесь были готовые
+       цвета — розовая плитка «Невалидные» и почти белая «Пропущено» светились
+       на тёмном листе, шаги и полоса были синими. Готовый цвет сюда не
+       возвращать: стережёт tests/test_mac_windows.php. */
     #validateAccountsModal .modal-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
       flex-wrap: nowrap;
     }
-    #validateAccountsModal .modal-header .btn-close {
-      opacity: 0.65;
-      margin: 0;
-      padding: 0.5rem;
-      background-size: 1em;
-    }
-    #validateAccountsModal .modal-header .btn-close:hover,
-    #validateAccountsModal .modal-header .btn-close:focus {
-      opacity: 1;
+    /* Полоса тонкая (10px): процент внутри неё не помещался и висел поверх.
+       Процент пишется в подпись над полосой (dashboard-validate.js), а текст
+       в самой полосе остаётся только для чтения с экрана. */
+    #validateAccountsModal #vldProgressBar {
+      font-size: 0;
     }
     #validateAccountsModal .vld-indeterminate .progress-bar {
       width: 100% !important;
-      background: linear-gradient(90deg, #0d6efd 0%, #6ea8fe 50%, #0d6efd 100%) !important;
+      background: linear-gradient(90deg, var(--mac-accent) 0%, var(--mac-accent-line) 50%, var(--mac-accent) 100%) !important;
       background-size: 200% 100% !important;
       animation: vld-shimmer 1.5s ease-in-out infinite !important;
     }
@@ -1111,7 +1119,7 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
       0%   { background-position: 200% 0; }
       100% { background-position: -200% 0; }
     }
-    /* ── Stepper: pipeline indicator ── */
+    /* ── Шаги: где сейчас процесс ── */
     .vld-steps {
       display: flex;
       align-items: center;
@@ -1122,7 +1130,7 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
       display: flex;
       align-items: center;
       gap: 6px;
-      color: #adb5bd;
+      color: var(--mac-ink-2);
       transition: color .25s ease;
       flex-shrink: 0;
     }
@@ -1133,34 +1141,36 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
       width: 22px;
       height: 22px;
       border-radius: 50%;
-      background: #e9ecef;
-      color: #adb5bd;
+      background: var(--mac-fill);
+      color: var(--mac-ink-2);
       font-weight: 600;
       font-size: .75rem;
+      font-variant-numeric: tabular-nums;
       transition: background .25s ease, color .25s ease;
     }
+    /* Текущий шаг — акцент («включённое»), пройденный — графит («хорошо») */
     .vld-step.active .vld-step-num {
-      background: #0d6efd;
-      color: #fff;
-      box-shadow: 0 0 0 3px rgba(13, 110, 253, 0.18);
+      background: var(--mac-accent);
+      color: var(--mac-accent-ink);
+      box-shadow: 0 0 0 3px var(--mac-accent-soft);
     }
-    .vld-step.active { color: #0d6efd; font-weight: 600; }
+    .vld-step.active { color: var(--mac-ink); font-weight: 600; }
     .vld-step.done .vld-step-num {
-      background: var(--success-600);
-      color: #fff;
+      background: var(--mac-ink);
+      color: var(--mac-win);
     }
-    .vld-step.done { color: var(--success-600); }
+    .vld-step.done { color: var(--mac-ink); }
     .vld-step-line {
       flex: 1;
       height: 2px;
-      background: #e9ecef;
+      background: var(--mac-sep-2);
       border-radius: 1px;
       min-width: 12px;
     }
     .vld-ratio-track {
       height: 8px;
       border-radius: 8px;
-      background: #e9ecef;
+      background: var(--mac-fill);
       overflow: hidden;
       display: flex;
     }
@@ -1168,8 +1178,12 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
       height: 100%;
       transition: width .5s cubic-bezier(.4, 0, .2, 1);
     }
-    .vld-ratio-valid { background: var(--success-600); border-radius: 8px 0 0 8px; }
-    .vld-ratio-invalid { background: #dc3545; border-radius: 0 8px 8px 0; }
+    /* Валидные — серый (их большинство, полоса не должна кричать),
+       невалидные — спокойный «опасный»: единственный цвет в окне. */
+    .vld-ratio-valid { background: var(--mac-ink-2); border-radius: 8px 0 0 8px; }
+    .vld-ratio-invalid { background: var(--mac-danger); border-radius: 0 8px 8px 0; }
+    /* Плитки итога — одинаковые нейтральные; цвет только у числа и значка
+       «Невалидные». */
     .vld-summary-card {
       border-radius: 12px;
       padding: 20px 24px;
@@ -1177,32 +1191,32 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
       align-items: center;
       gap: 16px;
       border: none;
+      background: var(--mac-fill-2);
+      color: var(--mac-ink);
+      box-shadow: inset 0 0 0 1px var(--mac-sep);
     }
     .vld-summary-card .vld-icon {
       width: 48px; height: 48px; border-radius: 12px;
       display: flex; align-items: center; justify-content: center;
       font-size: 20px; flex-shrink: 0;
+      background: var(--mac-fill);
+      color: var(--mac-ink-2);
     }
     .vld-summary-card .vld-num {
       font-size: 28px; font-weight: 700; line-height: 1;
       font-variant-numeric: tabular-nums;
     }
-    .vld-summary-card .vld-label { font-size: 13px; opacity: .8; margin-top: 2px; }
+    .vld-summary-card .vld-label { font-size: 13px; color: var(--mac-ink-2); margin-top: 2px; }
     .vld-res-ratio-track .vld-ratio-seg {
       transition: width .6s cubic-bezier(.4, 0, .2, 1);
     }
-    /* «Валидные» — цветом «успеха» (на главной это графит, core-mac.css) */
-    .vld-card-valid { background: linear-gradient(135deg, var(--success-50), var(--success-100)); color: var(--success-700); }
-    .vld-card-valid .vld-icon { background: rgba(var(--bs-success-rgb), .15); color: var(--success-600); }
-    .vld-card-invalid { background: linear-gradient(135deg, #fee2e2, #fecaca); color: #991b1b; }
-    .vld-card-invalid .vld-icon { background: rgba(220,38,38,.12); color: #dc2626; }
-    .vld-card-skipped { background: linear-gradient(135deg, #f3f4f6, #e5e7eb); color: #374151; }
-    .vld-card-skipped .vld-icon { background: rgba(107,114,128,.12); color: #6b7280; }
+    .vld-card-invalid .vld-icon { background: var(--mac-danger-soft); color: var(--mac-danger); }
+    .vld-card-invalid .vld-num { color: var(--mac-danger); }
     .vld-res-ratio-track {
-      height: 12px; border-radius: 12px; background: #e9ecef; overflow: hidden; display: flex;
+      height: 12px; border-radius: 12px; background: var(--mac-fill); overflow: hidden; display: flex;
     }
     .vld-actions-panel {
-      background: #fef2f2; border: 1px solid #fecaca; border-radius: 12px; padding: 16px 20px;
+      background: var(--mac-fill-2); border: 1px solid var(--mac-sep); border-radius: 12px; padding: 16px 20px;
     }
   </style>
   <div class="modal-dialog modal-lg modal-dialog-centered">
@@ -1423,9 +1437,9 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
 <div class="modal fade" id="transferAccountsModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-lg">
     <div class="modal-content">
-      <div class="modal-header bg-warning bg-opacity-10">
+      <div class="modal-header">
         <h5 class="modal-title">
-          <i class="fas fa-exchange-alt me-2 text-warning"></i>
+          <i class="fas fa-exchange-alt me-2"></i>
           Массовый перенос аккаунтов
         </h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -1503,7 +1517,7 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
             <label class="form-check-label" for="transferEnableLike">
               Использовать расширенный поиск (LIKE) по <code>social_url</code> и <code>cookies</code>
               <small class="text-muted d-block">
-                <strong>⚠️ Медленно!</strong> Если точное совпадение по <code>id_soc_account</code> не найдено, 
+                <strong><i class="fas fa-exclamation-triangle text-warning me-1" aria-hidden="true"></i>Медленно!</strong> Если точное совпадение по <code>id_soc_account</code> не найдено, 
                 искать вхождение ID в полях <code>social_url</code> и <code>cookies</code>. 
                 Может значительно замедлить обработку больших объёмов.
               </small>
@@ -1522,7 +1536,7 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
           <i class="fas fa-times me-1"></i>Отмена
         </button>
-        <button type="button" class="btn btn-warning" id="applyTransferBtn">
+        <button type="button" class="btn btn-primary" id="applyTransferBtn">
           <i class="fas fa-check me-2"></i>Применить перенос
         </button>
       </div>

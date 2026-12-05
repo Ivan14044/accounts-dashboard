@@ -283,7 +283,8 @@
     // Прогресс-бар (CSS transition делает анимацию плавной)
     setWidth('vldProgressBar', pct + '%');
     setText('vldProgressBar', pct + '%');
-    var progressText = 'Проверено ' + done + ' из ' + total;
+    // Процент — в подписи: полоса тонкая, текст внутри неё скрыт стилем.
+    var progressText = 'Проверено ' + done + ' из ' + total + ' · ' + pct + '%';
     if (state.skipped.length > 0) {
       progressText += ' (пропущено ' + state.skipped.length + ' — нет FB ID)';
     }
@@ -301,7 +302,7 @@
       setWidth('vldRatioInvalid', pi + '%');
       setHTML('vldRatioLabel',
         '<span style="color:var(--success-600)">✓ ' + vCount + ' (' + pv + '%)</span>' +
-        ' · <span style="color:#dc3545">✗ ' + iCount + ' (' + pi + '%)</span>'
+        ' · <span style="color:var(--mac-danger,#dc3545)">✗ ' + iCount + ' (' + pi + '%)</span>'
       );
     }
 
@@ -563,7 +564,7 @@
     removeClass('vldProgressWrap', 'vld-indeterminate');
     setWidth('vldProgressBar', pct + '%');
     setText('vldProgressBar', pct + '%');
-    var label = 'Загружаю список: ' + loaded + ' из ' + totalAll;
+    var label = 'Загружаю список: ' + loaded + ' из ' + totalAll + ' · ' + pct + '%';
     if (state.skipped.length > 0) {
       label += ' (без FB ID: ' + state.skipped.length + ')';
     }

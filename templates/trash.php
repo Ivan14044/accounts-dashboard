@@ -676,9 +676,9 @@ $pageTableQuery = $pageTable !== 'accounts' ? '?table=' . urlencode($pageTable) 
   <div class="modal fade" id="confirmDeleteModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">
       <div class="modal-content rounded-xl">
-        <div class="modal-header bg-danger text-white">
-          <h5 class="modal-title"><i class="fas fa-triangle-exclamation me-2"></i>Подтверждение удаления</h5>
-          <?php /* Без btn-close-white: шапка светлая (bg-danger перекрашен дизайн-слоем), белый крестик на ней не был виден. Найдено 2026-09-26. */ ?>
+        <div class="modal-header">
+          <h5 class="modal-title text-danger"><i class="fas fa-triangle-exclamation me-2"></i>Подтверждение удаления</h5>
+          <?php /* Шапка без своей заливки, как у всех окон: bg-danger text-white дизайн-слой красил светлым, и в тёмной теме заголовок на ней не читался (05.12.2026). */ ?>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
         </div>
         <div class="modal-body">
