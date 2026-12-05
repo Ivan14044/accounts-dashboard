@@ -197,7 +197,7 @@
 
   /**
    * Подпись числа аккаунтов в статусе — тем же форматом, что в фильтре
-   * статусов («14,319»), чтобы числа в двух местах читались одинаково.
+   * статусов («14 319»), чтобы числа в двух местах читались одинаково.
    *
    * @param {Object<string, number>|null} counts byStatus с сервера (вся таблица, без фильтра)
    * @param {string} status
@@ -209,7 +209,7 @@
       n = Math.floor(Number(counts[status]));
       if (!isFinite(n) || n < 0) n = 0;
     }
-    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0'); // как formatCount() в status-filter.js
   }
 
   /**

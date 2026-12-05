@@ -20,6 +20,7 @@
  *   $currentTable    текущая таблица
  */
 require_once __DIR__ . '/../../../includes/SidebarModel.php';
+require_once __DIR__ . '/../../../includes/Utils.php'; // e(), get_param_array(), format_count()
 
 $sbByStatus = isset($byStatus) && is_array($byStatus) ? $byStatus : array();
 $sbTotal = isset($totals) && is_array($totals) && isset($totals['all']) ? (int)$totals['all'] : 0;
@@ -67,7 +68,7 @@ $sbPage = basename(isset($_SERVER['SCRIPT_NAME']) ? (string)$_SERVER['SCRIPT_NAM
           <a class="sb-item" id="sbAll" href="index.php<?= $sbTableQuery ?>"<?= $sbPage === 'index.php' && $sbAllActive ? ' aria-current="page"' : '' ?>>
             <svg class="sb-i" aria-hidden="true"><use href="#sb-i-inbox"/></svg>
             <span class="sb-name">Аккаунты</span>
-            <span class="sb-count" id="sbTotal"><?= number_format($sbTotal) ?></span>
+            <span class="sb-count" id="sbTotal"><?= format_count($sbTotal) ?></span>
           </a>
         </li>
         <li>
@@ -93,7 +94,7 @@ $sbPage = basename(isset($_SERVER['SCRIPT_NAME']) ? (string)$_SERVER['SCRIPT_NAM
     </section>
 
     <section class="sb-section" aria-labelledby="sbStatusesTitle">
-      <h2 class="sb-heading" id="sbStatusesTitle">Статусы <span class="sb-heading-count"><?= number_format(count($sbModel['rows'])) ?></span></h2>
+      <h2 class="sb-heading" id="sbStatusesTitle">Статусы <span class="sb-heading-count"><?= format_count(count($sbModel['rows'])) ?></span></h2>
       <?php if (count($sbModel['rows']) > 8): ?>
       <label class="sb-search">
         <svg class="sb-i" aria-hidden="true"><use href="#sb-i-search"/></svg>
@@ -106,7 +107,7 @@ $sbPage = basename(isset($_SERVER['SCRIPT_NAME']) ? (string)$_SERVER['SCRIPT_NAM
           <button type="button" class="sb-item sb-status" data-status="<?= e($sbRow['name']) ?>" style="--c: var(--st-<?= e($sbRow['color']) ?>)"<?= isset($sbSelected[$sbRow['name']]) ? ' aria-current="true"' : '' ?> title="<?= e($sbRow['name']) ?>">
             <span class="sb-dot" aria-hidden="true"></span>
             <span class="sb-name"><?= e($sbRow['name']) ?></span>
-            <span class="sb-count status-count" data-status="<?= e($sbRow['name']) ?>"><?= number_format($sbRow['count']) ?></span>
+            <span class="sb-count status-count" data-status="<?= e($sbRow['name']) ?>"><?= format_count($sbRow['count']) ?></span>
             <span class="sb-mag" aria-hidden="true"><i style="transform: scaleX(<?= $sbRow['share'] ?>)"></i></span>
           </button>
           <button type="button" class="sb-pin" tabindex="-1" data-status="<?= e($sbRow['name']) ?>" aria-pressed="false" aria-label="Закрепить «<?= e($sbRow['name']) ?>»" title="Закрепить">
@@ -119,7 +120,7 @@ $sbPage = basename(isset($_SERVER['SCRIPT_NAME']) ? (string)$_SERVER['SCRIPT_NAM
           <button type="button" class="sb-item sb-status" data-status="" style="--c: var(--st-gray)"<?= $sbEmptySelected ? ' aria-current="true"' : '' ?>>
             <span class="sb-dot sb-dot--hollow" aria-hidden="true"></span>
             <span class="sb-name">Без статуса</span>
-            <span class="sb-count status-count" data-status="__empty__"><?= number_format($sbModel['empty']) ?></span>
+            <span class="sb-count status-count" data-status="__empty__"><?= format_count($sbModel['empty']) ?></span>
           </button>
         </li>
         <?php endif; ?>

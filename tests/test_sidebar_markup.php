@@ -78,9 +78,9 @@ foreach ($x->query('//*[contains(@class,"status-count")]') as $el) {
     $counts[$el->getAttribute('data-status')] = trim($el->textContent);
 }
 check('у каждого числа status-count и data-status — его обновляет DashboardStatusFilter.updateCounts',
-    $counts === ['1' => '3', '<b>x</b>' => '2', 'active' => '101', 'sold' => '1,585', '__empty__' => '7'], json_encode($counts, JSON_UNESCAPED_UNICODE));
+    $counts === ['1' => '3', '<b>x</b>' => '2', 'active' => '101', 'sold' => "1\u{00A0}585", '__empty__' => '7'], json_encode($counts, JSON_UNESCAPED_UNICODE));
 check('имя статуса экранировано', strpos($html, '<b>x</b>') === false && strpos($html, '&lt;b&gt;x&lt;/b&gt;') !== false);
-check('«Аккаунты» показывает всего', trim($x->query('//*[@id="sbTotal"]')->item(0)->textContent) === '1,698');
+check('«Аккаунты» показывает всего', trim($x->query('//*[@id="sbTotal"]')->item(0)->textContent) === "1\u{00A0}698");
 check('ссылки разделов несут таблицу', $x->query('//a[@href="favorites.php?table=accounts_2"]')->length === 1
     && $x->query('//a[@href="trash.php?table=accounts_2"]')->length === 1);
 check('выбор таблицы: все таблицы, текущая отмечена', $x->query('//ul[contains(@class,"sb-tables-menu")]//a')->length === 2

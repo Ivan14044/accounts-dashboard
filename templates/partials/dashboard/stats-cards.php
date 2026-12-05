@@ -1,3 +1,4 @@
+<?php require_once __DIR__ . '/../../../includes/Utils.php'; /* format_count() — партиал самодостаточен */ ?>
 <!-- Статистические карточки -->
 <div class="stats-grid" id="statsRow">
   <!-- Прелоадер для статистических карточек (скрыт по умолчанию, показывается только при обновлении) -->
@@ -19,11 +20,11 @@
       <div class="stat-header">
         <h3 class="stat-title">Всего аккаунтов</h3>
       </div>
-      <div class="stat-value"><?= number_format((int)$totals['all']) ?></div>
+      <div class="stat-value"><?= format_count((int)$totals['all']) ?></div>
       <?php if ($recentAll !== null): ?>
       <div class="stat-change positive">
         <i class="fas fa-arrow-up" aria-hidden="true"></i>
-        <span>+<?= number_format((int)$recentAll) ?> за 24ч</span>
+        <span>+<?= format_count((int)$recentAll) ?> за 24ч</span>
       </div>
       <?php endif; ?>
     </div>
@@ -71,7 +72,7 @@
     <div class="stat-header">
       <h3 class="stat-title">Пустые статусы</h3>
     </div>
-    <div class="stat-value" id="emptyStatusCount"><?= $emptyStatusCount > 0 ? number_format($emptyStatusCount) : '-' ?></div>
+    <div class="stat-value" id="emptyStatusCount"><?= $emptyStatusCount > 0 ? format_count($emptyStatusCount) : '-' ?></div>
     <?php if ($emptyStatusCount > 0): ?>
     <div class="stat-action">
       <a href="empty_status_page.php" class="btn btn-sm btn-warning">
@@ -98,7 +99,7 @@
     <div class="stat-header">
       <h3 class="stat-title">Email + 2FA</h3>
     </div>
-    <div class="stat-value"><?= number_format($countEmailTwoFa) ?></div>
+    <div class="stat-value"><?= format_count($countEmailTwoFa) ?></div>
   </div>
 
   <!-- Статистика по статусам -->
@@ -127,11 +128,11 @@
       ?>
       <h3 class="stat-title"><?= $statusLabelHtml ?></h3>
     </div>
-    <div class="stat-value"><?= number_format($cnt) ?></div>
+    <div class="stat-value"><?= format_count($cnt) ?></div>
     <?php if (!empty($recentByStatus) && isset($recentByStatus[$stName])): ?>
     <div class="stat-change positive">
       <i class="fas fa-arrow-up" aria-hidden="true"></i>
-      <span>+<?= number_format((int)$recentByStatus[$stName]) ?> за 24ч</span>
+      <span>+<?= format_count((int)$recentByStatus[$stName]) ?> за 24ч</span>
     </div>
     <?php endif; ?>
   </div>

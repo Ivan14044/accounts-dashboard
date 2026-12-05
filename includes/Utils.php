@@ -44,6 +44,29 @@ function e($value): string {
 }
 
 /**
+ * Счётчик для показа по-русски: 147137 → «147 137» (разряды — неразрывным
+ * пробелом U+00A0, как toLocaleString('ru-RU') в браузере).
+ *
+ * Не number_format(): тот ставит запятую, а по-русски «4,693» читается как
+ * дробь. JS-двойники с тем же правилом — formatCount() в status-filter.js,
+ * countLabel() в status-picker.js и formatCount() в sidebar.js: числа,
+ * нарисованные сервером, они переписывают после каждого обновления таблицы,
+ * и разойтись им нельзя (стережёт tests/test_format_count.php и .cjs-тесты).
+ *
+ * @param mixed $n число или числовая строка
+ * @return string отрицательное, нечисловое и null — «0»; дробное — без дробной части
+ */
+if (!function_exists('format_count')) {
+function format_count($n): string {
+    $v = is_numeric($n) ? (int)floor((float)$n) : 0;
+    if ($v < 0) {
+        $v = 0;
+    }
+    return number_format($v, 0, '', "\u{00A0}");
+}
+}
+
+/**
  * Получение GET-параметра с дефолтным значением.
  *
  * Всегда возвращает СТРОКУ. Если параметр пришёл массивом
