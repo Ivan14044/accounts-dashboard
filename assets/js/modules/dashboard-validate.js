@@ -763,8 +763,16 @@
   function deleteInvalid() {
     var ids = window.__validateInvalidIds;
     if (!ids || !ids.length) { toast('Нет невалидных', 'warning'); return; }
-    if (!confirm('Удалить в корзину ' + ids.length + ' аккаунтов?')) return;
+    // Вопрос — в своём окне (modules/dialogs.js): оно встаёт поверх окна
+    // проверки и не спорит с ним за фокус. Список ids взят ДО вопроса.
+    window.DashboardDialogs.confirm({
+      title: 'Удалить в корзину ' + ids.length + ' аккаунтов?',
+      confirmText: 'Удалить в корзину'
+    }).then(function (agreed) { if (agreed) runDeleteInvalid(ids); });
+  }
 
+  /** Само удаление невалидных в корзину — после согласия в deleteInvalid(). */
+  function runDeleteInvalid(ids) {
     var btn = $('vldActionDeleteBtn');
     btnLoading(btn, true, '<i class="fas fa-spinner fa-spin me-1"></i>Удаляю…');
 

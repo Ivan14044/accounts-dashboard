@@ -865,3 +865,106 @@
 .stat-delta.is-down { color: var(--danger-700);  background: var(--danger-50); }
 [data-bs-theme="dark"] .stat-delta.is-up   { color: #6ee7b7; background: rgba(16, 185, 129, 0.16); }
 [data-bs-theme="dark"] .stat-delta.is-down { color: #fca5a5; background: rgba(239, 68, 68, 0.16); }
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Свои окна вопросов вместо системных окошек браузера
+   (assets/js/modules/dialogs.js, с 06.12.2026)
+
+   Это <dialog>, открытый showModal(): он в верхнем слое браузера, поэтому
+   z-index ему не нужен, а затемнение страницы — его собственный ::backdrop.
+   Цвета — из палитры главной (--mac-*) с запасным значением: окно бывает
+   только на главной, в избранном и в корзине, но стили грузятся везде.
+   Размеры здесь, а не в core-mac.css: там размеры вне колонки запрещены
+   (tests/test_mobile_touch_layer.php). Стережёт tests/test_app_dialogs.php.
+   ══════════════════════════════════════════════════════════════════════════ */
+.app-dialog {
+  width: min(420px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  background: var(--mac-win, var(--bs-body-bg, #ffffff));
+  color: var(--mac-ink, var(--bs-body-color, #1d1d1f));
+  box-shadow: var(--mac-win-shadow, 0 24px 60px rgba(0, 0, 0, 0.3));
+  overflow: hidden;
+}
+/* Затемнение: первая строка — для браузеров, где ::backdrop ещё не видит
+   переменных страницы (Хром до 122, Сафари до 17.4). */
+.app-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+  background: var(--mac-backdrop, rgba(0, 0, 0, 0.45));
+  -webkit-backdrop-filter: blur(6px) saturate(115%);
+  backdrop-filter: blur(6px) saturate(115%);
+}
+.app-dialog__sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: inherit;
+  margin: 0;
+  padding: 22px 22px 18px;
+}
+.app-dialog__title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+/* Пояснение: переводы строк из текста сохраняются; длинное — прокручивается
+   внутри окна, кнопки остаются на виду. */
+.app-dialog__message {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--mac-ink-2, var(--bs-secondary-color, #545459));
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+}
+.app-dialog__label {
+  margin: 6px 0 0;
+  font-size: 0.8125rem;
+  color: var(--mac-ink-2, var(--bs-secondary-color, #545459));
+}
+.app-dialog__input { margin-top: 6px; }
+.app-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+.app-dialog__actions .btn { min-width: 96px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-dialog[open] { animation: app-dialog-in 0.16s ease-out; }
+  .app-dialog[open]::backdrop { animation: app-dialog-fade 0.16s ease-out; }
+}
+@keyframes app-dialog-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes app-dialog-fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* Телефон: шторка снизу, как остальные окна; кнопки во всю ширину, главная
+   сверху — под большим пальцем. */
+@media (max-width: 575.98px) {
+  .app-dialog {
+    width: 100%;
+    margin: auto 0 0;
+    border-radius: 18px 18px 0 0;
+  }
+  .app-dialog__sheet { padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
+  .app-dialog__actions { flex-direction: column-reverse; }
+  .app-dialog__actions .btn { width: 100%; min-height: 44px; }
+}

@@ -109,10 +109,18 @@
       return;
     }
 
-    const confirmMsg = 'Отменить последнее действие?\n\n' +
-      action.description + '\nЗатронуто записей: ' + action.affected_count +
-      (action.table_name ? '\nТаблица: ' + action.table_name : '');
-    if (!confirm(confirmMsg)) return;
+    // Вопрос — в своём окне (modules/dialogs.js). Описание действия приходит
+    // из базы и вставляется туда только как текст. Кнопка отказа — «Не
+    // отменять»: обычное «Отмена» рядом с «Отменить действие» читалось бы
+    // двусмысленно.
+    const agreed = await window.DashboardDialogs.confirm({
+      title: 'Отменить последнее действие?',
+      message: action.description + '\nЗатронуто записей: ' + action.affected_count +
+        (action.table_name ? '\nТаблица: ' + action.table_name : ''),
+      confirmText: 'Отменить действие',
+      cancelText: 'Не отменять'
+    });
+    if (!agreed) return;
 
     undoInProgress = true;
     const btn = document.getElementById('undoLastActionBtn');

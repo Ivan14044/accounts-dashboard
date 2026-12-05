@@ -116,9 +116,9 @@ class FormValidator {
         if (typeof window.showToast === 'function') {
             const errorMessage = errors.join('\n');
             window.showToast(errorMessage, 'error');
-        } else {
-            // Fallback на alert
-            alert('Ошибки валидации:\n\n' + errors.join('\n'));
+        } else if (window.DashboardDialogs) {
+            // Запасной путь — своё окно (modules/dialogs.js), не системное
+            window.DashboardDialogs.alert({ title: 'Ошибки валидации', message: errors.join('\n') });
         }
     }
     

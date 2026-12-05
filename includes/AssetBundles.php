@@ -80,6 +80,7 @@ class AssetBundles
             'assets/js/core/dom-cache.js',
             'assets/js/core/performance.js',
             'assets/js/modules/constants.js',                // ключи localStorage и константы — их читают все остальные
+            'assets/js/modules/dialogs.js',                  // свои окна вопросов вместо системных; зовут undo, перенос, проверка, фильтры
             'assets/js/modules/custom-cards.js',             // строго ДО dashboard-init.js: тот зовёт initializeCustomCards() через window
             'assets/js/modules/inline-edit.js',
             'assets/js/modules/columns-cards-settings.js',

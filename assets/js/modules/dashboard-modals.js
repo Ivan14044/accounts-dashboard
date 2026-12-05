@@ -518,12 +518,14 @@ function initTransferModal() {
     }
     
     if (lines.length > recommendedLines) {
-      const confirmMsg = `Вы вставили ${lines.length.toLocaleString('ru-RU')} строк.\n\n` +
-        `Рекомендуется обрабатывать не более ${recommendedLines.toLocaleString('ru-RU')} строк за раз.\n` +
-        `При большом объёме обработка может занять 30-60 секунд.\n\n` +
-        `Продолжить?`;
-      
-      if (!confirm(confirmMsg)) {
+      // Вопрос — в своём окне (modules/dialogs.js), а не в системном окошке.
+      const goOn = await window.DashboardDialogs.confirm({
+        title: `Вы вставили ${lines.length.toLocaleString('ru-RU')} строк. Продолжить?`,
+        message: `Рекомендуется обрабатывать не более ${recommendedLines.toLocaleString('ru-RU')} строк за раз.\n` +
+          `При большом объёме обработка может занять 30-60 секунд.`,
+        confirmText: 'Продолжить'
+      });
+      if (!goOn) {
         return;
       }
     }
