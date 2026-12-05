@@ -5,9 +5,10 @@
    стекло, без синего и фиолетового («эти цвета мне не подходят»), значок
    «Кольцо», слева колонка со статусами. Цвет на странице — только у статусов.
 
-   Действует только под html.mac-ui — класс стоит лишь в templates/dashboard.php,
-   поэтому остальные страницы (вход, корзина, избранное, журналы) не меняются,
-   пока их не перенесут отдельно. Подключается ПОСЛЕДНИМ в бандле core.css
+   Действует только под html.mac-ui — класс стоит в templates/dashboard.php,
+   templates/favorites.php и templates/trash.php (избранное и корзина — с
+   05.12.2026), поэтому остальные страницы (вход, журналы, карточка
+   аккаунта) не меняются. Подключается ПОСЛЕДНИМ в бандле core.css
    (AssetBundles), чтобы перебивать core-dark.css и core-touch.css.
 
    Как устроено:
@@ -18,13 +19,15 @@
      2. Обои и зерно под стеклом: body::before / body::after.
      3. Стекло — только на плавающих слоях (шапка, колонка): blur дорогой, а
         под таблицей он ничего не даёт.
-     4. Поверхности и кнопки.
+     4. Поверхности и кнопки. 4а — шапки и листы избранного и корзины.
      5. Колонка (templates/partials/dashboard/sidebar.php, modules/sidebar.js).
-     6. Раскладка с колонкой — от 1200px. Уже — колонки нет, всё как раньше.
+        5а — шторкой уже 1200px.
+     6. Раскладка с колонкой — от 1200px.
      7. Доступность: prefers-reduced-transparency, prefers-reduced-motion.
 
-   Чего здесь НЕТ: новой шапки и плавающей панели выбора (следующий шаг),
-   шторки для планшета и телефона (шаг после него).
+   Размеры (width/height/padding) вне колонки меняются только в разделе 6:
+   телефонный слой core-touch.css задаёт цели под палец, и их здесь не
+   трогаем (стережёт tests/test_mobile_touch_layer.php).
    ========================================================================== */
 
 
@@ -395,6 +398,73 @@ html.mac-ui .wt-view { display: none; }
 html.mac-ui .toolbar { z-index: auto; }
 
 
+/* ── 4а. Избранное и корзина (с 05.12.2026) ──────────────────────────────
+   Своя шапка (nav.page-nav) у этих страниц — то же матовое стекло, что у
+   шапки главной. Заголовок, поиск, предупреждения — белые листы, как блоки
+   главной; цветную полосу слева и жёлтую/красную плашку числа сняли: цвет на
+   странице — только у статусов и у предупреждения перед безвозвратным
+   удалением (.trash-warning, его не трогаем). */
+html.mac-ui .page-nav,
+html.mac-ui[data-bs-theme="dark"] .page-nav {
+  margin: 10px 10px 0;
+  border: 0;
+  border-radius: 18px;
+  background: var(--mac-glass-bg);
+  -webkit-backdrop-filter: var(--mac-blur);
+  backdrop-filter: var(--mac-blur);
+  box-shadow:
+    inset 0 1px 0 var(--mac-glass-hi),
+    inset 0 0 0 1px var(--mac-glass-line),
+    0 0 0 .5px var(--mac-glass-edge),
+    0 18px 40px -18px var(--mac-sh),
+    0 2px 6px var(--mac-sh-2);
+}
+html.mac-ui .page-nav .navbar-brand { color: var(--mac-ink); }
+html.mac-ui .page-nav .navbar-brand .fa-chart-line { color: var(--mac-ink-2) !important; }
+html.mac-ui .page-nav .page-nav-user .fa-user-circle { color: var(--mac-ink-2) !important; }
+
+html.mac-ui .favorites-header,
+html.mac-ui .trash-header,
+html.mac-ui .card-modern,
+html.mac-ui[data-bs-theme="dark"] .favorites-header,
+html.mac-ui[data-bs-theme="dark"] .trash-header,
+html.mac-ui[data-bs-theme="dark"] .card-modern {
+  background: var(--mac-surface);
+  border: 0;
+  border-radius: 16px;
+  box-shadow: 0 0 0 .5px var(--mac-glass-edge), 0 14px 34px -22px var(--mac-sh), 0 1px 3px var(--mac-sh-2);
+}
+html.mac-ui .favorites-header h1,
+html.mac-ui .trash-header h1 { color: var(--mac-ink); letter-spacing: -.025em; }
+html.mac-ui .favorites-header h1 i { color: var(--mac-ink-2); }
+html.mac-ui .trash-icon-wrap,
+html.mac-ui[data-bs-theme="dark"] .trash-icon-wrap { background: var(--mac-fill-2); color: var(--mac-ink-2); }
+html.mac-ui .trash-subtitle { color: var(--mac-ink-2); }
+html.mac-ui .favorites-count,
+html.mac-ui .trash-count {
+  border: 0;
+  background: var(--mac-fill-2);
+  color: var(--mac-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+html.mac-ui .favorites-count strong,
+html.mac-ui .trash-count strong,
+html.mac-ui[data-bs-theme="dark"] .favorites-count strong,
+html.mac-ui[data-bs-theme="dark"] .trash-count strong { color: var(--mac-ink); }
+html.mac-ui .trash-notice,
+html.mac-ui[data-bs-theme="dark"] .trash-notice {
+  border: 0;
+  border-radius: 14px;
+  background: var(--mac-fill-2);
+  color: var(--mac-ink-2);
+}
+/* «Выбрать все по фильтру» в корзине — был синий пунктир */
+html.mac-ui .select-all-banner {
+  background: var(--mac-fill-2);
+  border-color: var(--mac-sep-2);
+}
+
+
 /* ── 5. Колонка ────────────────────────────────────────────────────────── */
 
 html.mac-ui .sb { display: none; }
@@ -730,6 +800,10 @@ html.mac-ui .sb-open-i {
 
 @media (max-width: 1199.98px) {
   html.mac-ui .sb-open { display: inline-flex; align-items: center; justify-content: center; }
+  /* В шапке избранного и корзины кнопка слева, название — сразу за ней
+     (иначе space-between ставил его посередине) */
+  html.mac-ui .page-nav .sb-open { margin-right: 10px; }
+  html.mac-ui .page-nav .sb-open + .navbar-brand { margin-right: auto; }
   html.mac-ui .sb {
     display: flex;
     z-index: 1046;
@@ -967,6 +1041,23 @@ html.mac-ui .sb-open-i {
   }
   /* Низ страницы (переключатель страниц) не прячется под панелью */
   html.mac-ui body.has-selection { padding-bottom: 88px; }
+
+  /* ── Избранное и корзина: шапка без подложки, как у главной ──
+     Значок с названием, тема, «Назад» и вкладки разделов есть в колонке —
+     в шапке остаются имя подключения и выход, справа. */
+  html.mac-ui .page-nav,
+  html.mac-ui[data-bs-theme="dark"] .page-nav {
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+  html.mac-ui .page-nav > .container-fluid { justify-content: flex-end; }
+  html.mac-ui .page-nav .navbar-brand,
+  html.mac-ui .page-nav #themeToggle,
+  html.mac-ui .page-nav .page-nav-back,
+  html.mac-ui .page-nav .vr { display: none; }
+  html.mac-ui .workspace-subnav { display: none; }
 
   /* Счётчик — графитовая «таблетка» с крестиком, как в «Почте» */
   html.mac-ui .toolbar-row--selection .toolbar-selected {

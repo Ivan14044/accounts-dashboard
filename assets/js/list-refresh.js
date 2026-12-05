@@ -32,6 +32,11 @@
             next.querySelectorAll('script').forEach(script => script.remove());
             if (config) window.TrashConfig = config;
             current.replaceWith(next);
+            // Колонка со статусами стоит вне списка: после восстановления или
+            // удаления её числа берём из того же ответа (modules/sidebar.js).
+            if (window.DashboardSidebar && typeof window.DashboardSidebar.syncCountsFrom === 'function') {
+                window.DashboardSidebar.syncCountsFrom(parsed);
+            }
             const url = new URL(window.location.href);
             if (url.searchParams.has('page') || Number(next.dataset.page) > 1) {
                 url.searchParams.set('page', next.dataset.page);

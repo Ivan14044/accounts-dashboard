@@ -207,6 +207,38 @@ $rows = Database::getInstance()->prepare("SELECT * FROM accounts WHERE status = 
     `DashboardSidebar.openDrawer/closeDrawer`.
   - Стережёт `tests/test_sidebar_drawer.php`; поведение проверено на стенде
     (1024, 375, клавиатура, тёмная тема).
+- **Колонка в избранном и корзине** (с 05.12.2026, шаг 3б). Тот же партиал
+  `sidebar.php` подключают `templates/favorites.php` и `templates/trash.php`
+  (класс `mac-ui` на `<html>`, кнопка `#sbOpenBtn` первой в `.page-nav`).
+  - Страницу партиал узнаёт по `SCRIPT_NAME` и пишет в `data-page`
+    (`index` / `favorites` / `trash`). Вне главной подсветки статусов нет, а
+    щелчок по статусу — переход на главную (`homeHref()` в `sidebar.js`:
+    адрес «Аккаунтов» колонки, то есть с `?table=`, плюс `status[]=…`).
+  - Данные для колонки контроллеры (`favorites.php`, `trash.php`) берут из
+    `getStatistics()` БЕЗ фильтра страницы: числа — по всей таблице, как на
+    главной. В корзине сбой подсчёта не роняет страницу (колонка пустая,
+    `Logger::warning`).
+  - Скрипты в шаблоне по порядку: `constants.js` → `modules/status-filter.js`
+    (без списка «Статус» работает «голым»: только закреплённые, по
+    `DashboardConfig.currentTable`) → `modules/sidebar.js` →
+    `list-refresh.js` (после обновления списка зовёт
+    `DashboardSidebar.syncCountsFrom()`) → скрипт страницы; `init()` — из
+    шаблона, не из `favorites.js` (тот общий с главной и `view.php`).
+  - **Таблица страницы — в каждом запросе и каждом переходе.** Сервер берёт
+    таблицу только из `?table=`. Шаблоны ставят
+    `DashboardConfig.currentTable`, запросы `trash.js` идут через
+    `getTableAwareUrl()`, ссылки — через `$pageTableQuery`, формы поиска
+    несут скрытое поле `table`, а SQL в точках входа корзины пишет
+    `$tableName`, а не голое `accounts`. До 05.12.2026 корзина другой таблицы
+    действовала на `accounts` (см. «Проверенные факты» в `CLAUDE.md`).
+    Стережёт `tests/test_sidebar_other_pages.php`.
+  - Стерегут `tests/test_sidebar_other_pages.php`, `tests/sidebar.test.cjs`
+    (`homeHref`), `tests/status-filter.test.cjs` (закреплённые без списка),
+    `tests/theme-mode.test.cjs`, `tests/test_format_count.php`.
+- **Условие без «WHERE» — только `FilterBuilder::whereBody()`.** Фильтр
+  «Только избранные» — подзапрос со своим `WHERE`; замена каждого
+  `'WHERE '` на пусто ломала SQL. Стерегут `tests/test_where_body.php` (в
+  `includes/` такой замены нет) и `tests/integration_favorites_filter_mysql.php`.
 
 ## JavaScript модули
 

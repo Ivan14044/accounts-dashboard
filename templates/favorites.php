@@ -2,17 +2,28 @@
 // Манифест бандлов CSS/JS. Шаблон самодостаточен: не полагаемся на то, что
 // контроллер уже подключил класс.
 require_once __DIR__ . '/../includes/AssetBundles.php';
+require_once __DIR__ . '/../includes/Utils.php'; // format_count()
+
+// Таблица страницы — во все ссылки и в формы поиска. Сервер берёт таблицу
+// только из ?table= адреса: форма GET заменяет весь адрес, и до 05.12.2026
+// «Применить», «Сбросить» и «На главную» отсюда открывали accounts.
+// Стережёт tests/test_sidebar_other_pages.php.
+$pageTable = isset($currentTable) && is_string($currentTable) && $currentTable !== '' ? $currentTable : 'accounts';
+$pageTableQuery = $pageTable !== 'accounts' ? '?table=' . urlencode($pageTable) : '';
 ?>
 <!DOCTYPE html>
-<html lang="ru" data-bs-theme="light">
+<?php /* mac-ui — вид «как Почта на Маке» (assets/css/core-mac.css), с 05.12.2026
+         как на главной: колонка со статусами слева, уже 1200px — шторкой. */ ?>
+<html lang="ru" data-bs-theme="light" class="mac-ui">
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- Тема до отрисовки; data-theme-mode — для переключателя в колонке (как на главной) -->
   <script>
-    (function(){try{var t=localStorage.getItem('dashboard-theme'),m=localStorage.getItem('dashboard-theme-mode');
+    (function(){try{var d=document.documentElement,t=localStorage.getItem('dashboard-theme'),m=localStorage.getItem('dashboard-theme-mode');
       if(m!=='auto'&&m!=='light'&&m!=='dark'){m=(t==='light'||t==='dark')?t:'auto';}
       t=m!=='auto'?m:((window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light');
-      document.documentElement.setAttribute('data-bs-theme',t);}catch(e){}})();
+      d.setAttribute('data-bs-theme',t);d.setAttribute('data-theme-mode',m);}catch(e){}})();
   </script>
   <title>Избранные аккаунты - Dashboard</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
@@ -70,10 +81,16 @@ require_once __DIR__ . '/../includes/AssetBundles.php';
 </head>
 <body class="favorites-page">
 
+  <?php include __DIR__ . '/partials/dashboard/sidebar.php'; ?>
+
   <!-- Навигация -->
   <nav class="navbar navbar-expand page-nav mb-4">
     <div class="container-fluid px-4">
-      <a class="navbar-brand fw-bold" href="index.php">
+      <?php /* Колонка шторкой — кнопка видна только уже 1200px (core-mac.css) */ ?>
+      <button type="button" class="header-action-btn sb-open" id="sbOpenBtn" aria-controls="macSidebar" aria-expanded="false" aria-label="Статусы и разделы" title="Статусы и разделы">
+        <svg class="sb-open-i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M9.5 5v14"/><path d="M5.8 8.5h1.6M5.8 11h1.6"/></svg>
+      </button>
+      <a class="navbar-brand fw-bold" href="index.php<?= e($pageTableQuery) ?>">
         <i class="fas fa-chart-line text-primary me-2"></i>
         Dashboard
       </a>
@@ -98,7 +115,7 @@ require_once __DIR__ . '/../includes/AssetBundles.php';
         <button type="button" id="themeToggle" class="page-theme-toggle" title="Тёмная тема" aria-pressed="false" aria-label="Переключить тему">
           <i class="fas fa-moon"></i>
         </button>
-        <a href="index.php" class="btn btn-sm btn-outline-primary rounded-pill page-nav-back">
+        <a href="index.php<?= e($pageTableQuery) ?>" class="btn btn-sm btn-outline-primary rounded-pill page-nav-back">
           <i class="fas fa-arrow-left me-1"></i> Назад
         </a>
         <form method="POST" action="logout.php" style="margin:0;display:inline">
@@ -122,7 +139,7 @@ require_once __DIR__ . '/../includes/AssetBundles.php';
         Избранные аккаунты
       </h1>
       <div class="favorites-count">
-        Всего: <strong><?= number_format($filteredTotal) ?></strong>
+        Всего: <strong><?= format_count($filteredTotal) ?></strong>
       </div>
     </div>
     
@@ -138,7 +155,7 @@ require_once __DIR__ . '/../includes/AssetBundles.php';
       <i class="fas fa-star empty-state-icon" style="background: linear-gradient(135deg, var(--warning-300), var(--warning-500)); -webkit-background-clip: text;"></i>
       <h3 class="empty-state-title">Нет избранных аккаунтов</h3>
       <p class="empty-state-desc">У вас пока нет любимых аккаунтов. Добавьте их в избранное, нажав на звездочку в главной таблице дашборда.</p>
-      <a href="index.php" class="btn btn-primary rounded-pill">
+      <a href="index.php<?= e($pageTableQuery) ?>" class="btn btn-primary rounded-pill">
         <i class="fas fa-arrow-left me-2"></i> Вернуться к дашборду
       </a>
     </div>
@@ -148,6 +165,7 @@ require_once __DIR__ . '/../includes/AssetBundles.php';
     <div class="card card-modern mb-4">
       <div class="card-body p-3">
         <form method="get" class="d-flex gap-2">
+          <?php if ($pageTableQuery !== ''): ?><input type="hidden" name="table" value="<?= e($pageTable) ?>"><?php endif; ?>
           <div class="flex-grow-1 position-relative">
             <i class="fas fa-search position-absolute text-muted" style="top: 50%; left: 16px; transform: translateY(-50%);"></i>
             <input 
@@ -164,7 +182,7 @@ require_once __DIR__ . '/../includes/AssetBundles.php';
             Найти
           </button>
           <?php if ($q !== ''): ?>
-          <a href="favorites.php" class="btn btn-outline-secondary" title="Сбросить поиск" style="border-radius: var(--radius-lg);">
+          <a href="favorites.php<?= e($pageTableQuery) ?>" class="btn btn-outline-secondary" title="Сбросить поиск" style="border-radius: var(--radius-lg);">
             <i class="fas fa-times"></i>
           </a>
           <?php endif; ?>
@@ -228,7 +246,7 @@ require_once __DIR__ . '/../includes/AssetBundles.php';
       <?php if ($pages > 1): ?>
       <div class="dashboard-table__footer">
         <div class="dashboard-table__counter">
-          Найдено: <span class="dashboard-table__counter-value"><?= number_format($filteredTotal) ?></span>
+          Найдено: <span class="dashboard-table__counter-value"><?= format_count($filteredTotal) ?></span>
           <span class="ms-2">Стр. <strong><?= $page ?></strong> из <?= $pages ?></span>
         </div>
         <nav>
@@ -274,9 +292,23 @@ require_once __DIR__ . '/../includes/AssetBundles.php';
   <script>
     window.DashboardConfig = window.DashboardConfig || {};
     window.DashboardConfig.csrfToken = <?= json_encode((string)getCsrfToken(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_APOS) ?>;
+    // Таблица — для закреплённых статусов в колонке (свой список у каждой таблицы)
+    window.DashboardConfig.currentTable = <?= json_encode((string)(isset($currentTable) ? $currentTable : 'accounts'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_APOS) ?>;
   </script>
+  <?php /* Колонка: константы (ключ хранения) → список статусов (закреплённые,
+           поиск) → сама колонка. Запуск — ниже, после загрузки страницы. */ ?>
+  <script src="assets/js/modules/constants.js?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>"></script>
+  <script src="assets/js/modules/status-filter.js?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>"></script>
+  <script src="assets/js/modules/sidebar.js?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>"></script>
   <script src="assets/js/list-refresh.js?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>"></script>
   <script src="assets/js/favorites.js?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>"></script>
+  <script>
+    // На главной колонку запускает dashboard-main.js; favorites.js — общий с
+    // главной и карточкой аккаунта, поэтому запуск здесь, в шаблоне.
+    document.addEventListener('DOMContentLoaded', function () {
+      if (window.DashboardSidebar) window.DashboardSidebar.init();
+    });
+  </script>
   <script src="assets/js/mobile-touch.js?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" defer></script>
   <script src="assets/js/theme-toggle.js?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" defer></script>
 </body>

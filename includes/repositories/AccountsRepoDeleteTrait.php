@@ -138,7 +138,7 @@ trait AccountsRepoDeleteTrait {
 
         if ($supportsSoftDelete) {
             // Soft Delete - помечаем как удалённые
-            $whereClause = str_replace('WHERE ', '', $where);
+            $whereClause = FilterBuilder::whereBody($where);
             $sql = "UPDATE {$this->table} SET deleted_at = CURRENT_TIMESTAMP WHERE $whereClause AND deleted_at IS NULL";
         } else {
             // Hard Delete - физическое удаление
@@ -247,7 +247,7 @@ trait AccountsRepoDeleteTrait {
             throw new InvalidArgumentException('Trash filter must be scoped to deleted rows');
         }
 
-        $whereClause = str_replace('WHERE ', '', $where);
+        $whereClause = FilterBuilder::whereBody($where);
         $params = $filter->getParams();
 
         $updateTimestamp = $this->metadata->columnExists('updated_at')
@@ -300,7 +300,7 @@ trait AccountsRepoDeleteTrait {
             throw new InvalidArgumentException('Trash filter must be scoped to deleted rows');
         }
 
-        $whereClause = str_replace('WHERE ', '', $where);
+        $whereClause = FilterBuilder::whereBody($where);
         $params = $filter->getParams();
         $types = $filter->getParamTypes();
 

@@ -12,6 +12,14 @@ require_once __DIR__ . '/includes/RequestHandler.php';
 require_once __DIR__ . '/includes/Config.php';
 require_once __DIR__ . '/includes/Logger.php';
 
+// Для колонки со статусами: таблица и список таблиц — из config.php
+// (TableResolver); числа по статусам посчитаются ниже. Значения по умолчанию —
+// на случай ошибки до расчёта: страница всё равно отрисуется.
+$currentTable = $tableName;
+$availableTables = isset($availableTables) && is_array($availableTables) ? $availableTables : array();
+$byStatus = array();
+$totals = array('all' => 0);
+
 try {
     // Проверяем авторизацию
     requireAuth();
@@ -51,7 +59,18 @@ try {
     
     // Получаем статистику
     $stats = $service->getStatistics($filter);
-    $filteredTotal = $stats['filteredTotal'];
+    // «Всего» и число страниц — прямым подсчётом, а не из $stats: кэш
+    // статистики сбрасывается только правками таблицы аккаунтов, а звёздочка
+    // её не трогает. До 05.12.2026 после снятия звёздочки было 3 строки и
+    // «Всего: 4», а при длинном избранном пропадали последние страницы.
+    $filteredTotal = $service->getAccountsCount($filter);
+
+    // Колонка «как Почта на Маке» (templates/partials/dashboard/sidebar.php):
+    // числа по статусам ВСЕЙ таблицы, как на главной. Отдельный запрос не
+    // нужен: при фильтре getStatistics() кладёт в byStatus/total числа без
+    // фильтра, а в filteredTotal — избранные (StatisticsService).
+    $byStatus = isset($stats['byStatus']) && is_array($stats['byStatus']) ? $stats['byStatus'] : array();
+    $totals = array('all' => (int)($stats['total'] ?? 0));
     
     // Корректируем страницу
     $pages = max(1, (int)ceil($filteredTotal / $perPage));

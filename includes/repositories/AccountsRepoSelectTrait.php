@@ -76,7 +76,8 @@ trait AccountsRepoSelectTrait {
     public function getAccountsCount(FilterBuilder $filter, bool $includeDeleted = false): int {
         $where = $filter->getWhereClause($includeDeleted);
         $params = $filter->getParams();
-        $whereClause = str_replace('WHERE ', '', $where);
+        // Только ведущее WHERE: в подзапросе избранного есть своё
+        $whereClause = FilterBuilder::whereBody($where);
 
         return (int)$this->db->getCount($this->table, $whereClause, $params);
     }

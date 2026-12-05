@@ -2,17 +2,28 @@
 // Манифест бандлов CSS/JS. Шаблон самодостаточен: не полагаемся на то, что
 // контроллер уже подключил класс.
 require_once __DIR__ . '/../includes/AssetBundles.php';
+require_once __DIR__ . '/../includes/Utils.php'; // format_count()
+
+// Таблица страницы — во все ссылки и в формы поиска. Сервер берёт таблицу
+// только из ?table= адреса: форма GET заменяет весь адрес, и до 05.12.2026
+// «Применить», «Сбросить» и «На главную» отсюда открывали accounts.
+// Стережёт tests/test_sidebar_other_pages.php.
+$pageTable = isset($currentTable) && is_string($currentTable) && $currentTable !== '' ? $currentTable : 'accounts';
+$pageTableQuery = $pageTable !== 'accounts' ? '?table=' . urlencode($pageTable) : '';
 ?>
 <!DOCTYPE html>
-<html lang="ru" data-bs-theme="light">
+<?php /* mac-ui — вид «как Почта на Маке» (assets/css/core-mac.css), с 05.12.2026
+         как на главной: колонка со статусами слева, уже 1200px — шторкой. */ ?>
+<html lang="ru" data-bs-theme="light" class="mac-ui">
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- Тема до отрисовки; data-theme-mode — для переключателя в колонке (как на главной) -->
   <script>
-    (function(){try{var t=localStorage.getItem('dashboard-theme'),m=localStorage.getItem('dashboard-theme-mode');
+    (function(){try{var d=document.documentElement,t=localStorage.getItem('dashboard-theme'),m=localStorage.getItem('dashboard-theme-mode');
       if(m!=='auto'&&m!=='light'&&m!=='dark'){m=(t==='light'||t==='dark')?t:'auto';}
       t=m!=='auto'?m:((window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light');
-      document.documentElement.setAttribute('data-bs-theme',t);}catch(e){}})();
+      d.setAttribute('data-bs-theme',t);d.setAttribute('data-theme-mode',m);}catch(e){}})();
   </script>
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
@@ -191,10 +202,17 @@ require_once __DIR__ . '/../includes/AssetBundles.php';
 </head>
 <body class="trash-page">
 
-  <!-- Навигация -->
-  <nav class="navbar navbar-expand bg-white border-bottom shadow-sm mb-4">
+  <?php include __DIR__ . '/partials/dashboard/sidebar.php'; ?>
+
+  <!-- Навигация. Фон — стекло из core-mac.css (.page-nav); bg-white здесь
+       больше нет: в тёмной теме у него !important, и стекло не легло бы. -->
+  <nav class="navbar navbar-expand page-nav mb-4">
     <div class="container-fluid px-4">
-      <a class="navbar-brand fw-bold" href="index.php">
+      <?php /* Колонка шторкой — кнопка видна только уже 1200px (core-mac.css) */ ?>
+      <button type="button" class="header-action-btn sb-open" id="sbOpenBtn" aria-controls="macSidebar" aria-expanded="false" aria-label="Статусы и разделы" title="Статусы и разделы">
+        <svg class="sb-open-i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M9.5 5v14"/><path d="M5.8 8.5h1.6M5.8 11h1.6"/></svg>
+      </button>
+      <a class="navbar-brand fw-bold" href="index.php<?= e($pageTableQuery) ?>">
         <i class="fas fa-chart-line text-primary me-2"></i>
         Dashboard
       </a>
@@ -219,7 +237,7 @@ require_once __DIR__ . '/../includes/AssetBundles.php';
           <i class="fas fa-moon"></i>
         </button>
         <div class="vr mx-1 page-nav-back"></div>
-        <a href="index.php" class="btn btn-sm btn-outline-primary rounded-pill page-nav-back">
+        <a href="index.php<?= e($pageTableQuery) ?>" class="btn btn-sm btn-outline-primary rounded-pill page-nav-back">
           <i class="fas fa-arrow-left me-1"></i> Назад
         </a>
         <form method="POST" action="logout.php" style="margin:0;display:inline">
@@ -293,7 +311,7 @@ require_once __DIR__ . '/../includes/AssetBundles.php';
     <div class="trash-warning" role="alert">
       <i class="fas fa-triangle-exclamation fs-5 mt-1"></i>
       <div>
-        <strong>Автоочистка удалит <?= number_format($purgeDueCount, 0, '.', ' ') ?>
+        <strong>Автоочистка удалит <?= format_count($purgeDueCount) ?>
           <?= trashPlural($purgeDueCount, 'запись', 'записи', 'записей') ?> безвозвратно.</strong>
         Это те, что лежат в корзине дольше <?= $retentionDays ?> дн.
         Восстановить их после удаления будет нельзя — отмена на автоочистку не действует.
@@ -308,7 +326,7 @@ require_once __DIR__ . '/../includes/AssetBundles.php';
       <i class="fas fa-circle-info fs-5 mt-1"></i>
       <div>
         Прошлая автоочистка удалила безвозвратно
-        <strong><?= number_format($lastPurgeDeleted, 0, '.', ' ') ?></strong>
+        <strong><?= format_count($lastPurgeDeleted) ?></strong>
         <?= trashPlural($lastPurgeDeleted, 'запись', 'записи', 'записей') ?><?php if ($lastPurgeAt): ?>
         — <?= htmlspecialchars((string)$lastPurgeAt) ?><?php endif; ?>.
       </div>
@@ -327,7 +345,7 @@ require_once __DIR__ . '/../includes/AssetBundles.php';
         </div>
       </div>
       <div class="trash-count">
-        Всего записей: <strong><?= number_format(isset($deletedCount) ? $deletedCount : 0) ?></strong>
+        Всего записей: <strong><?= format_count(isset($deletedCount) ? $deletedCount : 0) ?></strong>
       </div>
     </div>
 
@@ -344,6 +362,7 @@ require_once __DIR__ . '/../includes/AssetBundles.php';
     <div class="card card-modern mb-4">
       <div class="card-body p-4">
         <form method="get" action="trash.php" id="trashSearchForm">
+          <?php if ($pageTableQuery !== ''): ?><input type="hidden" name="table" value="<?= e($pageTable) ?>"><?php endif; ?>
           <div class="row g-3 align-items-end">
             <div class="col-md-4">
               <label class="form-label text-muted small fw-semibold mb-1">Поиск по корзине</label>
@@ -402,7 +421,7 @@ require_once __DIR__ . '/../includes/AssetBundles.php';
               <button type="submit" class="btn btn-primary w-100" style="border-radius: var(--radius-lg);">
                 <i class="fas fa-filter me-2"></i> Применить
               </button>
-              <a href="trash.php" class="btn btn-outline-secondary" style="border-radius: var(--radius-lg);" title="Сбросить фильтры">
+              <a href="trash.php<?= e($pageTableQuery) ?>" class="btn btn-outline-secondary" style="border-radius: var(--radius-lg);" title="Сбросить фильтры">
                 <i class="fas fa-times"></i>
               </a>
             </div>
@@ -622,7 +641,7 @@ require_once __DIR__ . '/../includes/AssetBundles.php';
       <i class="fas fa-dumpster empty-state-icon" style="background: linear-gradient(135deg, var(--gray-300), var(--gray-500)); -webkit-background-clip: text;"></i>
       <h3 class="empty-state-title" style="font-size: 1.5rem;">Корзина пуста</h3>
       <p class="empty-state-desc" style="font-size: 1rem;">Здесь будут храниться удаленные аккаунты. В данный момент корзина абсолютно чиста.</p>
-      <a href="index.php" class="btn btn-primary rounded-pill px-4 mt-2">
+      <a href="index.php<?= e($pageTableQuery) ?>" class="btn btn-primary rounded-pill px-4 mt-2">
         <i class="fas fa-arrow-left me-2"></i> Вернуться к дашборду
       </a>
     </div>
@@ -677,6 +696,12 @@ require_once __DIR__ . '/../includes/AssetBundles.php';
   <script>
     window.DashboardConfig = window.DashboardConfig || {};
     window.DashboardConfig.csrfToken = <?= json_encode((string)getCsrfToken(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_APOS) ?>;
+    // Таблица этой корзины. По ней getTableAwareUrl() ниже дописывает ?table=
+    // к каждому запросу: сервер берёт таблицу только из адреса. До 05.12.2026
+    // её здесь не было, и в корзине accounts_2 «Восстановить», «Удалить
+    // навсегда», «Очистить корзину» и автоочистка шли в accounts. Она же —
+    // для закреплённых статусов в колонке.
+    window.DashboardConfig.currentTable = <?= json_encode((string)(isset($currentTable) ? $currentTable : 'accounts'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_APOS) ?>;
 
     // Конфиг страницы корзины для trash.js (режим "выбрать все по фильтру", retention).
     window.TrashConfig = {
@@ -704,7 +729,18 @@ require_once __DIR__ . '/../includes/AssetBundles.php';
       };
     }
   </script>
+  <?php /* Колонка: константы (ключ хранения) → список статусов (закреплённые,
+           поиск) → сама колонка. Запуск — ниже, после загрузки страницы. */ ?>
+  <script src="assets/js/modules/constants.js?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>"></script>
+  <script src="assets/js/modules/status-filter.js?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>"></script>
+  <script src="assets/js/modules/sidebar.js?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>"></script>
   <script src="assets/js/list-refresh.js?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>"></script>
   <script src="assets/js/trash.js?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>"></script>
+  <script>
+    // На главной колонку запускает dashboard-main.js; здесь — сам шаблон
+    document.addEventListener('DOMContentLoaded', function () {
+      if (window.DashboardSidebar) window.DashboardSidebar.init();
+    });
+  </script>
 </body>
 </html>

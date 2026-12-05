@@ -54,6 +54,15 @@ $lastPurgeAt      = null;
 // См. tests/test_trash_auto_purge_nonblocking.php.
 $autoPurgeDue     = false;
 
+// Колонка «как Почта на Маке» (templates/partials/dashboard/sidebar.php):
+// таблица и список таблиц — из config.php (TableResolver), числа по статусам
+// всей таблицы считаются ниже отдельным try. По умолчанию — пусто: колонка
+// без чисел лучше, чем корзина, которая не открылась.
+$currentTable = $tableName;
+$availableTables = isset($availableTables) && is_array($availableTables) ? $availableTables : [];
+$byStatus = [];
+$totals = ['all' => 0];
+
 // Параметры trash-фильтра (для режима "выбрать все по фильтру" и сохранения в форме)
 $trashFilterParams = [];
 $statusList = [];
@@ -122,6 +131,17 @@ try {
         $statusList = $service->getDistinctStatuses();
     } catch (Throwable $e) {
         $statusList = [];
+    }
+
+    // Числа колонки — те же, что на главной без фильтра: тот же расчёт с тем
+    // же пустым фильтром, поэтому и общий кэш (StatsCache) — после главной
+    // это чтение файла. Фильтры самой корзины ($_GET) сюда не идут.
+    try {
+        $sbStats = $service->getStatistics($service->createFilterFromRequest([]));
+        $byStatus = isset($sbStats['byStatus']) && is_array($sbStats['byStatus']) ? $sbStats['byStatus'] : [];
+        $totals = ['all' => (int)($sbStats['total'] ?? 0)];
+    } catch (Throwable $e) {
+        Logger::warning('Trash: не удалось посчитать статусы для колонки', ['error' => $e->getMessage()]);
     }
 
     // Получаем trash-фильтр (поиск + статус + диапазон дат + "только пустые" + deleted-only)

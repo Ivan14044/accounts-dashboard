@@ -6,6 +6,16 @@
 let trashListeners;
 // Фоновая автоочистка уже запускалась на этой странице (см. runAutoPurge)
 let autoPurgeStarted = false;
+
+/**
+ * Число в тексте — по-русски, разряды через пробел («4 198»), как
+ * format_count() на сервере и числа на главной. Только для показа: число,
+ * которое человек вводит для подтверждения, остаётся цифрами.
+ */
+function formatCount(n) {
+    const v = Math.floor(Number(n));
+    return (isFinite(v) && v > 0 ? v : 0).toLocaleString('ru-RU');
+}
 function initializeTrash() {
     if (trashListeners) trashListeners.abort();
     trashListeners = new AbortController();
@@ -72,8 +82,8 @@ function initializeTrash() {
 
     function updateSelectedCount() {
         const count = filterMode ? cfg.filteredTotal : selectedIds.size;
-        if (selectedCountEl) selectedCountEl.textContent = count;
-        document.querySelectorAll('[data-selected-count]').forEach(el => { el.textContent = count; });
+        if (selectedCountEl) selectedCountEl.textContent = formatCount(count);
+        document.querySelectorAll('[data-selected-count]').forEach(el => { el.textContent = formatCount(count); });
 
         const hasSelection = count > 0;
         // Только для вида: на телефоне панель «Восстановить / Удалить навсегда»
@@ -107,13 +117,13 @@ function initializeTrash() {
 
         if (filterMode) {
             banner.classList.add('is-visible', 'is-active');
-            bannerText.textContent = 'Выбраны все ' + cfg.filteredTotal + ' записей по текущему фильтру.';
+            bannerText.textContent = 'Выбраны все ' + formatCount(cfg.filteredTotal) + ' записей по текущему фильтру.';
             bannerBtn.textContent = 'Снять выделение';
         } else if (allPageSelected && moreThanPage) {
             banner.classList.add('is-visible');
             banner.classList.remove('is-active');
             bannerText.textContent = 'Выбрано ' + selectedIds.size + ' на этой странице.';
-            bannerBtn.textContent = 'Выбрать все ' + cfg.filteredTotal + ' по фильтру';
+            bannerBtn.textContent = 'Выбрать все ' + formatCount(cfg.filteredTotal) + ' по фильтру';
         } else {
             banner.classList.remove('is-visible', 'is-active');
         }
@@ -168,14 +178,14 @@ function initializeTrash() {
             if (restoreSelectedBtn.disabled) return;
 
             if (filterMode) {
-                if (!confirm('Восстановить все ' + cfg.filteredTotal + ' аккаунт(ов) по текущему фильтру?')) return;
+                if (!confirm('Восстановить все ' + formatCount(cfg.filteredTotal) + ' аккаунт(ов) по текущему фильтру?')) return;
                 restoreSelectedBtn.disabled = true;
                 runMutation(() => restoreByFilter());
                 return;
             }
 
             if (selectedIds.size === 0) return;
-            if (!confirm('Восстановить ' + selectedIds.size + ' аккаунт(ов)?')) return;
+            if (!confirm('Восстановить ' + formatCount(selectedIds.size) + ' аккаунт(ов)?')) return;
             restoreSelectedBtn.disabled = true;
             runMutation(() => restoreAccounts(Array.from(selectedIds)));
         });
@@ -207,7 +217,7 @@ function initializeTrash() {
                 else throw new Error(data.error || 'Ошибка восстановления');
             }
 
-            notify('Восстановлено ' + totalRestored + ' аккаунт(ов)', 'success');
+            notify('Восстановлено ' + formatCount(totalRestored) + ' аккаунт(ов)', 'success');
             ids.forEach(id => selectedIds.delete(id));
             removeRows(ids);
             updateSelectedCount();
@@ -229,7 +239,7 @@ function initializeTrash() {
                 scope: 'filter', filter: cfg.filterParams, csrf: getCsrfToken()
             });
             if (!data.success) throw new Error(data.error || 'Ошибка восстановления');
-            notify('Восстановлено ' + (data.restored_count || 0) + ' аккаунт(ов)', 'success');
+            notify('Восстановлено ' + formatCount(data.restored_count) + ' аккаунт(ов)', 'success');
         } catch (error) {
             log('error', 'Restore by filter error:', error.message);
             notify('Ошибка при восстановлении: ' + error.message, 'error');
@@ -251,14 +261,14 @@ function initializeTrash() {
                 // Необратимо + массово → typed-confirm (ввести число).
                 openTypedConfirm(
                     cfg.filteredTotal,
-                    'Вы собираетесь НАВСЕГДА удалить все ' + cfg.filteredTotal + ' аккаунт(ов) по текущему фильтру. Это действие необратимо.',
+                    'Вы собираетесь НАВСЕГДА удалить все ' + formatCount(cfg.filteredTotal) + ' аккаунт(ов) по текущему фильтру. Это действие необратимо.',
                     function() { runMutation(() => deletePermanentlyByFilter()); }
                 );
                 return;
             }
 
             if (selectedIds.size === 0) return;
-            if (!confirm('ВНИМАНИЕ! Вы уверены, что хотите окончательно удалить ' + selectedIds.size + ' аккаунт(ов)?\n\nЭто действие нельзя отменить!')) return;
+            if (!confirm('ВНИМАНИЕ! Вы уверены, что хотите окончательно удалить ' + formatCount(selectedIds.size) + ' аккаунт(ов)?\n\nЭто действие нельзя отменить!')) return;
             if (!confirm('Это действие невозможно отменить. Вы действительно уверены?')) return;
             deletePermanentlyBtn.disabled = true;
             runMutation(() => deletePermanently(Array.from(selectedIds)));
@@ -281,14 +291,14 @@ function initializeTrash() {
 
             for (let i = 0; i < ids.length; i += BATCH) {
                 const batch = ids.slice(i, i + BATCH);
-                const data = await postJson('delete_permanent.php', {
+                const data = await postJson(window.getTableAwareUrl('delete_permanent.php'), {
                     ids: batch, csrf: getCsrfToken()
                 });
                 if (data.success) totalDeleted += (data.deleted_count || batch.length);
                 else throw new Error(data.error || 'Ошибка удаления');
             }
 
-            notify('Окончательно удалено ' + totalDeleted + ' аккаунт(ов)', 'success');
+            notify('Окончательно удалено ' + formatCount(totalDeleted) + ' аккаунт(ов)', 'success');
             ids.forEach(id => selectedIds.delete(id));
             removeRows(ids, true);
             updateSelectedCount();
@@ -311,14 +321,14 @@ function initializeTrash() {
             while (true) {
                 guard++;
                 if (guard > 1000) throw new Error('Слишком много итераций удаления');
-                const data = await postJson('delete_permanent.php', {
+                const data = await postJson(window.getTableAwareUrl('delete_permanent.php'), {
                     scope: 'filter', filter: cfg.filterParams, csrf: getCsrfToken()
                 });
                 if (!data.success) throw new Error(data.error || 'Ошибка удаления');
                 totalDeleted += (data.deleted_count || 0);
                 if ((data.remaining || 0) <= 0 || (data.deleted_count || 0) === 0) break;
             }
-            notify('Окончательно удалено ' + totalDeleted + ' аккаунт(ов)', 'success');
+            notify('Окончательно удалено ' + formatCount(totalDeleted) + ' аккаунт(ов)', 'success');
         } catch (error) {
             log('error', 'Delete by filter error:', error.message);
             notify('Ошибка при удалении: ' + error.message, 'error');
@@ -347,7 +357,7 @@ function initializeTrash() {
 
             const data = await postJson(window.getTableAwareUrl('empty_trash.php'), { csrf: getCsrfToken() });
             if (data.success) {
-                notify('Корзина очищена. Удалено ' + (data.deleted_count || 0) + ' аккаунт(ов)', 'success');
+                notify('Корзина очищена. Удалено ' + formatCount(data.deleted_count) + ' аккаунт(ов)', 'success');
             } else {
                 throw new Error(data.error || 'Ошибка очистки корзины');
             }
@@ -375,7 +385,7 @@ function initializeTrash() {
             if (isNaN(days) || days < 1) { notify('Укажите корректное число дней (>= 1)', 'error'); return; }
             saveRetentionBtn.disabled = true;
             try {
-                const data = await postJson('trash_settings.php', {
+                const data = await postJson(window.getTableAwareUrl('trash_settings.php'), {
                     enabled: !!retentionEnabled.checked,
                     days: days,
                     csrf: getCsrfToken()
@@ -408,12 +418,12 @@ function initializeTrash() {
                     while (true) {
                         guard++;
                         if (guard > 1000) throw new Error('Слишком много итераций');
-                        const data = await postJson('purge_old.php', { days: days, csrf: getCsrfToken() });
+                        const data = await postJson(window.getTableAwareUrl('purge_old.php'), { days: days, csrf: getCsrfToken() });
                         if (!data.success) throw new Error(data.error || 'Ошибка очистки');
                         totalDeleted += (data.deleted_count || 0);
                         if ((data.remaining || 0) <= 0 || (data.deleted_count || 0) === 0) break;
                     }
-                    notify('Удалено ' + totalDeleted + ' аккаунт(ов) старше ' + days + ' дн.', 'success');
+                    notify('Удалено ' + formatCount(totalDeleted) + ' аккаунт(ов) старше ' + days + ' дн.', 'success');
                 } catch (error) {
                     log('error', 'Purge old error:', error.message);
                     notify('Ошибка очистки: ' + error.message, 'error');

@@ -78,7 +78,12 @@ try {
     // Проверяем, что аккаунты действительно удалены
     // Для TIMESTAMP колонки достаточно проверки IS NOT NULL (пустая строка там быть не может)
     $placeholders = str_repeat('?,', count($ids) - 1) . '?';
-    $checkSql = "SELECT id FROM accounts WHERE id IN ($placeholders) AND deleted_at IS NOT NULL";
+    // Таблица — та, что в ?table= запроса ($tableName из TableResolver: только
+    // существующая таблица и только [A-Za-z0-9_]). До 05.12.2026 здесь стояло
+    // голое `accounts`: «Удалить навсегда» в корзине accounts_2 безвозвратно
+    // стирало запись accounts с тем же номером (стенд, 05.12.2026).
+    // Стережёт tests/test_sidebar_other_pages.php.
+    $checkSql = "SELECT id FROM `{$tableName}` WHERE id IN ($placeholders) AND deleted_at IS NOT NULL";
     $checkStmt = $mysqli->prepare($checkSql);
     
     if (!$checkStmt) {
@@ -117,7 +122,7 @@ try {
     
     // Окончательно удаляем аккаунты
     // Для TIMESTAMP колонки достаточно проверки IS NOT NULL
-    $sql = "DELETE FROM accounts WHERE id IN ($placeholders) AND deleted_at IS NOT NULL";
+    $sql = "DELETE FROM `{$tableName}` WHERE id IN ($placeholders) AND deleted_at IS NOT NULL";
     $stmt = $mysqli->prepare($sql);
     
     if (!$stmt) {
@@ -136,6 +141,7 @@ try {
     
     Logger::warning('Accounts permanently deleted', [
         'user' => $_SESSION['username'] ?? 'unknown',
+        'table' => $tableName,
         'count' => $deletedCount,
         'ids' => $validIds
     ]);

@@ -21,7 +21,13 @@
  *     таблицы и «Назад» в браузере;
  *   - шторка уже 1200px (с 05.12.2026): кнопка #sbOpenBtn в шапке открывает
  *     колонку слева поверх страницы, Esc / затемнение / выбор статуса
- *     закрывают. После выбора статуса страница прокручивается к таблице.
+ *     закрывают. После выбора статуса страница прокручивается к таблице;
+ *   - избранное и корзина (с 05.12.2026, data-page на колонке): там
+ *     фильтровать на месте нечего — щелчок по статусу ведёт на главную с этим
+ *     статусом (homeHref), подсветки статуса нет. Закреплённые — те же: их
+ *     читает и пишет DashboardStatusFilter и без списка на странице. Числа
+ *     после восстановления/удаления берёт из нового ответа list-refresh.js
+ *     (syncCountsFrom).
  *
  * Чего здесь осознанно НЕТ:
  *   - своих чисел: числа в колонке обновляет DashboardStatusFilter.updateCounts
@@ -152,6 +158,33 @@
     return formatCount(v) + ' ' + word;
   }
 
+  /**
+   * Адрес главной с одним статусом — для щелчка в избранном и корзине.
+   * Строится от ссылки «Аккаунты» в колонке: в ней уже выбранная таблица.
+   * Старый фильтр по статусу и номер страницы из базы не тянутся.
+   * Без URLSearchParams — чтобы считалось и в тестах без браузера.
+   * @param {string} base href ссылки «Аккаунты» (index.php[?table=…])
+   * @param {string} status '' — «Без статуса»
+   * @return {string}
+   */
+  function homeHref(base, status) {
+    var b = typeof base === 'string' && base !== '' ? base : 'index.php';
+    var hash = b.indexOf('#');
+    if (hash !== -1) b = b.slice(0, hash);
+    var q = b.indexOf('?');
+    var path = q === -1 ? b : b.slice(0, q);
+    var drop = { 'status[]': true, status: true, empty_status: true, page: true };
+    var keep = (q === -1 ? '' : b.slice(q + 1)).split('&').filter(function (part) {
+      if (!part) return false;
+      var name = part.split('=')[0].replace(/\+/g, ' ');
+      try { name = decodeURIComponent(name); } catch (e) { /* битая кодировка — имя как есть */ }
+      return !drop[name];
+    });
+    var st = status === null || status === undefined ? '' : String(status);
+    keep.push(st === '' ? 'empty_status=1' : 'status%5B%5D=' + encodeURIComponent(st));
+    return path + '?' + keep.join('&');
+  }
+
   /** Значок изменения: «+12», «−3» (настоящий минус), разряды — как formatCount. */
   function formatDelta(n) {
     return (n > 0 ? '+' : '−') + formatCount(Math.abs(n));
@@ -175,7 +208,16 @@
     return window.DashboardStatusFilter || null;
   }
 
+  /** Главная ли это (там статус фильтрует таблицу на месте). Без атрибута — главная. */
+  function isHome() {
+    var page = root ? root.getAttribute('data-page') : null;
+    return !page || page === 'index';
+  }
+
   function urlState() {
+    // В избранном и корзине выбранного статуса нет: status[] в адресе корзины —
+    // фильтр самой корзины. «Аккаунты» тоже не выбраны — выбран свой раздел.
+    if (!isHome()) return { all: false, selected: {} };
     var params = new URLSearchParams(window.location.search);
     var f = filter();
     var statuses = f && typeof f.statusesInUrl === 'function'
@@ -223,7 +265,7 @@
     renderView();
     var st = urlState();
     var all = document.getElementById('sbAll');
-    if (all) {
+    if (all && isHome()) {
       if (st.all) all.setAttribute('aria-current', 'page');
       else all.removeAttribute('aria-current');
     }
@@ -235,17 +277,25 @@
     lists.forEach(resetRoving);
   }
 
+  /**
+   * @return {boolean} true — уходим на другую страницу (таблицу показывать не надо)
+   */
   function onStatusClick(btn) {
     var status = btn.getAttribute('data-status') || '';
     var f = filter();
+    var all = document.getElementById('sbAll');
+    if (!isHome()) {
+      // Избранное, корзина: статус — это ящик на главной
+      window.location.href = homeHref(all ? all.getAttribute('href') : '', status);
+      return true;
+    }
     // Сразу подсвечиваем — таблица ещё грузится, а щелчок должен быть виден
     statusButtons().forEach(function (b) {
       if ((b.getAttribute('data-status') || '') === status) b.setAttribute('aria-current', 'true');
       else b.removeAttribute('aria-current');
     });
-    var all = document.getElementById('sbAll');
     if (all) all.removeAttribute('aria-current');
-    if (f && typeof f.selectOnlyStatus === 'function' && f.selectOnlyStatus(status)) return;
+    if (f && typeof f.selectOnlyStatus === 'function' && f.selectOnlyStatus(status)) return false;
     // Списка статусов нет (не та страница или он не поднялся) — обычный переход
     var params = new URLSearchParams(window.location.search);
     params.delete('status[]');
@@ -255,10 +305,12 @@
     if (status === '') params.set('empty_status', '1');
     else params.append('status[]', status);
     window.location.search = params.toString();
+    return true;
   }
 
   function onAllClick(e) {
     var f = filter();
+    if (!isHome()) return; // избранное, корзина — обычная ссылка на главную
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return; // новая вкладка — как ссылка
     if (!f || typeof f.clearStatuses !== 'function' || !document.getElementById('statusDropdown')) return;
     e.preventDefault();
@@ -532,6 +584,36 @@
     renderView();
   }
 
+  /**
+   * Числа колонки из свежей разметки страницы — после восстановления и
+   * удаления в избранном и корзине (list-refresh.js перерисовывает только
+   * список, а колонка стоит вне его). Берутся из колонки в ответе сервера:
+   * те же числа, что нарисовал бы переход на страницу. Статус, которого в
+   * ответе уже нет, — ноль; новых строк не добавляем (их нет и в списке
+   * фильтра до перезагрузки).
+   * @param {Document} doc разобранный ответ
+   */
+  function syncCountsFrom(doc) {
+    if (!root || !doc || typeof doc.getElementById !== 'function') return;
+    var fresh = doc.getElementById('macSidebar');
+    if (!fresh) return;
+    var byStatus = {};
+    Array.prototype.forEach.call(fresh.querySelectorAll('#sbStatuses .sb-status'), function (btn) {
+      var c = btn.querySelector('.sb-count');
+      if (c) byStatus[btn.getAttribute('data-status') || ''] = parseInt(c.textContent.replace(/\D/g, ''), 10) || 0;
+    });
+    Array.prototype.forEach.call(root.querySelectorAll('.sb-status'), function (btn) {
+      var c = btn.querySelector('.sb-count');
+      if (!c) return;
+      var name = btn.getAttribute('data-status') || '';
+      var text = formatCount(Object.prototype.hasOwnProperty.call(byStatus, name) ? byStatus[name] : 0);
+      if (c.textContent !== text) c.textContent = text;
+    });
+    var t = fresh.querySelector('#sbTotal');
+    var total = t ? (parseInt(t.textContent.replace(/\D/g, ''), 10) || 0) : undefined;
+    update(byStatus, total);
+  }
+
   function init() {
     root = document.getElementById('macSidebar');
     if (!root || root.getAttribute('data-bound') === '1') return;
@@ -549,7 +631,7 @@
         return;
       }
       var st = e.target.closest('.sb-status');
-      if (st) { onStatusClick(st); closeDrawerAndRevealTable(); return; }
+      if (st) { if (!onStatusClick(st)) closeDrawerAndRevealTable(); return; }
       var mode = e.target.closest('.sb-seg [data-theme-mode]');
       if (mode && window.DashboardTheme) window.DashboardTheme.setMode(mode.getAttribute('data-theme-mode'));
     });
@@ -580,8 +662,9 @@
   window.DashboardSidebar = {
     init: init,
     update: update,
+    syncCountsFrom: syncCountsFrom,
     openDrawer: openDrawer,
     closeDrawer: closeDrawer,
-    logic: { shares: shares, activeFrom: activeFrom, formatCount: formatCount, formatDelta: formatDelta, viewTitle: viewTitle, countCaption: countCaption }
+    logic: { shares: shares, activeFrom: activeFrom, formatCount: formatCount, formatDelta: formatDelta, viewTitle: viewTitle, countCaption: countCaption, homeHref: homeHref }
   };
 })();
