@@ -63,6 +63,44 @@ test('значок: знак и разряды как на карточках', 
   assert.equal(l.formatCount('x'), '0');
 });
 
+// Ожидаемые значения те же, что в tests/test_sidebar_model.php (viewTitle) —
+// сервер рисует заголовок при загрузке, JS переписывает его после обновления.
+const VIEW_CASES = [
+  [[], false, { a: 5, '': 2 }, 7, 'Все аккаунты', 7],
+  [['ban'], false, { ban: 122, sold: 1585 }, 4198, 'ban', 122],
+  [['ban', 'sold'], false, { ban: 122, sold: 1585 }, 4198, 'ban, sold', 1707],
+  [['a', 'b', 'c', 'd'], false, { a: 1, b: 2, c: 3, d: 4 }, 99, 'a, b и ещё 2', 10],
+  [[], true, { '': 7, ban: 3 }, 10, 'Без статуса', 7],
+  [['ban'], true, { ban: 3, '': 7 }, 10, 'ban, Без статуса', 10],
+  [['ban', 'ban'], false, { ban: 3 }, 10, 'ban', 3],
+  [['нет_такого'], false, {}, 10, 'нет_такого', 0],
+  [['1'], false, { 1: 4 }, 10, '1', 4],
+];
+
+test('заголовок «где я»: имя статуса и число в нём, как на сервере', () => {
+  const l = logic();
+  for (const [st, empty, by, total, title, count] of VIEW_CASES) {
+    assert.deepEqual(plain(l.viewTitle(st, empty, by, total)), { title, count }, JSON.stringify([st, empty]));
+  }
+});
+
+test('заголовок: мусор не роняет', () => {
+  const l = logic();
+  assert.deepEqual(plain(l.viewTitle(null, false, null, undefined)), { title: 'Все аккаунты', count: 0 });
+  assert.deepEqual(plain(l.viewTitle(['ban'], false, { ban: 'x' }, 5)), { title: 'ban', count: 0 });
+  assert.deepEqual(plain(l.viewTitle([], false, { a: 2, b: 3 }, null)), { title: 'Все аккаунты', count: 5 },
+    'нет общего числа — сумма по статусам');
+});
+
+test('подпись под заголовком: «1 аккаунт / 2 аккаунта / 5 аккаунтов»', () => {
+  const l = logic();
+  const nb = '\u00a0';
+  const cases = [[0, '0 аккаунтов'], [1, '1 аккаунт'], [2, '2 аккаунта'], [4, '4 аккаунта'], [5, '5 аккаунтов'],
+    [11, '11 аккаунтов'], [14, '14 аккаунтов'], [21, '21 аккаунт'], [22, '22 аккаунта'], [111, '111 аккаунтов'],
+    [1585, '1' + nb + '585 аккаунтов'], [1001, '1' + nb + '001 аккаунт']];
+  for (const [n, want] of cases) assert.equal(l.countCaption(n), want, String(n));
+});
+
 test('модуль не пишет в разметку строками (имена статусов — из базы)', () => {
   const code = fs.readFileSync('assets/js/modules/sidebar.js', 'utf8');
   assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML\s*=/.test(code));

@@ -2,6 +2,7 @@
 // Манифест бандлов CSS/JS. Шаблон самодостаточен: не полагаемся на то, что
 // контроллер уже подключил класс.
 require_once __DIR__ . '/../includes/AssetBundles.php';
+require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «где я» и значок
 ?>
 <!DOCTYPE html>
 <html lang="ru" data-bs-theme="light" class="mac-ui">
@@ -359,8 +360,21 @@ require_once __DIR__ . '/../includes/AssetBundles.php';
         }
     }
     ?>
+    <?php
+    // Заголовок «где я» для широкого экрана (виден от 1200px, core-mac.css):
+    // выбранный статус и число в нём, как имя ящика в «Почте». После
+    // обновления таблицы его переписывает modules/sidebar.js тем же правилом.
+    $viewStatuses = function_exists('get_param_array') ? get_param_array('status') : array();
+    $viewEmpty = isset($_GET['empty_status']) && is_scalar($_GET['empty_status']) && (string)$_GET['empty_status'] !== '';
+    $view = SidebarModel::viewTitle(
+        $viewStatuses,
+        $viewEmpty,
+        isset($byStatus) && is_array($byStatus) ? $byStatus : array(),
+        isset($totals['all']) ? $totals['all'] : null
+    );
+    ?>
     <section class="workspace-intro" aria-labelledby="workspaceTitle">
-      <div><p class="workspace-eyebrow">Рабочее пространство</p><h1 id="workspaceTitle">Аккаунты</h1></div>
+      <div><p class="workspace-eyebrow"><span class="wt-default">Рабочее пространство</span><span class="wt-view" id="viewCaption"><?= e(SidebarModel::countCaption($view['count'])) ?></span></p><h1 id="workspaceTitle"><span class="wt-default">Аккаунты</span><span class="wt-view" id="viewTitle" title="<?= e($view['title']) ?>"><?= e($view['title']) ?></span></h1></div>
       <div class="workspace-intro-aside">
         <p class="workspace-description">Обзор базы и управление аккаунтами</p>
         <?php if ($statusCardsCount > 0): ?>
@@ -406,13 +420,19 @@ require_once __DIR__ . '/../includes/AssetBundles.php';
                вторую строку, и половина панели пустовала. */ ?>
 
       <div class="toolbar-actions__main">
-        <button class="btn btn-sm btn-primary" id="addAccountBtn" data-bs-toggle="modal" data-bs-target="#addAccountModal">
+        <?php /* Обёртки .toolbar-capsule и .toolbar-history — только для вида
+                 «как Почта на Маке» от 1200px (капсула и группа справа). Ниже
+                 у них display: contents, и кнопки раскладываются как прямые
+                 дети ряда, ровно как раньше (стережёт test_toolbar_dock.php).
+                 title у каждой кнопки: на узком окне в капсуле остаются значки. */ ?>
+        <button class="btn btn-sm btn-primary" id="addAccountBtn" data-bs-toggle="modal" data-bs-target="#addAccountModal" title="Добавить аккаунты">
           <i class="fas fa-plus"></i> Добавить аккаунт
         </button>
+        <div class="toolbar-capsule">
         <button class="btn btn-sm btn-outline-primary" id="validateAccountsBtn" disabled title="Проверка аккаунтов на валидность (check.fb.tools)">
           <i class="fas fa-check-double"></i> Проверка на валидность
         </button>
-        <button class="btn btn-sm btn-outline-secondary" id="transferAccountsBtn">
+        <button class="btn btn-sm btn-outline-secondary" id="transferAccountsBtn" title="Массовый перенос аккаунтов в другой статус">
           <i class="fas fa-exchange-alt"></i> Перенос
         </button>
         <button class="btn btn-sm btn-outline-secondary" id="findByListBtn" type="button"
@@ -420,39 +440,48 @@ require_once __DIR__ . '/../includes/AssetBundles.php';
                 title="Вставить список логинов, почт или ссылок — найти и отметить эти аккаунты">
           <i class="fas fa-clipboard-list" aria-hidden="true"></i> Найти по списку
         </button>
-        <button class="btn btn-sm btn-outline-warning" id="undoLastActionBtn" style="display: none;" disabled>
+        </div>
+        <div class="toolbar-history">
+        <button class="btn btn-sm btn-outline-warning" id="undoLastActionBtn" style="display: none;" disabled title="Отменить последнее действие">
           <i class="fas fa-undo"></i> Отменить последнее
         </button>
         <button class="btn btn-sm btn-outline-secondary" id="actionJournalBtn" type="button"
                 aria-controls="actionJournal" title="Последние операции — любую можно отменить">
           <i class="fas fa-history" aria-hidden="true"></i> Журнал
         </button>
+        </div>
       </div>
 
-      <div class="toolbar-row toolbar-row--selection">
+      <?php /* От 1200px эта строка — стеклянная панель у нижнего края, которая
+               выезжает по body.has-selection (тот же класс двигает её на
+               телефоне, core-touch.css). Порядок: самое частое первым,
+               удаление — последним и отдельно. */ ?>
+      <div class="toolbar-row toolbar-row--selection" role="group" aria-label="Действия с выбранными">
       <div class="toolbar-selected" id="toolbarSelected">
         <span class="toolbar-selected__label">Выбрано:</span>
         <span class="toolbar-selected__count" id="selectedCount">0</span>
-        <button class="btn btn-sm btn-outline-dark toolbar-selected__clear" id="clearAllSelectedBtn" style="display: none;">
+        <button class="btn btn-sm btn-outline-dark toolbar-selected__clear" id="clearAllSelectedBtn" style="display: none;" aria-label="Снять выбор" title="Снять выбор">
           <i class="fas fa-times-circle"></i> Сбросить
         </button>
       </div>
 
       <div class="toolbar-actions__bulk">
+        <button class="btn btn-sm btn-outline-secondary" id="changeStatusSelected" disabled>
+          <i class="fas fa-tag"></i> Статус
+        </button>
+        <button class="btn btn-sm btn-outline-secondary" id="bulkEditFieldBtn" disabled>
+          <i class="fas fa-edit"></i> Поле
+        </button>
+        <span class="toolbar-bulk-sep" aria-hidden="true"></span>
         <button class="btn btn-sm btn-outline-secondary" id="exportSelectedCsv" disabled>
           <i class="fas fa-file-csv"></i> CSV
         </button>
         <button class="btn btn-sm btn-outline-secondary" id="exportSelectedTxt" disabled>
           <i class="fas fa-file-alt"></i> TXT
         </button>
+        <span class="toolbar-bulk-sep" aria-hidden="true"></span>
         <button class="btn btn-sm btn-outline-danger" id="deleteSelected" disabled>
           <i class="fas fa-trash"></i> Удалить
-        </button>
-        <button class="btn btn-sm btn-outline-secondary" id="changeStatusSelected" disabled>
-          <i class="fas fa-tag"></i> Статус
-        </button>
-        <button class="btn btn-sm btn-outline-secondary" id="bulkEditFieldBtn" disabled>
-          <i class="fas fa-edit"></i> Поле
         </button>
       </div>
       </div><!-- /.toolbar-row--selection -->

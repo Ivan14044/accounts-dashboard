@@ -119,6 +119,10 @@ foreach (['templates/favorites.php', 'templates/trash.php', 'login.php', 'view.p
     check("на {$other} материала пока нет", strpos(src($other), 'mac-ui') === false);
 }
 check('скрипт в <head> ставит data-theme-mode до отрисовки', strpos($template, "setAttribute('data-theme-mode'") !== false);
+check('заголовок «где я» рисует сервер тем же правилом, что JS', strpos($template, 'SidebarModel::viewTitle(') !== false
+    && strpos($template, 'id="viewTitle"') !== false && strpos($template, 'id="viewCaption"') !== false);
+check('старые «Аккаунты / Рабочее пространство» остаются для узкого экрана',
+    substr_count($template, 'class="wt-default"') === 2 && substr_count($template, 'class="wt-view"') === 2);
 
 require_once $ROOT . '/includes/AssetBundles.php';
 $bundles = AssetBundles::all();
@@ -151,6 +155,8 @@ check('тема ставит data-theme-mode и сообщает колонке'
     strpos($theme, "setAttribute('data-theme-mode'") !== false && strpos($theme, "'dashboard:theme-change'") !== false);
 $module = src('assets/js/modules/sidebar.js');
 check('модуль без innerHTML (имена статусов — из базы)', strpos($module, 'innerHTML') === false);
+check('после обновления таблицы колонка переписывает заголовок «где я»',
+    strpos($module, "getElementById('viewTitle')") !== false && strpos($module, "getElementById('viewCaption')") !== false);
 
 echo "── Вид (core-mac.css)\n";
 $mac = src('assets/css/core-mac.css');
@@ -159,6 +165,9 @@ check('колонка видна только от 1200px', preg_match('/@media 
 check('поле поиска без белой подложки общих полей',
     preg_match('/\.sb-search input \{[^}]*background: transparent !important/s', $mac) === 1);
 check('уважает «уменьшить прозрачность»', strpos($mac, 'prefers-reduced-transparency: reduce') !== false);
+check('заголовок «где я» — только на широком экране',
+    preg_match('/html\.mac-ui \.wt-view \{ display: none; \}/', $mac) === 1
+    && preg_match('/@media \(min-width: 1200px\) \{.*html\.mac-ui [^{]*\.wt-view \{[^}]*display: inline/s', $mac) === 1);
 check('нет синих и фиолетовых оттенков Tailwind из старой палитры',
     !preg_match('/#(2563eb|3b82f6|1d4ed8|6366f1|4f46e5|8b5cf6|7c3aed)/i', $mac));
 
