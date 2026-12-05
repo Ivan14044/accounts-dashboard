@@ -179,7 +179,9 @@ function updateSelectedCount() {
   
   if (!selectedAllFiltered && count > 0 && totalFiltered > count) {
     notice.classList.remove('d-none');
-    noticeText.innerHTML = `Выбраны <strong>${count}</strong> на этой странице. <a href="#" id="selectAllFilteredLink">Выделить все ${totalFiltered.toLocaleString('ru-RU')} по фильтру</a>`;
+    // «Отмечено», а не «выбраны на этой странице»: выбор живёт между
+    // страницами и может прийти из «Найти по списку» — строк на экране нет
+    noticeText.innerHTML = `Отмечено <strong>${count}</strong>. <a href="#" id="selectAllFilteredLink">Выделить все ${totalFiltered.toLocaleString('ru-RU')} по фильтру</a>`;
     if (typeof logger !== 'undefined') {
       logger.debug(`[SELECT] Showing partial notice: ${count} of ${totalFiltered}`);
     }

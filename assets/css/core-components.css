@@ -707,3 +707,93 @@
   background: rgba(34, 197, 94, 0.12);
   border-color: rgba(34, 197, 94, 0.35);
 }
+
+/* ── «Найти по списку» (окно #findByListModal, modules/find-by-list.js) ── */
+.find-list__text {
+  font-size: 0.8125rem;
+  min-height: 9rem;
+  resize: vertical;
+}
+.find-list__hint {
+  margin: 8px 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+}
+.find-list__result {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-bg-secondary);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.find-list__head {
+  margin: 0;
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+.find-list__note,
+.find-list__message {
+  margin: 4px 0 0;
+  color: var(--color-text-secondary);
+}
+.find-list__message { margin: 0; }
+.find-list__message.is-error { color: var(--danger-700); }
+.find-list__group {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border);
+}
+.find-list__group-title {
+  margin: 0 0 6px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+.find-list__group.is-danger .find-list__group-title { color: var(--danger-700); }
+/* --warning-600 на светлом фоне даёт контраст ~3:1 — мало для текста */
+.find-list__group.is-warning .find-list__group-title { color: #92400e; }
+.find-list__lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 180px;
+  overflow-y: auto;
+  font-family: var(--bs-font-monospace);
+  font-size: 0.78rem;
+}
+.find-list__line {
+  display: flex;
+  gap: 8px;
+  padding: 2px 0;
+  min-width: 0;
+}
+.find-list__line-no {
+  flex: 0 0 auto;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.find-list__line-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.find-list__line-note {
+  flex: 0 0 auto;
+  color: var(--color-text-secondary);
+}
+.find-list__more {
+  margin: 4px 0 0;
+  font-size: 0.78rem;
+  color: var(--color-text-secondary);
+}
+.find-list__copy { margin-top: 8px; }
+[data-bs-theme="dark"] .find-list__message.is-error,
+[data-bs-theme="dark"] .find-list__group.is-danger .find-list__group-title { color: #fca5a5; }
+[data-bs-theme="dark"] .find-list__group.is-warning .find-list__group-title { color: #fbbf24; }

@@ -3,7 +3,7 @@
  * Сервис для массового переноса аккаунтов в другой статус
  * 
  * Логика:
- * 1. Парсит ID из текста (формат: (10|61)[0-9A-Za-z]{10,23} или числа 11+ цифр)
+ * 1. Парсит ID из текста — правила в FbIdExtractor (общие с «Найти по списку»)
  * 2. Ищет точное совпадение в колонке id_soc_account (мгновенно, по индексу)
  * 3. Если enable_like=true (или во входе были ссылки) — для строк, где точный поиск
  *    не нашёл ничего, ищет в social_url батчевым OR-запросом
@@ -14,6 +14,7 @@
 
 require_once __DIR__ . '/AccountsService.php';
 require_once __DIR__ . '/Database.php';
+require_once __DIR__ . '/FbIdExtractor.php';
 
 class MassTransferService {
     private $db;
@@ -26,8 +27,6 @@ class MassTransferService {
     const MAX_BATCH_SIZE = 500;
     const MAX_URL_BATCH_SIZE = 50;
     const UPDATE_BATCH_SIZE = 200;
-
-    const ID_PATTERN = '/\b(10|61)[0-9A-Za-z]{10,23}\b/';
 
     public function __construct(string $table = 'accounts') {
         $this->table = $table;
@@ -69,44 +68,13 @@ class MassTransferService {
         $lineTokens = [];
 
         foreach ($lines as $line) {
-            $parsed = false;
             $idsBeforeLine = count($ids);
 
-            // 1. Специальная обработка Facebook URL: profile.php?id=XXXXX (ID + сохраняем для URL-поиска)
-            if (preg_match_all('/profile\.php\?id=(\d{8,})/', $line, $urlMatch)) {
-                foreach ($urlMatch[1] as $id) {
-                    $ids[] = $id;
-                    $urls[] = $id;
-                }
-                $parsed = true;
-            }
-
-            // 2. Facebook URL без profile.php: facebook.com/XXXXX (числовой профиль)
-            if (preg_match_all('/facebook\.com\/(\d{8,})/', $line, $shortUrlMatch)) {
-                foreach ($shortUrlMatch[1] as $id) { $ids[] = $id; }
-                $parsed = true;
-            }
-
-            // 3. Стандартный паттерн: ID начинающийся с 10 или 61
-            if (preg_match_all(self::ID_PATTERN, $line, $matches)) {
-                foreach ($matches[0] as $id) { $ids[] = $id; }
-                $parsed = true;
-            }
-
-            // 4. Формат: число_строка_число (например 97693208494_H9wZQ30BEX_61571235444141)
-            if (preg_match('/^(\d{11,})_[^_]+_(\d{11,})$/', $line, $formatMatches)) {
-                if (isset($formatMatches[1])) { $ids[] = $formatMatches[1]; }
-                if (isset($formatMatches[2])) { $ids[] = $formatMatches[2]; }
-                $parsed = true;
-            }
-
-            // 5. Числовые ID длиной 11+ цифр — выполняется ВСЕГДА, ловит логины-числа,
-            //    которые лежат в строке рядом с URL (например `4915212806074|...|profile.php?id=...`).
-            //    Раньше этот regex был fallback'ом и не запускался, если до него уже что-то нашлось.
-            if (preg_match_all('/\d{11,}/', $line, $numericMatches)) {
-                foreach ($numericMatches[0] as $numericId) { $ids[] = $numericId; }
-                $parsed = true;
-            }
+            // Правила разбора — в FbIdExtractor (общие с «Найти по списку»)
+            $extracted = FbIdExtractor::extract($line);
+            foreach ($extracted['ids'] as $id) { $ids[] = $id; }
+            foreach ($extracted['urls'] as $id) { $urls[] = $id; }
+            $parsed = $extracted['parsed'];
 
             if (!$parsed && $line !== '' && count($unparsed) < 50) {
                 $unparsed[] = mb_substr($line, 0, 100);
