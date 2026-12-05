@@ -403,6 +403,11 @@ require_once __DIR__ . '/../includes/AssetBundles.php';
         <button class="btn btn-sm btn-outline-secondary" id="transferAccountsBtn">
           <i class="fas fa-exchange-alt"></i> Перенос
         </button>
+        <button class="btn btn-sm btn-outline-secondary" id="findByListBtn" type="button"
+                data-bs-toggle="modal" data-bs-target="#findByListModal"
+                title="Вставить список логинов, почт или ссылок — найти и отметить эти аккаунты">
+          <i class="fas fa-clipboard-list" aria-hidden="true"></i> Найти по списку
+        </button>
         <button class="btn btn-sm btn-outline-warning" id="undoLastActionBtn" style="display: none;" disabled>
           <i class="fas fa-undo"></i> Отменить последнее
         </button>
@@ -1321,6 +1326,45 @@ require_once __DIR__ . '/../includes/AssetBundles.php';
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Закрыть</button>
       </div>
 
+    </div>
+  </div>
+</div>
+
+<?php /* «Найти по списку»: вставленные строки → отмеченные аккаунты. Только
+         ищет и отмечает, ничего не меняет — дальше обычные действия с
+         отмеченными. Логика окна — assets/js/modules/find-by-list.js,
+         поиск — POST /api/accounts/find-by-list. */ ?>
+<div class="modal fade" id="findByListModal" tabindex="-1" aria-labelledby="findByListTitle" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="findByListTitle">
+          <i class="fas fa-clipboard-list me-2" aria-hidden="true"></i>Найти по списку
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+      </div>
+      <div class="modal-body">
+        <label class="form-label fw-semibold" for="findByListText">Вставьте список — по одной строке на аккаунт</label>
+        <textarea class="form-control font-monospace find-list__text" id="findByListText" rows="9"
+                  wrap="off" spellcheck="false" autocomplete="off"
+                  placeholder="логин|пароль|ссылка|куки&#10;mail@example.com:пароль&#10;https://www.facebook.com/profile.php?id=61500000000001&#10;100012345678901"></textarea>
+        <p class="find-list__hint">
+          Подходят логины, почты, номера профилей и ссылки на профиль с номером,
+          а также целые строки «логин|пароль|…» — панель сама возьмёт из них
+          нужное. Ищется точное совпадение. Ничего не меняется: найденные
+          аккаунты только отмечаются в таблице.
+        </p>
+        <div class="find-list__result" id="findByListResult" aria-live="polite" hidden></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Закрыть</button>
+        <button type="button" class="btn btn-outline-primary" id="findByListSubmit">
+          <i class="fas fa-search me-1" aria-hidden="true"></i>Найти
+        </button>
+        <button type="button" class="btn btn-primary" id="findByListSelect" hidden>
+          <i class="fas fa-check-square me-1" aria-hidden="true"></i><span>Отметить найденные</span>
+        </button>
+      </div>
     </div>
   </div>
 </div>

@@ -71,6 +71,13 @@ class DashboardMain {
         logger.warn('⚠️ Модуль DashboardActionJournal не найден');
       }
 
+      // «Найти по списку»: вставленные строки → отмеченные аккаунты
+      if (typeof window.DashboardFindByList !== 'undefined') {
+        window.DashboardFindByList.init();
+      } else if (typeof logger !== 'undefined') {
+        logger.warn('⚠️ Модуль DashboardFindByList не найден');
+      }
+
       // Инициализация модуля статистики
       if (typeof window.DashboardStats !== 'undefined') {
         window.DashboardStats.init();

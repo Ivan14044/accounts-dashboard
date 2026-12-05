@@ -95,6 +95,24 @@ $rows = Database::getInstance()->prepare("SELECT * FROM accounts WHERE status = 
   кнопка «Отменить последнее», и кнопки журнала. Стерегут
   `tests/test_action_journal.php`, `tests/test_action_journal_markup.php`,
   `tests/integration_action_journal_mysql.php`.
+  Время на экране: `created_at` пишется часами базы, а у базы свой пояс.
+  «N мин назад» считается от `server_now` (пояс не важен), абсолютные часы —
+  сдвигом на разницу `server_now` и часов браузера, округлённую до 15 минут
+  (`formatWhen()`, тест `tests/action-journal.test.cjs`).
+- **«Найти по списку»** (`assets/js/modules/find-by-list.js`, окно
+  `#findByListModal`). `POST /api/accounts/find-by-list` `{text, csrf}` →
+  `AccountsService::findByPastedList()`: `PastedListMatcher::parse()` режет
+  текст на строки и значения (первое поле, почты, номера профилей по
+  `FbIdExtractor` — те же правила, что у массового переноса), репозиторий
+  `fetchRowsForListMatch()` ищет точным `IN (…)` по `login`, `email`,
+  `id_soc_account` (если колонки есть) и `id`, частями по
+  `Config::ID_LIST_CHUNK`, вместе с корзиной; `PastedListMatcher::match()`
+  раскладывает строки на найденные / не найденные / только в корзине / нашли
+  несколько. Ответ — номера строк, а не тексты (на 50 000 строк 2,2 МБ →
+  ~105 КБ): тексты окно берёт из своего снимка. «Отметить найденные»
+  заменяет `DashboardSelection` целиком. Ничего не пишет в базу. Стерегут
+  `tests/test_pasted_list_matcher.php`, `tests/test_find_by_list_markup.php`,
+  `tests/integration_find_by_list_mysql.php`.
 
 ## JavaScript модули
 

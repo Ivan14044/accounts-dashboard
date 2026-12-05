@@ -248,4 +248,55 @@ trait AccountsRepoSelectTrait {
         $stmt->close();
         return $rows;
     }
+
+    /**
+     * Строки для «Найти по списку»: точные совпадения по login, email,
+     * id_soc_account и номеру строки (id), ВКЛЮЧАЯ корзину — чтобы сказать
+     * человеку «нашлось, но в корзине», а не «не найдено».
+     *
+     * Каждая колонка — отдельный запрос по своему индексу, частями по
+     * Config::ID_LIST_CHUNK (длинный IN на проде уводил запрос в полный
+     * проход — см. AccountsRepoIdChunksTrait). OR по трём колонкам в одном
+     * запросе индексом не покрывается.
+     *
+     * @param string[] $tokens   Значения для login/email/id_soc_account
+     * @param int[]    $panelIds Номера строк панели
+     * @return array<int,array{id:int,login:?string,email:?string,id_soc_account:?string,in_trash:int}>
+     *         по одной строке на аккаунт
+     * @throws Exception Если запрос не удался (пустой ответ выглядел бы как «ничего не нашли»)
+     */
+    public function fetchRowsForListMatch(array $tokens, array $panelIds): array {
+        $cols = ['id', 'login'];
+        foreach (['email', 'id_soc_account'] as $optional) {
+            if ($this->metadata->columnExists($optional)) {
+                $cols[] = $optional;
+            }
+        }
+        $trashExpr = $this->metadata->columnExists('deleted_at') ? '(deleted_at IS NOT NULL)' : '0';
+        $select = 'SELECT ' . implode(', ', $cols) . ", $trashExpr AS in_trash FROM {$this->table}";
+        $error = 'Не удалось выполнить поиск по списку';
+
+        $byId = [];
+        $tokens = array_values(array_unique(array_map('strval', $tokens)));
+        if ($tokens) {
+            foreach (array_slice($cols, 1) as $col) {
+                foreach ($this->selectRowsInChunks("$select WHERE $col IN ({IDS})", $tokens, $error, 's') as $row) {
+                    $byId[$row['id']] = $row;
+                }
+            }
+        }
+        $panelIds = array_values(array_unique(array_filter(array_map('intval', $panelIds))));
+        if ($panelIds) {
+            foreach ($this->selectRowsInChunks("$select WHERE id IN ({IDS})", $panelIds, $error) as $row) {
+                $byId[$row['id']] = $row;
+            }
+        }
+
+        $rows = [];
+        foreach ($byId as $row) {
+            $row['in_trash'] = (int)$row['in_trash'];
+            $rows[] = $row;
+        }
+        return $rows;
+    }
 }

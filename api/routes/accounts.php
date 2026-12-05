@@ -14,6 +14,7 @@
  *   POST /accounts/validate/prepare     — извлечение FB ID из строк
  *   POST /accounts/validate/check       — параллельный check через NPPR
  *   GET  /accounts/validate/progress    — polling прогресса для UI
+ *   POST /accounts/find-by-list         — «Найти по списку»: только поиск, ничего не меняет
  *
  * @var ApiRouter $router
  * @var string    $tableName
@@ -247,6 +248,56 @@ $router->post('/accounts/custom-card', function() use ($tableName) {
 // ────────────────────────────────────────────────────────────
 // Проверка аккаунтов на валидность (NPPR Services)
 // ────────────────────────────────────────────────────────────
+
+/**
+ * POST /accounts/find-by-list
+ * «Найти по списку»: строки вставленного текста → аккаунты (точное совпадение
+ * по логину, почте, номеру профиля, номеру строки панели). Ничего не меняет.
+ *
+ * Вход:  {"text": "...", "csrf": "..."} — до 20 МБ (строки с куками длинные)
+ * Ответ: {success, ids: int[], found_lines, not_found: int[], in_trash: int[],
+ *         ambiguous: [{n, count}], repeated_lines, total_lines, searched_lines,
+ *         truncated}
+ * Строки отдаются номерами в исходном тексте (с 1, пустые считаются): окно
+ * само берёт их из своего текста, длинные строки с куками по сети не гоняем.
+ * CSRF проверяется, хотя запрос только читает: ответ — список id из чужой
+ * базы, и отдавать его странице другого сайта незачем.
+ */
+$router->post('/accounts/find-by-list', function() use ($tableName) {
+    $input = read_json_input(Config::MAX_REQUEST_SIZE);
+    if (!is_array($input)) throw new InvalidArgumentException('Invalid input');
+
+    $csrf = (string)($input['csrf'] ?? '');
+    if (!Validator::validateCsrfToken($csrf)) {
+        throw new InvalidArgumentException('CSRF validation failed');
+    }
+
+    $text = isset($input['text']) && is_string($input['text']) ? $input['text'] : '';
+    if (trim($text) === '') {
+        throw new InvalidArgumentException('Вставьте хотя бы одну строку');
+    }
+
+    // Поиск только читает, но на 50 000 строк это сотни запросов по индексам:
+    // отпускаем сессию, чтобы остальные вкладки панели не ждали
+    SessionManager::releaseLock();
+    if (function_exists('set_time_limit')) {
+        set_time_limit(120);
+    }
+
+    $service = new AccountsService($tableName);
+    $result  = $service->findByPastedList($text);
+
+    Logger::info('FIND BY LIST', [
+        'lines'     => $result['searched_lines'],
+        'found'     => count($result['ids']),
+        'not_found' => count($result['not_found']),
+        'in_trash'  => count($result['in_trash']),
+        'ambiguous' => count($result['ambiguous']),
+        'truncated' => $result['truncated'],
+    ]);
+
+    json_success($result);
+});
 
 /**
  * POST /accounts/validate/preview

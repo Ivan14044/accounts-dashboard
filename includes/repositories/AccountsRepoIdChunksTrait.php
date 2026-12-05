@@ -111,12 +111,13 @@ trait AccountsRepoIdChunksTrait {
      * (ассоциативные массивы), а `id` приводит к int.
      *
      * @param string $sqlTemplate Запрос с маркером {IDS}; среди колонок обязан быть id
-     * @param int[]  $ids         Id (уже приведённые к int)
+     * @param array  $ids         Значения для IN: id (int) или, с $bindType 's', строки
      * @param string $errorText   Текст исключения при сбое (его увидит человек)
+     * @param string $bindType    Тип привязки значений: 'i' (по умолчанию) или 's'
      * @return array<int,array> Строки в порядке, в каком их вернула база
      * @throws Exception Если подготовка или выполнение части не удались
      */
-    private function selectRowsInChunks(string $sqlTemplate, array $ids, string $errorText): array {
+    private function selectRowsInChunks(string $sqlTemplate, array $ids, string $errorText, string $bindType = 'i'): array {
         $rows = [];
         $conn = $this->db->getConnection();
         foreach (array_chunk(array_values($ids), Config::ID_LIST_CHUNK) as $chunk) {
@@ -126,7 +127,7 @@ trait AccountsRepoIdChunksTrait {
                 Logger::error('selectRowsInChunks: prepare failed', ['error' => $conn->error]);
                 throw new Exception($errorText);
             }
-            $stmt->bind_param(str_repeat('i', count($chunk)), ...$chunk);
+            $stmt->bind_param(str_repeat($bindType, count($chunk)), ...$chunk);
             if (!$stmt->execute()) {
                 Logger::error('selectRowsInChunks: execute failed', ['error' => $stmt->error]);
                 $stmt->close();

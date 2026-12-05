@@ -110,4 +110,25 @@ trait AccountsServiceQueryTrait {
         $ids = array_filter(array_map('intval', $ids));
         return count($ids);
     }
+
+    /**
+     * «Найти по списку»: какие аккаунты стоят за вставленными строками.
+     * Ничего не меняет — только ищет.
+     *
+     * @param string $text Вставленный текст (строка = аккаунт)
+     * @return array {@see PastedListMatcher::match()} + total_lines, searched_lines, truncated
+     * @throws Exception Если поиск в базе не удался
+     */
+    public function findByPastedList(string $text): array {
+        $parsed = PastedListMatcher::parse($text);
+        $collected = PastedListMatcher::collectTokens($parsed['lines']);
+        $rows = ($collected['tokens'] || $collected['panel_ids'])
+            ? $this->repository->fetchRowsForListMatch($collected['tokens'], $collected['panel_ids'])
+            : [];
+        return PastedListMatcher::match($parsed['lines'], $rows) + [
+            'total_lines'    => $parsed['total_lines'],
+            'searched_lines' => count($parsed['lines']),
+            'truncated'      => $parsed['truncated'],
+        ];
+    }
 }

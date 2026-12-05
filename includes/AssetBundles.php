@@ -102,6 +102,7 @@ class AssetBundles
             'assets/js/toast.js',
             'assets/js/modules/undo.js',
             'assets/js/modules/action-journal.js',          // журнал действий; ПОСЛЕ undo.js и toast.js — зовёт window.UndoManager и window.Toast
+            'assets/js/modules/find-by-list.js',            // «Найти по списку»; зовёт DashboardSelection и window.Toast во время работы
             'assets/js/modules/cell-actions.js',
             'assets/js/filters-modern.js',
             'assets/js/dashboard.js',
