@@ -1,9 +1,13 @@
 <?php
 /**
- * API отмены последнего действия (undo)
+ * API отмены действий (undo) и журнала действий
  *
  * GET  — последнее отменяемое действие текущего пользователя
  *        → { success, action: {id, action_type, table_name, description, affected_count, created_at} | null }
+ * GET ?list=1[&limit=30][&before=ID] — журнал действий по текущей таблице, новые сверху
+ *        → { success, actions: [UndoService::presentAction()], has_more, server_now }
+ *        server_now — время базы: created_at пишется её часами, и «5 мин назад»
+ *        считается от них же, а не от часов браузера.
  * POST — откат действия: JSON {"action_id": 123, "csrf": "..."}
  *        → { success, reverted, skipped_conflict, skipped_sensitive, unsupported, action }
  *
@@ -26,6 +30,16 @@ try {
     $service = new UndoService();
 
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+        if (!empty($_GET['list'])) {
+            $limit = isset($_GET['limit']) && is_scalar($_GET['limit']) ? (int)$_GET['limit'] : 30;
+            $before = isset($_GET['before']) && is_scalar($_GET['before']) ? (int)$_GET['before'] : 0;
+            $page = $service->listActions($username, $tableName, $limit, $before);
+            json_success([
+                'actions'    => $page['actions'],
+                'has_more'   => $page['has_more'],
+                'server_now' => $service->databaseNow(),
+            ]);
+        }
         json_success(['action' => $service->getLastUndoableAction($username)]);
     }
 

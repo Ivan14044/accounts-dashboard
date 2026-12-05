@@ -546,3 +546,164 @@
   color: #fca5a5;
   border-color: rgba(239, 68, 68, 0.35);
 }
+
+/* ── Журнал действий (боковая панель, modules/action-journal.js) ──────────
+   Обычная offcanvas Bootstrap справа. Цвета — только токены, поэтому тёмная
+   тема работает сама; отдельно переопределены лишь подложки предупреждений. */
+.action-journal {
+  --bs-offcanvas-width: 420px;
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+@media (max-width: 575.98px) {
+  .action-journal { --bs-offcanvas-width: 100vw; }
+}
+.action-journal__header {
+  align-items: flex-start;
+  gap: 12px;
+  border-bottom: 1px solid var(--color-border);
+}
+.action-journal__hint {
+  margin: 4px 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--color-text-secondary);
+}
+.action-journal__body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+}
+.action-journal__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.action-journal__item {
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-bg-secondary);
+}
+.action-journal__item.is-undone,
+.action-journal__item.is-undo {
+  background: transparent;
+}
+.action-journal__item.is-undone .action-journal__desc {
+  color: var(--color-text-secondary);
+}
+.action-journal__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.action-journal__icon {
+  flex: 0 0 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--color-bg-tertiary);
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
+}
+.action-journal__main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.action-journal__desc {
+  font-size: 0.875rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.action-journal__meta {
+  margin-top: 3px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 0.78rem;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.action-journal__badge {
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+}
+.action-journal__why { font-style: italic; }
+.action-journal__undo {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.action-journal__confirm {
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--warning-50);
+  border: 1px solid var(--warning-200);
+  /* --warning-600 на этом фоне даёт контраст ~3:1 — мало для текста */
+  color: #92400e;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+.action-journal__confirm-text { margin: 0 0 8px; }
+.action-journal__confirm-btns {
+  display: flex;
+  gap: 8px;
+}
+.action-journal__notice {
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.action-journal__notice.is-success {
+  background: var(--color-success-light);
+  border: 1px solid var(--color-success);
+  color: var(--color-text);
+}
+.action-journal__notice.is-warning {
+  background: var(--warning-50);
+  border: 1px solid var(--warning-200);
+  color: #92400e;
+}
+.action-journal__notice.is-error {
+  background: var(--danger-50);
+  border: 1px solid var(--danger-200);
+  color: var(--danger-700);
+}
+.action-journal__state {
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+}
+.action-journal__state:empty { display: none; }
+.action-journal__state.is-error { color: var(--danger-700); }
+.action-journal__state.is-empty {
+  padding: 24px 8px;
+  text-align: center;
+}
+.action-journal.is-busy .action-journal__list { cursor: progress; }
+[data-bs-theme="dark"] .action-journal__confirm,
+[data-bs-theme="dark"] .action-journal__notice.is-warning {
+  background: rgba(245, 158, 11, 0.12);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.35);
+}
+[data-bs-theme="dark"] .action-journal__state.is-error { color: #fca5a5; }
+[data-bs-theme="dark"] .action-journal__notice.is-error {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
+}
+[data-bs-theme="dark"] .action-journal__notice.is-success {
+  background: rgba(34, 197, 94, 0.12);
+  border-color: rgba(34, 197, 94, 0.35);
+}

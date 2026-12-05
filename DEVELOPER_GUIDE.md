@@ -83,6 +83,18 @@ $rows = Database::getInstance()->prepare("SELECT * FROM accounts WHERE status = 
   делайте по этому образцу; старые `updateStatus()/updateStatusByFilter()`
   остались для переноса и утилит и ошибки журнала по-прежнему глотают.
   Стережёт `tests/integration_bulk_status_mysql.php`.
+- **Журнал действий** (`assets/js/modules/action-journal.js`, панель
+  `#actionJournal` в `templates/dashboard.php`). Список — `GET undo.php?list=1
+  &limit=30&before=<id>` → `UndoService::listActions()`: новые сверху, только
+  текущая таблица, строки в форме `UndoService::presentAction()` (числа — int,
+  `can_undo`/`reason` из `undoability()`, имени входа в базу нет). `server_now`
+  — время базы, от него окно считает «N мин назад». Отмена — тот же
+  `POST undo.php`, что у «Отменить последнее»: `undoAction()` работает с любым
+  id и не трогает строки, изменённые позже. Новый тип операции, который можно
+  отменять, добавляется в `UndoService::UNDOABLE_TYPES` — от него зависят и
+  кнопка «Отменить последнее», и кнопки журнала. Стерегут
+  `tests/test_action_journal.php`, `tests/test_action_journal_markup.php`,
+  `tests/integration_action_journal_mysql.php`.
 
 ## JavaScript модули
 
@@ -97,8 +109,9 @@ $rows = Database::getInstance()->prepare("SELECT * FROM accounts WHERE status = 
 Что важно знать, не открывая манифест:
 
 - Бандлов три: `core.css` (весь свой CSS, общий для дашборда, избранного и
-  корзины), `dashboard.sync.js` (26 обычных скриптов) и `dashboard.defer.js`
-  (10 скриптов с `defer`). Разделение sync/defer обязательное: `defer`-скрипты
+  корзины), `dashboard.sync.js` (обычные скрипты) и `dashboard.defer.js`
+  (скрипты с `defer`). Сколько файлов в каждом — смотри в манифесте: числа,
+  записанные здесь, дважды успели устареть (на 05.12.2026 — 30 и 9). Разделение sync/defer обязательное: `defer`-скрипты
   выполняются после всех обычных, свалить их в один бандл — поменять порядок.
 - Инлайновые `<script>` (`partials/dashboard/config-script.php` и
   `init-script.php`) остаются на своих местах и выполняются ДО бандлов. Они
