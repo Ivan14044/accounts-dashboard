@@ -10,6 +10,10 @@
  *     Порядок слов в таблице соответствий — единственное, что это держит;
  *   - фиолетового и индиго нет нигде (решение владельца 05.12.2026), красный —
  *     только у «плохих» статусов;
+ *   - зелёного и холодных (мятный, бирюзовый, голубой, синий) тоже нет:
+ *     «зелёный сюда не вписывается» (владелец, 05.12.2026). Палитра тёплая,
+ *     в тон обоям и графиту: хорошие (продан, кинг, валид) — графит, как
+ *     главная кнопка;
  *   - пустой статус не должен стать строкой с пустым именем: у него своя
  *     строка «Без статуса»;
  *   - значок стоит на странице дважды — одинаковые id градиента у двух SVG
@@ -42,15 +46,15 @@ function check(string $name, bool $ok, string $detail = ''): void {
 echo "── Цвет по смыслу имени\n";
 $expect = [
     'ban' => 'red', 'INVALID_EMAIL' => 'red', 'dead_acc' => 'red', 'disabled' => 'red',
-    'Used_Chek_valid' => 'mint', 'valid' => 'mint',
+    'Used_Chek_valid' => 'ink', 'valid' => 'ink',
     'invalid' => 'red',
     'trash_document_2' => 'gray', 'used' => 'gray', 'used_button_true_1' => 'gray',
-    'sold' => 'green', 'king_ready' => 'green',
-    'premium' => 'gold', 'checkpoint' => 'orange', 'trend_x' => 'orange', 'returned' => 'orange',
-    'perechek_new' => 'cyan', 'warmup_day1' => 'cyan',
-    'NEW_TAR' => 'blue', 'active' => 'blue',
-    'farm_2' => 'brown', 'fp_2019' => 'brown',
-    'reserve' => 'yellow',
+    'sold' => 'ink', 'king_ready' => 'ink',
+    'premium' => 'amber', 'checkpoint' => 'copper', 'trend_x' => 'copper', 'returned' => 'copper',
+    'perechek_new' => 'sand', 'warmup_day1' => 'sand',
+    'NEW_TAR' => 'rose', 'active' => 'rose',
+    'farm_2' => 'umber', 'fp_2019' => 'umber',
+    'reserve' => 'sand',
 ];
 foreach ($expect as $status => $color) {
     $got = SidebarModel::colorFor($status);
@@ -71,7 +75,8 @@ foreach ($names as $n) {
 check('регистр не меняет цвет', SidebarModel::colorFor('Archived') === SidebarModel::colorFor('archived'));
 check('в запасной палитре нет красного (он только для «плохих»)', !in_array('red', $palette, true));
 $allColors = array_unique(array_merge($palette, array_map(function ($p) { return $p[1]; }, SidebarModel::KEYWORD_COLORS)));
-foreach (['purple', 'indigo', 'violet'] as $banned) {
+check('в запасной палитре нет графита (он только для «хороших»)', !in_array('ink', $palette, true));
+foreach (['purple', 'indigo', 'violet', 'green', 'mint', 'teal', 'cyan', 'blue'] as $banned) {
     check("нет цвета «{$banned}»", !in_array($banned, $allColors, true));
 }
 // Каждый цвет обязан существовать как токен --st-* в core-mac.css, иначе точка будет прозрачной

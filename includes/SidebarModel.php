@@ -14,9 +14,11 @@
  *     статусов в фильтрах (DashboardStatusFilter.selectOnlyStatus).
  *
  * Цвет статуса постоянный: сначала по смыслу слова в имени (ban — красный,
- * sold — зелёный, trash — серый…), остальные — по хэшу имени из палитры без
- * красного (красный — только «плохим») и без индиго/фиолетового (решение
- * владельца 05.12.2026: «эти цвета мне не подходят»).
+ * sold — графит, trash — серый…), остальные — по хэшу имени из тёплой
+ * палитры без красного (он только «плохим») и без графита (он «хорошим»).
+ * Индиго и фиолетового нет (решение владельца 05.12.2026: «эти цвета мне не
+ * подходят»), зелёного и холодных — тоже («зелёный сюда не вписывается»,
+ * 05.12.2026): палитра в тон обоям и графитовой главной кнопке.
  */
 require_once __DIR__ . '/Utils.php'; // format_count()
 
@@ -26,20 +28,24 @@ class SidebarModel
     const KEYWORD_COLORS = [
         // «invalid» раньше «valid», «Used_Chek_valid» — проверенный, а не «использованный»
         ['ban', 'red'], ['dead', 'red'], ['block', 'red'], ['disabl', 'red'], ['invalid', 'red'],
-        ['valid', 'mint'],
+        ['valid', 'ink'],
         ['trash', 'gray'], ['delete', 'gray'], ['no_cookie', 'gray'], ['used', 'gray'],
-        ['sold', 'green'], ['king', 'green'],
-        ['premium', 'gold'], ['setup', 'gold'],
-        ['checkpoint', 'orange'], ['return', 'orange'], ['trend', 'orange'],
+        ['sold', 'ink'], ['king', 'ink'],
+        ['premium', 'amber'], ['setup', 'amber'],
+        ['checkpoint', 'copper'], ['return', 'copper'], ['trend', 'copper'],
         // «perechek_new» — перепроверка, а не «новый»
-        ['perechek', 'cyan'], ['warmup', 'cyan'],
-        ['new', 'blue'], ['active', 'blue'],
-        ['farm', 'brown'], ['fp_', 'brown'],
-        ['need', 'yellow'], ['reserve', 'yellow'], ['review', 'yellow'],
+        ['perechek', 'sand'], ['warmup', 'sand'],
+        ['new', 'rose'], ['active', 'rose'],
+        ['farm', 'umber'], ['fp_', 'umber'],
+        ['need', 'sand'], ['reserve', 'sand'], ['review', 'sand'],
     ];
 
-    /** Палитра для остальных: без красного (он для «плохих») и без фиолетового. */
-    const HASH_PALETTE = ['blue', 'teal', 'mint', 'cyan', 'green', 'yellow', 'orange', 'pink', 'brown', 'gold'];
+    /**
+     * Палитра для остальных: тёплые, без красного (он «плохим»), без графита
+     * («хорошим») и без серого (выбывшим) — чтобы цвет по имени не выдавал
+     * себя за смысл.
+     */
+    const HASH_PALETTE = ['sand', 'amber', 'copper', 'rose', 'umber', 'stone'];
 
     /**
      * Постоянный цвет статуса — имя токена (--st-<цвет> в core-mac.css).
@@ -211,11 +217,11 @@ class SidebarModel
             . '<stop offset="0" stop-color="#4c4c52"/><stop offset="1" stop-color="#171719"/></linearGradient></defs>'
             . '<rect width="64" height="64" fill="url(#' . $id . ')"/>'
             . '<g fill="none" stroke-width="5" transform="rotate(-90 32 32)">'
-            . '<circle cx="32" cy="32" r="18" stroke="#30d158" stroke-dasharray="30 83.1"/>'
-            . '<circle cx="32" cy="32" r="18" stroke="#63e6e2" stroke-dasharray="24 89.1" stroke-dashoffset="-33.5"/>'
-            . '<circle cx="32" cy="32" r="18" stroke="#e0b04f" stroke-dasharray="20 93.1" stroke-dashoffset="-61"/>'
-            . '<circle cx="32" cy="32" r="18" stroke="#ff9f0a" stroke-dasharray="14 99.1" stroke-dashoffset="-84.5"/>'
-            . '<circle cx="32" cy="32" r="18" stroke="#ac8e68" stroke-dasharray="7.6 105.5" stroke-dashoffset="-102"/>'
+            . '<circle cx="32" cy="32" r="18" stroke="#f0b445" stroke-dasharray="30 83.1"/>'
+            . '<circle cx="32" cy="32" r="18" stroke="#ec8644" stroke-dasharray="24 89.1" stroke-dashoffset="-33.5"/>'
+            . '<circle cx="32" cy="32" r="18" stroke="#e5968c" stroke-dasharray="20 93.1" stroke-dashoffset="-61"/>'
+            . '<circle cx="32" cy="32" r="18" stroke="#d4b98c" stroke-dasharray="14 99.1" stroke-dashoffset="-84.5"/>'
+            . '<circle cx="32" cy="32" r="18" stroke="#b38b67" stroke-dasharray="7.6 105.5" stroke-dashoffset="-102"/>'
             . '</g><circle cx="32" cy="28.2" r="4.6" fill="#f5f5f7"/><path d="M23.6 41.6a8.4 7.2 0 0 1 16.8 0z" fill="#f5f5f7"/></svg>';
     }
 }

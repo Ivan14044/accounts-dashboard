@@ -24,6 +24,7 @@
         5а — шторкой уже 1200px.
      6. Раскладка с колонкой — от 1200px.
      7. Доступность: prefers-reduced-transparency, prefers-reduced-motion.
+     8. Смена страниц: колонка стоит на месте.
 
    Размеры (width/height/padding) вне колонки меняются только в разделе 6:
    телефонный слой core-touch.css задаёт цели под палец, и их здесь не
@@ -72,13 +73,21 @@ html.mac-ui {
 
   /* Свои */
   --mac-wall: #e3e0da;
-  --mac-wall-a: rgba(255, 251, 244, 0.95);
-  --mac-wall-b: rgba(212, 182, 136, 0.55);
-  --mac-wall-c: rgba(158, 184, 168, 0.45);
-  --mac-wall-d: rgba(226, 160, 118, 0.26);
+  /* Пятна обоев — только тёплые: крем, песок, пудра, терракота. До
+     05.12.2026 справа вверху было шалфейное (серо-зелёное) — владелец:
+     «зелёный сюда не вписывается». Сквозь стекло колонки видны именно эти
+     пятна, поэтому они чуть сочнее: стеклу есть что преломлять. */
+  --mac-wall-a: rgba(255, 240, 224, 0.95);
+  --mac-wall-b: rgba(214, 168, 112, 0.5);
+  --mac-wall-c: rgba(224, 170, 158, 0.42);
+  --mac-wall-d: rgba(226, 150, 110, 0.30);
   --mac-surface: #ffffff;
   --mac-ink: #1d1d1f;
-  --mac-ink-2: #5f5f64;   /* 4,9:1 даже в самом тёмном углу колонки (тёплое пятно обоев под стеклом); #68686d давал 4,3 */
+  /* Серый подписей. Пересчитано 05.12.2026 по пикселям под КАЖДЫМ серым
+     текстом колонки (текст скрыт, подложки на месте): у нижних статусов, над
+     тёплым пятном обоев, #5f5f64 давал 4,0–4,2 — и на живом сайте тоже.
+     #545459 — от 4,6 там же. */
+  --mac-ink-2: #545459;
   --mac-ink-3: #8e8e93;
   --mac-fill: rgba(120, 120, 128, 0.13);
   --mac-fill-2: rgba(120, 120, 128, 0.075);
@@ -87,35 +96,79 @@ html.mac-ui {
   --mac-ctl: rgba(255, 255, 255, 0.82);     /* капсула кнопок на обоях */
   --mac-danger: #d70015;                    /* «Удалить»: 5,9:1 на белом */
   --mac-danger-soft: rgba(215, 0, 21, 0.08);
-  --mac-hl: rgba(255, 255, 255, 0.94);
+  --mac-hl: rgba(255, 255, 255, 0.96);
+  --mac-hl-2: rgba(255, 255, 255, 0.78);
   --mac-cur: rgba(0, 0, 0, 0.085);
   --mac-thumb: #ffffff;
-  --mac-glass-bg: rgba(248, 247, 245, 0.55);
-  --mac-glass-hi: rgba(255, 255, 255, 0.92);
-  --mac-glass-line: rgba(255, 255, 255, 0.5);
+  /* Жидкое стекло (05.12.2026): прозрачнее и сочнее, чем было (.55 и
+     saturate 140%), плюс блик сверху-слева (--mac-glass-sheen) и яркая
+     кромка (--mac-glass-rim, рисуется ::before по краю). Кромка и блик —
+     неподвижные градиенты: рисуются один раз и в прокрутке не участвуют. */
+  --mac-glass-bg: rgba(250, 248, 245, 0.48);
+  --mac-glass-hi: rgba(255, 255, 255, 0.95);
+  --mac-glass-line: rgba(255, 255, 255, 0.42);
   --mac-glass-edge: rgba(0, 0, 0, 0.08);
+  --mac-glass-sheen: linear-gradient(165deg, rgba(255, 255, 255, .55) 0%, rgba(255, 255, 255, .16) 26%, rgba(255, 255, 255, 0) 52%, rgba(255, 255, 255, .1) 100%);
+  --mac-glass-rim: linear-gradient(140deg, rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, .4) 16%, rgba(255, 255, 255, .06) 42%, rgba(255, 255, 255, .12) 68%, rgba(255, 255, 255, .8) 100%);
+  /* Листы (фильтры, карточки) — матовое стекло без размытия: за ними только
+     обои из плавных пятен, размывать там нечего, а прозрачность и кромка
+     дают тот же вид бесплатно для прокрутки. */
+  --mac-sheet: rgba(255, 255, 255, 0.8);
   --mac-sh: rgba(40, 32, 24, 0.17);
   --mac-sh-2: rgba(40, 32, 24, 0.07);
-  --mac-blur: blur(34px) saturate(140%);
+  --mac-blur: blur(30px) saturate(160%);
   --mac-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.3 -.4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   --mac-grain-o: 0.12;
   --mac-ease: cubic-bezier(.16, 1, .3, 1);
   --mac-ease-ios: cubic-bezier(.32, .72, 0, 1);
   --side-w: 264px;
 
-  /* Цвета статусов — системные цвета macOS; индиго и фиолетового нет */
-  --st-red: #ff3b30;
-  --st-orange: #ff9500;
-  --st-yellow: #f2b600;
-  --st-gold: #b8862e;
-  --st-green: #34c759;
-  --st-mint: #00c7be;
-  --st-teal: #30b0c7;
-  --st-cyan: #32ade6;
-  --st-blue: #007aff;
-  --st-pink: #ff2d55;
-  --st-brown: #a2845e;
-  --st-gray: #8e8e93;
+  /* Цвета статусов — тёплые, в тон обоям и графиту (05.12.2026: «зелёный
+     сюда не вписывается»; индиго и фиолетового нет с того же дня). Красный —
+     только «плохим», графит — «хорошим» (как главная кнопка), серый —
+     выбывшим. Остальные статусы берут цвет по имени из песка, янтаря, меди,
+     пудры, умбры и камня (includes/SidebarModel.php). */
+  --st-red: #e0443a;
+  --st-copper: #d2702e;
+  --st-amber: #d29a1c;
+  --st-sand: #bc9d6e;
+  --st-rose: #c97b72;
+  --st-umber: #8a6648;
+  --st-stone: #99928a;
+  --st-ink: #3a3a3c;
+  --st-gray: #c2beb8;
+
+  /* «Успех» — графит, а не зелёный: значки «хороших» статусов в таблице,
+     «Восстановить», тосты, «+N». Старые слои и Bootstrap красят успех этими
+     переменными — переопределяем их, а не каждое правило. */
+  --success-50:  #f4f3f1;
+  --success-100: #e9e7e3;
+  --success-200: #d8d5d0;
+  --success-500: #5f5e5b;
+  --success-600: #3a3a3c;
+  --success-700: #1d1d1f;
+  --color-success: var(--success-600);
+  --color-success-hover: var(--success-700);
+  --color-success-light: var(--success-50);
+  --success: var(--success-600);
+  --success-light: var(--success-50);
+  --shadow-focus-success: var(--shadow-focus);
+  --bs-success: #3a3a3c;
+  --bs-success-rgb: 58, 58, 60;
+  --bs-success-text-emphasis: #1d1d1f;
+  --bs-success-bg-subtle: #efeeeb;
+  --bs-success-border-subtle: #d8d5d0;
+
+  /* Галочки: заливка отмеченной и цвет самой галочки — пара на тему. Раньше
+     в тёмной теме отмеченная была почти белой с белой галочкой, а наведение
+     в обеих темах перекрашивало отмеченную в цвет пустой (см. раздел 4б). */
+  --mac-check-bg: rgba(255, 255, 255, 0.92);
+  --mac-check-line: rgba(60, 60, 67, 0.3);
+  --mac-check-line-hover: rgba(60, 60, 67, 0.55);
+  --mac-check-on: #1d1d1f;
+  --mac-check-on-hover: #3a3a3c;
+  --mac-check-dot: #ffffff;
+  --mac-check-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.4l2.3 2.3 4.7-5.1' fill='none' stroke='%23ffffff' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
 html.mac-ui[data-bs-theme="dark"] {
@@ -154,12 +207,12 @@ html.mac-ui[data-bs-theme="dark"] {
 
   --mac-wall: #09090a;
   --mac-wall-a: rgba(255, 160, 80, 0.14);
-  --mac-wall-b: rgba(36, 140, 128, 0.16);
+  --mac-wall-b: rgba(170, 82, 64, 0.17);   /* было бирюзовое — за стеклом колонки читалось зелёным */
   --mac-wall-c: rgba(255, 255, 255, 0.055);
   --mac-wall-d: rgba(255, 120, 60, 0.07);
   --mac-surface: #141416;
   --mac-ink: #f5f5f7;
-  --mac-ink-2: #a3a3a8;
+  --mac-ink-2: #a8a8ad;   /* 4,6:1 на тёплом пятне вверху колонки под стеклом (#a3a3a8 давал 4,47) */
   --mac-ink-3: #76767b;
   --mac-fill: rgba(120, 120, 128, 0.26);
   --mac-fill-2: rgba(120, 120, 128, 0.15);
@@ -168,11 +221,15 @@ html.mac-ui[data-bs-theme="dark"] {
   --mac-ctl: rgba(255, 255, 255, 0.075);
   --mac-danger: #ff6961;
   --mac-danger-soft: rgba(255, 69, 58, 0.15);
-  --mac-hl: rgba(255, 255, 255, 0.13);
+  --mac-hl: rgba(255, 255, 255, 0.16);
+  --mac-hl-2: rgba(255, 255, 255, 0.09);
   --mac-cur: rgba(255, 255, 255, 0.115);
   --mac-thumb: #5c5c60;
-  --mac-glass-bg: rgba(32, 32, 35, 0.5);
-  --mac-glass-hi: rgba(255, 255, 255, 0.11);
+  --mac-glass-bg: rgba(30, 30, 33, 0.46);
+  --mac-glass-hi: rgba(255, 255, 255, 0.14);
+  --mac-glass-sheen: linear-gradient(165deg, rgba(255, 255, 255, .09) 0%, rgba(255, 255, 255, .025) 30%, rgba(255, 255, 255, 0) 55%, rgba(255, 255, 255, .03) 100%);
+  --mac-glass-rim: linear-gradient(140deg, rgba(255, 255, 255, .42) 0%, rgba(255, 255, 255, .1) 18%, rgba(255, 255, 255, .02) 46%, rgba(255, 255, 255, .04) 70%, rgba(255, 255, 255, .26) 100%);
+  --mac-sheet: rgba(22, 22, 25, 0.78);
   --mac-glass-line: rgba(255, 255, 255, 0.06);
   --mac-glass-edge: rgba(0, 0, 0, 0.6);
   --mac-sh: rgba(0, 0, 0, 0.62);
@@ -180,18 +237,35 @@ html.mac-ui[data-bs-theme="dark"] {
   --mac-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.3 -.4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   --mac-grain-o: 0.07;
 
-  --st-red: #ff453a;
-  --st-orange: #ff9f0a;
-  --st-yellow: #ffd60a;
-  --st-gold: #e0b04f;
-  --st-green: #30d158;
-  --st-mint: #63e6e2;
-  --st-teal: #40c8e0;
-  --st-cyan: #64d2ff;
-  --st-blue: #0a84ff;
-  --st-pink: #ff375f;
-  --st-brown: #ac8e68;
-  --st-gray: #98989d;
+  --st-red: #ff5a52;
+  --st-copper: #ec8644;
+  --st-amber: #f0b445;
+  --st-sand: #d4b98c;
+  --st-rose: #e5968c;
+  --st-umber: #b38b67;
+  --st-stone: #a19a91;
+  --st-ink: #ececf0;
+  --st-gray: #5e5c59;
+
+  --success-50:  #2c2c2e;
+  --success-100: #3a3a3c;
+  --success-200: #48484a;
+  --success-500: #d1d1d6;
+  --success-600: #e5e5ea;
+  --success-700: #f2f2f4;
+  --bs-success: #e5e5ea;
+  --bs-success-rgb: 229, 229, 234;
+  --bs-success-text-emphasis: #f2f2f4;
+  --bs-success-bg-subtle: #2c2c2e;
+  --bs-success-border-subtle: #48484a;
+
+  --mac-check-bg: rgba(255, 255, 255, 0.05);
+  --mac-check-line: rgba(255, 255, 255, 0.3);
+  --mac-check-line-hover: rgba(255, 255, 255, 0.52);
+  --mac-check-on: #f2f2f4;
+  --mac-check-on-hover: #ffffff;
+  --mac-check-dot: #1d1d1f;
+  --mac-check-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.4l2.3 2.3 4.7-5.1' fill='none' stroke='%231d1d1f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
 
@@ -229,7 +303,7 @@ html.mac-ui body::after {
 
 html.mac-ui .workspace-header.modern-header,
 html.mac-ui[data-bs-theme="dark"] .workspace-header.modern-header {
-  background: var(--mac-glass-bg);
+  background: var(--mac-glass-sheen), var(--mac-glass-bg);
   -webkit-backdrop-filter: var(--mac-blur);
   backdrop-filter: var(--mac-blur);
   border: 0;
@@ -267,7 +341,16 @@ html.mac-ui[data-bs-theme="dark"] .stats-grid .stat-card {
   background: var(--mac-surface);
   border-color: transparent;
   border-radius: 16px;
-  box-shadow: 0 0 0 .5px var(--mac-glass-edge), 0 14px 34px -22px var(--mac-sh), 0 1px 3px var(--mac-sh-2);
+  box-shadow: inset 0 1px 0 var(--mac-glass-line), 0 0 0 .5px var(--mac-glass-edge), 0 14px 34px -22px var(--mac-sh), 0 1px 3px var(--mac-sh-2);
+}
+/* Фильтры и карточки — матовое стекло: обои просвечивают, а размытия нет
+   (за листами только плавные пятна обоев — размывать нечего, и прокрутка
+   не пересчитывает фон). Таблица остаётся сплошным листом: на ней читают. */
+html.mac-ui .filters-modern,
+html.mac-ui .stats-grid .stat-card,
+html.mac-ui[data-bs-theme="dark"] .filters-modern,
+html.mac-ui[data-bs-theme="dark"] .stats-grid .stat-card {
+  background: var(--mac-glass-sheen), var(--mac-sheet);
 }
 html.mac-ui .filters-modern-header,
 html.mac-ui[data-bs-theme="dark"] .filters-modern-header {
@@ -275,7 +358,7 @@ html.mac-ui[data-bs-theme="dark"] .filters-modern-header {
 }
 /* У «Всего» вместо синей полоски слева — графитовая */
 html.mac-ui .stats-grid .stat-card[data-card="total"] {
-  box-shadow: inset 3px 0 0 var(--mac-ink), 0 0 0 .5px var(--mac-glass-edge), 0 14px 34px -22px var(--mac-sh), 0 1px 3px var(--mac-sh-2);
+  box-shadow: inset 3px 0 0 var(--mac-ink), inset 0 1px 0 var(--mac-glass-line), 0 0 0 .5px var(--mac-glass-edge), 0 14px 34px -22px var(--mac-sh), 0 1px 3px var(--mac-sh-2);
 }
 
 /* Кнопки над таблицей и в фильтрах — «таблетки», как в панелях macOS */
@@ -398,6 +481,148 @@ html.mac-ui .wt-view { display: none; }
 html.mac-ui .toolbar { z-index: auto; }
 
 
+/* ── 4б. Галочки (с 05.12.2026) ───────────────────────────────────────────
+   Жалоба владельца: «при наведении на чекбоксы они становятся белыми,
+   моргают, как будто неактивные». Причина в core-base.css: правило
+   наведения стоит ПОСЛЕ правила «отмечено» с той же силой и заливает
+   отмеченную галочку почти белым — с белой же галочкой-символом, то есть
+   отметка пропадает под курсором. В тёмной теме core-dark.css красил
+   отмеченную в --primary-500, который на главной почти белый: белый квадрат
+   с белой галочкой всегда. Здесь у пустой и отмеченной свои цвета, наведение
+   отмеченную только чуть осветляет, а галочка — картинка контрастного
+   заливке цвета (--mac-check-tick), без текстового «✓».
+   Размеры не трогаем (их держат core-theme.css и телефонный слой).
+   Стережёт tests/test_mac_palette.php. */
+html.mac-ui input[type="checkbox"],
+html.mac-ui .form-check-input[type="checkbox"] {
+  border: 1.5px solid var(--mac-check-line);
+  border-radius: 5px;
+  background-color: var(--mac-check-bg);
+  background-image: var(--mac-check-tick);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 0 0;
+  transition: background-color .14s ease, border-color .14s ease, background-size .24s var(--mac-ease-ios), transform .12s ease;
+}
+html.mac-ui input[type="checkbox"]:hover,
+html.mac-ui .form-check-input[type="checkbox"]:hover {
+  border-color: var(--mac-check-line-hover);
+  background-color: var(--mac-check-bg);
+}
+html.mac-ui input[type="checkbox"]:checked,
+html.mac-ui .form-check-input[type="checkbox"]:checked {
+  border-color: var(--mac-check-on);
+  background-color: var(--mac-check-on);
+  background-image: var(--mac-check-tick);
+  background-size: 12px 12px;
+}
+html.mac-ui input[type="checkbox"]:checked:hover,
+html.mac-ui .form-check-input[type="checkbox"]:checked:hover {
+  border-color: var(--mac-check-on-hover);
+  background-color: var(--mac-check-on-hover);
+}
+html.mac-ui input[type="checkbox"]::after,
+html.mac-ui input[type="checkbox"]:checked::after,
+html.mac-ui .form-check-input[type="checkbox"]:checked::after { content: none; }
+html.mac-ui input[type="checkbox"]:active { transform: scale(.9); }
+html.mac-ui input[type="checkbox"]:focus,
+html.mac-ui input[type="radio"]:focus { box-shadow: none; }
+html.mac-ui input[type="checkbox"]:focus-visible,
+html.mac-ui input[type="radio"]:focus-visible { box-shadow: var(--shadow-focus); }
+/* Кружки выбора — та же пара цветов. У них была та же беда: .form-check-input
+   красит отмеченный кружок заливкой, а наведение — почти белым. */
+html.mac-ui input[type="radio"] {
+  border: 1.5px solid var(--mac-check-line);
+  background-color: var(--mac-check-bg);
+  background-image: none;
+  transition: background-color .14s ease, border-color .14s ease;
+}
+html.mac-ui input[type="radio"]:hover { border-color: var(--mac-check-line-hover); background-color: var(--mac-check-bg); }
+html.mac-ui input[type="radio"]:checked,
+html.mac-ui input[type="radio"]:checked:hover {
+  border-color: var(--mac-check-on);
+  background-color: var(--mac-check-on);
+  background-image: none;
+}
+html.mac-ui input[type="radio"]:checked::after { background: var(--mac-check-dot); }
+
+
+/* ── 4в. «Успех» — графит (с 05.12.2026) ─────────────────────────────────
+   Переменные «успеха» переопределены в токенах (раздел 1). Здесь — правила,
+   которые пишут зелёный готовым цветом мимо переменных (в основном тёмная
+   тема core-dark.css). Найдены перебором цветов страниц и открытых окон на
+   стенде; значки статусов в таблице — по тону строки (rows.php). */
+html.mac-ui .badge[data-tone="success"],
+html.mac-ui .badge-new {
+  background: var(--mac-fill-2);
+  color: var(--mac-ink);
+  border: 1px solid var(--mac-sep-2);
+}
+html.mac-ui[data-bs-theme="dark"] .badge[data-tone="success"],
+html.mac-ui[data-bs-theme="dark"] .badge-new {
+  background: rgba(255, 255, 255, .1);
+  color: var(--mac-ink);
+  border-color: rgba(255, 255, 255, .2);
+}
+html.mac-ui .text-success,
+html.mac-ui[data-bs-theme="dark"] .text-success { color: var(--mac-ink) !important; }
+html.mac-ui .btn-outline-success {
+  --bs-btn-color: var(--mac-ink);
+  --bs-btn-border-color: var(--mac-sep-2);
+  --bs-btn-hover-color: var(--mac-ink);
+  --bs-btn-hover-bg: var(--mac-fill);
+  --bs-btn-hover-border-color: var(--mac-sep-2);
+  --bs-btn-active-color: var(--mac-ink);
+  --bs-btn-active-bg: var(--mac-fill);
+  --bs-btn-active-border-color: var(--mac-sep-2);
+  color: var(--mac-ink);
+  border-color: var(--mac-sep-2);
+  background: transparent;
+}
+html.mac-ui .btn-outline-success:hover:not(:disabled) {
+  color: var(--mac-ink);
+  background: var(--mac-fill);
+  border-color: var(--mac-sep-2);
+}
+html.mac-ui[data-bs-theme="dark"] .btn-success,
+html.mac-ui[data-bs-theme="dark"] button.btn-success {
+  background: #f2f2f4 !important;
+  border-color: #f2f2f4 !important;
+  color: #111113 !important;
+}
+html.mac-ui[data-bs-theme="dark"] .btn-success:hover:not(:disabled) {
+  background: #ffffff !important;
+  border-color: #ffffff !important;
+}
+html.mac-ui[data-bs-theme="dark"] .alert-success {
+  background: var(--mac-fill-2);
+  border-color: var(--mac-sep-2);
+  border-left-color: var(--mac-ink);
+  color: var(--mac-ink);
+}
+html.mac-ui[data-bs-theme="dark"] .toast-success .toast-icon { background: var(--mac-fill); color: var(--mac-ink); }
+html.mac-ui[data-bs-theme="dark"] .header-action-btn.active { background: var(--mac-fill); color: var(--mac-ink); }
+/* Включённый быстрый фильтр (Email, 2FA…) — в тёмной теме был зелёной плашкой */
+html.mac-ui[data-bs-theme="dark"] .toggle-switch-wrapper.active {
+  background: var(--mac-fill-2);
+  border-color: var(--mac-sep-2);
+}
+html.mac-ui[data-bs-theme="dark"] .toggle-switch-wrapper.active .toggle-switch-label { color: var(--mac-ink); }
+html.mac-ui[data-bs-theme="dark"] .fp-year-inline {
+  background: var(--mac-fill-2);
+  border-color: var(--mac-sep-2);
+}
+html.mac-ui .stat-delta.is-up,
+html.mac-ui[data-bs-theme="dark"] .stat-delta.is-up { color: var(--mac-ink); background: var(--mac-fill); }
+html.mac-ui[data-bs-theme="dark"] #validateAccountsModal .vld-card-valid { background: var(--mac-fill-2); color: var(--mac-ink); }
+/* Плашка «отменено» в журнале действий и точка «база на связи» в шапке */
+html.mac-ui[data-bs-theme="dark"] .action-journal__notice.is-success {
+  background: var(--mac-fill-2);
+  border-color: var(--mac-sep-2);
+}
+html.mac-ui .db-status-dot { background: var(--mac-ink-2); }
+
+
 /* ── 4а. Избранное и корзина (с 05.12.2026) ──────────────────────────────
    Своя шапка (nav.page-nav) у этих страниц — то же матовое стекло, что у
    шапки главной. Заголовок, поиск, предупреждения — белые листы, как блоки
@@ -482,7 +707,7 @@ html.mac-ui .sb {
   color: var(--mac-ink);
   font-size: 14px;
   line-height: 1.45;
-  background: var(--mac-glass-bg);
+  background: var(--mac-glass-sheen), var(--mac-glass-bg);
   -webkit-backdrop-filter: var(--mac-blur);
   backdrop-filter: var(--mac-blur);
   box-shadow:
@@ -492,6 +717,23 @@ html.mac-ui .sb {
     0 22px 48px -16px var(--mac-sh),
     0 2px 6px var(--mac-sh-2);
   isolation: isolate;
+}
+/* Кромка жидкого стекла: яркий край сверху-слева и снизу-справа, как блик на
+   толстом стекле. Градиент по рамке в 1px (маска вырезает середину) —
+   рисуется один раз, в прокрутке и анимациях не пересчитывается. */
+html.mac-ui .sb::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border: 1px solid transparent;
+  border-radius: inherit;
+  background: var(--mac-glass-rim) border-box;
+  -webkit-mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
 }
 /* Зерно на стекле — делает его матовым, а не глянцевым */
 html.mac-ui .sb::after {
@@ -581,16 +823,20 @@ html.mac-ui .sb-item {
   color: var(--mac-ink);
   text-decoration: none;
   cursor: pointer;
-  transition: background .15s;
+  transition: background .15s, transform .22s var(--mac-ease-ios);
 }
 html.mac-ui .sb-item:hover { background: var(--mac-fill-2); color: var(--mac-ink); }
+html.mac-ui .sb-item:active { transform: scale(.985); }
 html.mac-ui .sb-item .sb-i { color: var(--mac-ink-2); }
 /* Выбранный — светлая «плашка» на стекле, как выделение в боковой колонке Почты */
 html.mac-ui .sb-item[aria-current] {
-  background: var(--mac-hl);
-  box-shadow: 0 1px 3px var(--mac-sh-2), 0 0 0 .5px var(--mac-glass-edge);
+  background: linear-gradient(180deg, var(--mac-hl), var(--mac-hl-2));
+  box-shadow: inset 0 1px 0 var(--mac-glass-hi), 0 1px 3px var(--mac-sh-2), 0 0 0 .5px var(--mac-glass-edge);
 }
 html.mac-ui .sb-item[aria-current] .sb-name { font-weight: 600; }
+/* Число в выбранном пункте — основным цветом: серый на светлой «капле» в
+   тёмной теме давал 3,6:1 (замер 05.12.2026) */
+html.mac-ui .sb-item[aria-current] .sb-count { color: var(--mac-ink); }
 html.mac-ui .sb-item[aria-current] .sb-i { color: var(--mac-ink); }
 html.mac-ui .sb-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html.mac-ui .sb-count { flex: none; font-size: 13px; color: var(--mac-ink-2); font-variant-numeric: tabular-nums; }
@@ -635,9 +881,8 @@ html.mac-ui .sb-delta {
   line-height: 16px;
   font-variant-numeric: tabular-nums;
 }
-html.mac-ui .sb-delta.is-up { color: #1f7a36; background: rgba(52, 199, 89, .14); }
+html.mac-ui .sb-delta.is-up { color: var(--mac-ink); background: var(--mac-fill); }
 html.mac-ui .sb-delta.is-down { color: #c4000f; background: rgba(255, 59, 48, .1); }
-html.mac-ui[data-bs-theme="dark"] .sb-delta.is-up { color: #30d158; background: rgba(48, 209, 88, .16); }
 html.mac-ui[data-bs-theme="dark"] .sb-delta.is-down { color: #ff6961; background: rgba(255, 69, 58, .16); }
 
 /* Булавка появляется при наведении на строку — вместо числа */
@@ -1016,7 +1261,7 @@ html.mac-ui .sb-open-i {
     overflow-x: auto;
     scrollbar-width: none;
     color: var(--mac-ink);
-    background: var(--mac-glass-bg);
+    background: var(--mac-glass-sheen), var(--mac-glass-bg);
     -webkit-backdrop-filter: var(--mac-blur);
     backdrop-filter: var(--mac-blur);
     box-shadow:
@@ -1032,6 +1277,20 @@ html.mac-ui .sb-open-i {
     transition: opacity .18s ease, transform .18s ease, visibility 0s linear .18s;
   }
   html.mac-ui .toolbar-row--selection::-webkit-scrollbar { display: none; }
+  /* Та же кромка, что у колонки (раздел 5) */
+  html.mac-ui .toolbar-row--selection::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 1px solid transparent;
+    border-radius: inherit;
+    background: var(--mac-glass-rim) border-box;
+    -webkit-mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+  }
   html.mac-ui body.has-selection .toolbar-row--selection {
     opacity: 1;
     visibility: visible;
@@ -1159,7 +1418,13 @@ html.mac-ui .sb-open-i {
     background: var(--gray-50) !important;
   }
   html.mac-ui .sb::after,
+  html.mac-ui .sb::before,
+  html.mac-ui .toolbar-row--selection::before,
   html.mac-ui body::after { display: none; }
+  html.mac-ui .filters-modern,
+  html.mac-ui .stats-grid .stat-card,
+  html.mac-ui[data-bs-theme="dark"] .filters-modern,
+  html.mac-ui[data-bs-theme="dark"] .stats-grid .stat-card { background: var(--mac-surface); }
 }
 @media (prefers-reduced-motion: reduce) {
   /* Шторка появляется и исчезает без выезда */
@@ -1168,7 +1433,24 @@ html.mac-ui .sb-open-i {
   html.mac-ui .sb-scrim { animation: none; }
   html.mac-ui .sb-mag i,
   html.mac-ui .sb-seg-thumb { transition: none; }
+  html.mac-ui .sb-item:active,
+  html.mac-ui input[type="checkbox"]:active { transform: none; }
+  html.mac-ui input[type="checkbox"] { transition: none; }
   /* Панель выбранных появляется и исчезает без выезда и пружины */
   html.mac-ui .toolbar-row--selection,
   html.mac-ui body.has-selection .toolbar-row--selection { transition: none; transform: translate(-50%, 0); }
 }
+
+
+/* ── 8. Смена страниц ─────────────────────────────────────────────────────
+   «Аккаунты / Избранное / Корзина» — разные страницы. Плавную смену
+   объявляют сами три шаблона (правило в <head>; здесь его нет —
+   этот файл грузят все страницы). Колонка на всех трёх в одном месте: со
+   своим именем браузер не гасит её вместе со страницей, а только мягко
+   меняет выделенный пункт — как боковая колонка программы на Маке.
+   Смена темы по-прежнему мгновенная (решение владельца, core-dark.css). */
+html.mac-ui .sb { view-transition-name: mac-sidebar; }
+::view-transition-old(root),
+::view-transition-new(root) { animation-duration: .2s; }
+::view-transition-old(mac-sidebar),
+::view-transition-new(mac-sidebar) { animation-duration: .16s; }
