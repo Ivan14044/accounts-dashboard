@@ -11,7 +11,8 @@
  *      точки статусов в колонке (sold, king…), значки «хороших» статусов в
  *      таблице, кнопка «Восстановить» в корзине, «+N» у изменений, мятное
  *      пятно обоев в тёмной теме за стеклом колонки. Цвет «успеха» в слое
- *      главной теперь графит — тот же, что у главной кнопки, — а обои и
+ *      главной теперь графит (с 05.12.2026 главная кнопка — оранжевый
+ *      акцент, см. п. 3), а обои и
  *      статусы тёплые. Проверяем все цвета, записанные в core-mac.css, и
  *      цвета в тех частях главной, что пишут цвет мимо слоя.
  *   2. «При наведении на чекбоксы они становятся белыми, моргают». В светлой
@@ -21,6 +22,16 @@
  *      «отмечено» было почти белым квадратом с белой галочкой всегда.
  *      Слой главной задаёт свои цвета: отмеченная остаётся залитой и при
  *      наведении, а галочка контрастна заливке в обеих темах.
+ *   3. «Чтобы переключатели сочетались с каким-то оранжевым» (тот же день).
+ *      Всё, что «включено» или «главное» — галочки, тумблеры быстрых
+ *      фильтров, главная кнопка, текущая страница, выбранные строки,
+ *      счётчики выбора, кольцо фокуса — красится одним акцентом. Оттенок
+ *      взят у тёплого свечения обоев (≈ 27°): в тёмной теме яркий #ff9a42 с
+ *      тёмной надписью (белая на нём — 2,1:1, не читается), в светлой —
+ *      глубже, #b9570d, с белой (4,7:1). Заодно здесь стерегутся две старые
+ *      поломки тёмной темы: номер текущей страницы был невидим (белым по
+ *      почти белому), а залипающие ячейки выбранной строки были
+ *      полупрозрачными, и при прокрутке вбок сквозь них просвечивал текст.
  *
  * Живой замер на стенде — в отчёте PR; здесь — инварианты, которые ломаются
  * незаметно для глаза в одной из тем.
@@ -118,6 +129,79 @@ function tokenValue(string $block, string $name): ?string {
     return preg_match('~' . preg_quote($name, '~') . '\s*:\s*([^;]+);~', $block, $m) ? trim($m[1]) : null;
 }
 
+/**
+ * Токен темы с подстановкой var(--x). Тёмная тема — тот же <html>, поэтому
+ * чего нет в её блоке, она берёт из светлого ($base).
+ */
+function themeToken(string $name, string $block, string $base): ?string {
+    for ($hop = 0; $hop < 6; $hop++) {
+        $v = tokenValue($block, $name);
+        if ($v === null) {
+            $v = tokenValue($base, $name);
+        }
+        if ($v === null) {
+            return null;
+        }
+        if (preg_match('~^var\(\s*(--[\w-]+)\s*\)$~', $v, $m)) {
+            $name = $m[1];
+            continue;
+        }
+        return $v;
+    }
+    return null;
+}
+
+/** Контраст двух непрозрачных цветов по WCAG 2.x (1…21) или null. */
+function contrastRatio(string $a, string $b): ?float {
+    $lum = function (string $c): ?float {
+        $c = strtolower(trim($c));
+        if (preg_match('~^#([0-9a-f]{3})$~', $c, $m)) {
+            $c = '#' . $m[1][0] . $m[1][0] . $m[1][1] . $m[1][1] . $m[1][2] . $m[1][2];
+        }
+        if (preg_match('~^#([0-9a-f]{6})$~', $c, $m)) {
+            $rgb = array(hexdec(substr($m[1], 0, 2)), hexdec(substr($m[1], 2, 2)), hexdec(substr($m[1], 4, 2)));
+        } elseif (preg_match('~^rgb\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)\s*\)$~', $c, $m)) {
+            $rgb = array((float)$m[1], (float)$m[2], (float)$m[3]);
+        } else {
+            return null;
+        }
+        $lin = array();
+        foreach ($rgb as $v) {
+            $v /= 255;
+            $lin[] = $v <= 0.04045 ? $v / 12.92 : pow(($v + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * $lin[0] + 0.7152 * $lin[1] + 0.0722 * $lin[2];
+    };
+    $x = $lum($a);
+    $y = $lum($b);
+    if ($x === null || $y === null) {
+        return null;
+    }
+    return (max($x, $y) + 0.05) / (min($x, $y) + 0.05);
+}
+
+/** Все правила CSS: [селектор, тело]. Вложенные в @media тоже. */
+function cssRules(string $css): array {
+    $css = preg_replace('~/\*.*?\*/~s', '', $css);
+    preg_match_all('~([^{}]+)\{([^{}]*)\}~', $css, $m, PREG_SET_ORDER);
+    $out = array();
+    foreach ($m as $r) {
+        $out[] = array(trim(preg_replace('~\s+~', ' ', $r[1])), $r[2]);
+    }
+    return $out;
+}
+
+/** Есть ли правило, где среди селекторов есть $selector, а тело совпадает с $bodyRe. */
+function hasRule(array $rules, string $selector, string $bodyRe): bool {
+    foreach ($rules as $r) {
+        $sels = array_map('trim', explode(',', $r[0]));
+        if (in_array($selector, $sels, true) && preg_match($bodyRe, $r[1]) === 1) {
+            return true;
+        }
+    }
+    return false;
+}
+
 $macCss = (string)file_get_contents($ROOT . '/assets/css/core-mac.css');
 $light  = cssBlock($macCss, 'html.mac-ui');
 $dark   = cssBlock($macCss, 'html.mac-ui[data-bs-theme="dark"]');
@@ -171,17 +255,18 @@ check('в кольце (колонка, шапка, значок вкладки)
 
 echo "── Галочки\n";
 foreach (array('light' => $light, 'dark' => $dark) as $theme => $block) {
-    $on   = tokenValue($block, '--mac-check-on');
-    $tick = tokenValue($block, '--mac-check-tick');
-    $off  = tokenValue($block, '--mac-check-bg');
+    $on   = themeToken('--mac-check-on', $block, $light);
+    $tick = themeToken('--mac-check-tick', $block, $light);
+    $off  = themeToken('--mac-check-bg', $block, $light);
     check("{$theme}: заданы заливка, фон и галочка", $on !== null && $tick !== null && $off !== null);
     if ($on !== null && $tick !== null) {
-        // Цвет галочки — в обводке SVG: stroke='%23xxxxxx'
+        // Цвет галочки — в обводке SVG: stroke='%23xxxxxx'. Порог 3:1 — норма
+        // WCAG для значков и элементов управления (галочка — значок, не текст).
         $tickColor = preg_match("~stroke='%23([0-9a-fA-F]{3,6})'~", $tick, $m) ? '#' . $m[1] : '';
-        $hOn = colorHsl($on); $hTick = colorHsl($tickColor);
-        check("{$theme}: галочка контрастна заливке (разница светлоты ≥ 0,6)",
-            $hOn !== null && $hTick !== null && abs($hOn[2] - $hTick[2]) >= 0.6,
-            "заливка {$on}, галочка {$tickColor}");
+        $cr = contrastRatio($on, $tickColor);
+        check("{$theme}: галочка контрастна заливке (≥ 3:1)",
+            $cr !== null && $cr >= 3.0,
+            "заливка {$on}, галочка {$tickColor}, контраст " . ($cr === null ? '?' : round($cr, 2)));
     }
 }
 $noComments = preg_replace('~/\*.*?\*/~s', '', $macCss);
@@ -192,6 +277,92 @@ check('правило :checked:hover идёт после :hover неотмече
     && ($b = strpos($noComments, 'input[type="checkbox"]:checked:hover')) !== false && $b > $a);
 check('у отметки нет текстового «✓» поверх картинки (иначе две галочки)',
     preg_match('~input\[type="checkbox"\]:checked::after[^{]*\{[^}]*content:\s*none~', $noComments) === 1);
+
+echo "── Оранжевый акцент: цвета\n";
+foreach (array('light' => $light, 'dark' => $dark) as $theme => $block) {
+    $acc  = themeToken('--mac-accent', $block, $light);
+    $hov  = themeToken('--mac-accent-hover', $block, $light);
+    $ink  = themeToken('--mac-accent-ink', $block, $light);
+    $surf = themeToken('--mac-surface', $block, $light);
+    check("{$theme}: заданы акцент, его наведение и цвет надписи на нём",
+        $acc !== null && $hov !== null && $ink !== null,
+        "акцент {$acc}, наведение {$hov}, надпись {$ink}");
+    if ($acc === null || $hov === null || $ink === null) {
+        continue;
+    }
+    $hsl = colorHsl($acc);
+    check("{$theme}: акцент — оранжевый, в тон тёплому свечению обоев (оттенок 18–36°)",
+        $hsl !== null && $hsl[0] >= 18 && $hsl[0] <= 36 && $hsl[1] >= 0.6,
+        $hsl === null ? $acc : sprintf('%s: оттенок %.1f°, насыщенность %.2f', $acc, $hsl[0], $hsl[1]));
+    foreach (array('акценте' => $acc, 'наведении' => $hov) as $where => $fill) {
+        $cr = contrastRatio($ink, $fill);
+        check("{$theme}: надпись на {$where} читается (≥ 4,5:1)", $cr !== null && $cr >= 4.5,
+            "{$ink} на {$fill}: " . ($cr === null ? '?' : round($cr, 2)));
+    }
+    $cr = contrastRatio($acc, (string)$surf);
+    check("{$theme}: включённое отличимо от листа (акцент на листе ≥ 3:1)", $cr !== null && $cr >= 3.0,
+        "{$acc} на {$surf}: " . ($cr === null ? '?' : round($cr, 2)));
+    // Галочки и кружки выбора — тот же акцент, а не графит/белый.
+    check("{$theme}: отмеченная галочка залита акцентом",
+        themeToken('--mac-check-on', $block, $light) === $acc
+        && themeToken('--mac-check-on-hover', $block, $light) === $hov
+        && themeToken('--mac-check-dot', $block, $light) === $ink);
+    // Кольцо фокуса — полупрозрачный акцент (те же три числа).
+    $rgb = colorHsl($acc) !== null && preg_match('~^#([0-9a-f]{6})$~i', $acc, $hm)
+        ? hexdec(substr($hm[1], 0, 2)) . ', ' . hexdec(substr($hm[1], 2, 2)) . ', ' . hexdec(substr($hm[1], 4, 2))
+        : '';
+    $focus = (string)themeToken('--shadow-focus', $block, $light);
+    check("{$theme}: кольцо фокуса — цвета акцента", $rgb !== '' && strpos($focus, "rgba({$rgb},") !== false, $focus);
+    // Выбранная строка — сплошной цвет (смесь акцента с листом), без
+    // прозрачности: залипающие ячейки обязаны закрывать текст под собой.
+    $sel = (string)tokenValue($block, '--mac-row-sel');
+    check("{$theme}: цвет выбранной строки непрозрачный (смесь акцента с листом)",
+        preg_match('~^color-mix\(in srgb,\s*var\(--mac-accent\)\s+\d+%,\s*var\(--mac-surface\)\)$~', $sel) === 1, $sel);
+}
+
+echo "── Оранжевый акцент: где он стоит\n";
+$rules = cssRules($macCss);
+check('тумблер быстрого фильтра во включённом виде — акцент',
+    hasRule($rules, 'html.mac-ui .toggle-switch input:checked + .toggle-switch-slider', '~background(-color)?:\s*var\(--mac-accent\)~'));
+check('ореол тумблера при наведении — акцент, а не зелёный из core-plugins.css',
+    hasRule($rules, 'html.mac-ui .toggle-switch-slider:hover', '~box-shadow:[^;]*var\(--mac-accent-soft\)~'));
+check('включённая плашка фильтра — мягкий акцент с рамкой акцента (обе темы)',
+    hasRule($rules, 'html.mac-ui .toggle-switch-wrapper.active', '~var\(--mac-accent-soft\)[\s\S]*var\(--mac-accent-line\)~')
+    && hasRule($rules, 'html.mac-ui[data-bs-theme="dark"] .toggle-switch-wrapper.active', '~var\(--mac-accent-soft\)~'));
+$grayActive = false;
+foreach ($rules as $r) {
+    if (preg_match('~\.toggle-switch-wrapper\.active\s*(,|$)~', $r[0]) && strpos($r[1], '--mac-fill-2') !== false) {
+        $grayActive = true;
+    }
+}
+check('старого серого «включено» у плашки фильтра не осталось', !$grayActive);
+check('главная кнопка — акцент с надписью цвета --mac-accent-ink (обе темы)',
+    hasRule($rules, 'html.mac-ui .btn-primary', '~background:\s*var\(--mac-accent\)\s*!important[\s\S]*color:\s*var\(--mac-accent-ink\)\s*!important~')
+    && hasRule($rules, 'html.mac-ui .toolbar .btn-primary', '~var\(--mac-accent\)~'));
+check('у главной кнопки в тёмной теме не осталось белой заливки #f2f2f4',
+    !hasRule($rules, 'html.mac-ui[data-bs-theme="dark"] .btn-primary', '~#f2f2f4~'));
+check('текущая страница внизу таблицы — акцент с тёмной/белой надписью (в тёмной теме номер был невидим)',
+    hasRule($rules, 'html.mac-ui .page-item.active .page-link', '~background:\s*var\(--mac-accent\)\s*!important[\s\S]*color:\s*var\(--mac-accent-ink\)\s*!important~'));
+check('счётчик включённых фильтров — акцент',
+    hasRule($rules, 'html.mac-ui .filters-modern-badge', '~background:\s*var\(--mac-accent\)~'));
+check('«таблетка» выбранных строк над таблицей — акцент',
+    hasRule($rules, 'html.mac-ui .toolbar-row--selection .toolbar-selected', '~background:\s*var\(--mac-accent\)[\s\S]*color:\s*var\(--mac-accent-ink\)~'));
+check('выбранная строка и её залипающие ячейки — один непрозрачный цвет',
+    hasRule($rules, 'html.mac-ui .ac-table tr.row-selected td.ac-cell--checkbox', '~background(-color)?:\s*var\(--mac-row-sel\)\s*!important~')
+    && hasRule($rules, 'html.mac-ui .ac-table tr.row-selected td.ac-cell--actions', '~background(-color)?:\s*var\(--mac-row-sel\)\s*!important~'));
+check('на телефоне залипающая галочка выбранной строки тоже непрозрачна (core-touch.css там сильнее)',
+    hasRule($rules, 'html.mac-ui #accountsTable tr.row-selected td.ac-cell--checkbox', '~var\(--mac-row-sel\)\s*!important~'));
+check('панель кнопок ячейки в выбранной строке — того же цвета, что строка',
+    hasRule($rules, 'html.mac-ui .ac-table tbody tr.row-selected', '~--cha-bg:\s*var\(--mac-row-sel\)~'));
+$translucentSticky = false;
+foreach ($rules as $r) {
+    if (strpos($r[0], 'row-selected') !== false && strpos($r[0], 'ac-cell--') !== false && strpos($r[1], 'var(--bg-active)') !== false) {
+        $translucentSticky = true;
+    }
+}
+check('полупрозрачного фона (--bg-active) у залипающих ячеек выбранной строки нет', !$translucentSticky);
+check('стандартные элементы браузера (ползунки, полосы) тоже в акценте: accent-color',
+    preg_match('~html\.mac-ui\s*\{[^}]*accent-color:\s*var\(--mac-accent\)~', $noComments) === 1);
 
 echo "\n";
 if ($failures > 0) {
