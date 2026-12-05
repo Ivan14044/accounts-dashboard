@@ -22,6 +22,7 @@ require_once __DIR__ . '/ColumnMetadata.php';
 require_once __DIR__ . '/Logger.php';
 require_once __DIR__ . '/Config.php';
 require_once __DIR__ . '/AuditLogger.php';
+require_once __DIR__ . '/BulkStatusPlanner.php';
 require_once __DIR__ . '/AccountsRepository.php';
 require_once __DIR__ . '/StatisticsService.php';
 require_once __DIR__ . '/services/AccountsServiceFiltersTrait.php';

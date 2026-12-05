@@ -11,170 +11,256 @@ function getElementById(id) {
   return document.getElementById(id);
 }
 
-// Инициализация модального окна изменения статуса
+// Инициализация модального окна изменения статуса.
+//
+// Окно сначала СЧИТАЕТ, потом меняет. Как только выбран или вписан статус,
+// уходит запрос с preview:true, и под полями появляется: сколько строк
+// изменится, из каких статусов, сколько уже стоят в этом статусе и сколько
+// не найдено (удалены или в корзине). «Применить» шлёт отпечаток этого
+// расчёта (expect): если за это время набор строк изменился, сервер ничего
+// не меняет, отвечает 409 со свежим расчётом, и окно показывает новое число.
+//
+// Весь выбор уходит ОДНИМ запросом — значит, одна операция в журнале и одна
+// отмена. Раньше выбор больше 1000 резался на запросы по 1000, неудачные
+// части молча пропускались, а тост всё равно был зелёным.
 function initStatusModal() {
   const changeStatusSelected = getElementById('changeStatusSelected');
   const applyStatusBtn = getElementById('applyStatusBtn');
   const statusModalEl = getElementById('statusModal');
-  
+
   if (!changeStatusSelected || !applyStatusBtn || !statusModalEl) return;
-  
+
+  const statusSelect = getElementById('statusSelect');
+  const statusNewInput = getElementById('statusNewInput');
+  const scopeLine = getElementById('statusScopeLine');
+  const previewBox = getElementById('statusPreview');
+  const previewAlert = getElementById('statusPreviewAlert');
+  const previewHead = getElementById('statusPreviewHead');
+  const previewFrom = getElementById('statusPreviewFrom');
+  const previewMeta = getElementById('statusPreviewMeta');
+  const applyLabel = applyStatusBtn.innerHTML;
+
+  // Последний расчёт: для какого статуса, его сводка и обещание ответа
+  let preview = { status: '', summary: null, pending: null, pendingStatus: '', seq: 0 };
+  let previewTimer = null;
+
+  const fmt = (n) => Number(n || 0).toLocaleString('ru-RU');
+  const statusName = (s) => (s === '' ? 'пустой статус' : '«' + s + '»');
+
+  function currentStatus() {
+    return ((statusNewInput && statusNewInput.value) || '').trim() || ((statusSelect && statusSelect.value) || '');
+  }
+
+  /** Тело запроса для текущего выбора (без статуса и CSRF). */
+  function selectionBody() {
+    const DS = window.DashboardSelection;
+    if (DS && DS.getSelectedAllFiltered()) {
+      return { ids: [], select: 'all', query: new URLSearchParams(window.location.search).toString() };
+    }
+    return { ids: Array.from(DS ? DS.getSelectedIds() : []) };
+  }
+
+  async function postStatus(body) {
+    const csrfToken = (window.DashboardConfig && window.DashboardConfig.csrfToken) || '';
+    const res = await fetch(window.getTableAwareUrl('status_update.php'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify(Object.assign({}, body, { csrf: csrfToken }))
+    });
+    let json = null;
+    try { json = await res.json(); } catch (e) { json = null; }
+    return { status: res.status, ok: res.ok, json: json };
+  }
+
+  function humanError(json, httpStatus) {
+    let msg = (json && json.error) || ('Ошибка сервера (код ' + httpStatus + ')');
+    if (msg.includes('invalid characters') || msg.includes('Status contains')) {
+      msg = 'Статус содержит недопустимые символы. Разрешены буквы (в том числе кириллица), цифры, подчёркивания, дефисы и пробелы.';
+    }
+    return msg;
+  }
+
+  function setAlert(text, kind) {
+    if (!previewAlert) return;
+    previewAlert.textContent = text || '';
+    previewAlert.hidden = !text;
+    previewAlert.className = 'status-preview__alert' + (kind ? ' is-' + kind : '');
+  }
+
+  function renderScope() {
+    if (!scopeLine) return;
+    const DS = window.DashboardSelection;
+    scopeLine.textContent = DS && DS.getSelectedAllFiltered()
+      ? 'Все строки по текущему фильтру'
+      : 'Выбрано строк: ' + fmt(DS ? DS.getSelectedIds().size : 0);
+  }
+
+  /** Показать расчёт. Возвращает true, если есть что менять. */
+  function renderSummary(status, s) {
+    if (!previewBox) return true;
+    previewBox.hidden = false;
+    previewBox.classList.remove('is-loading');
+    if (s.change > 0) {
+      previewHead.textContent = 'Изменится ' + fmt(s.change) + ' → ' + statusName(status);
+    } else {
+      previewHead.textContent = 'Менять нечего — ' + (s.already > 0 ? 'все найденные уже в ' + statusName(status) : 'ни одной строки не найдено');
+    }
+    const parts = (s.from || []).slice(0, 4).map((f) => statusName(f.status) + ' — ' + fmt(f.count));
+    const rest = (s.from || []).length - parts.length;
+    previewFrom.textContent = parts.length ? 'Сейчас: ' + parts.join(', ') + (rest > 0 ? ' и ещё ' + rest + ' стат.' : '') : '';
+    const meta = [];
+    if (s.already > 0 && s.change > 0) meta.push('уже в этом статусе: ' + fmt(s.already) + ' (не трогаем)');
+    if (s.missing > 0) meta.push('не найдено: ' + fmt(s.missing) + ' (удалены или в корзине)');
+    previewMeta.textContent = meta.length ? meta.join(' · ') : '';
+    return s.change > 0;
+  }
+
+  function renderLoading() {
+    if (!previewBox) return;
+    previewBox.hidden = false;
+    previewBox.classList.add('is-loading');
+    previewHead.textContent = 'Считаю, сколько строк изменится…';
+    previewFrom.textContent = '';
+    previewMeta.textContent = '';
+  }
+
+  function resetPreview() {
+    preview = { status: '', summary: null, pending: null, pendingStatus: '', seq: preview.seq + 1 };
+    if (previewBox) previewBox.hidden = true;
+    setAlert('');
+    applyStatusBtn.disabled = false;
+  }
+
+  /** Запросить расчёт для текущего статуса. Последний запрос побеждает. */
+  function requestPreview() {
+    const status = currentStatus();
+    setAlert('');
+    if (!status) { resetPreview(); return null; }
+    const seq = ++preview.seq;
+    renderLoading();
+    const p = postStatus(Object.assign(selectionBody(), { status: status, preview: true }))
+      .then((r) => {
+        if (seq !== preview.seq) return null; // устарел: статус успели поменять
+        if (!r.ok || !r.json || !r.json.success) {
+          preview.summary = null;
+          previewBox.classList.remove('is-loading');
+          previewHead.textContent = '';
+          setAlert('Не удалось посчитать: ' + humanError(r.json, r.status), 'error');
+          return null;
+        }
+        preview.status = status;
+        preview.summary = r.json.summary;
+        applyStatusBtn.disabled = !renderSummary(status, r.json.summary);
+        return r.json.summary;
+      })
+      .catch((err) => {
+        if (seq !== preview.seq) return null;
+        preview.summary = null;
+        previewBox.classList.remove('is-loading');
+        previewHead.textContent = '';
+        setAlert('Не удалось посчитать: нет связи с сервером', 'error');
+        if (typeof logger !== 'undefined') logger.warn('status preview failed', err);
+        return null;
+      });
+    preview.pending = p;
+    preview.pendingStatus = status;
+    return p;
+  }
+
+  function schedulePreview(delay) {
+    clearTimeout(previewTimer);
+    applyStatusBtn.disabled = false;
+    previewTimer = setTimeout(requestPreview, delay);
+  }
+
+  if (statusSelect) statusSelect.addEventListener('change', () => schedulePreview(0));
+  if (statusNewInput) statusNewInput.addEventListener('input', () => schedulePreview(400));
+
   // Открытие модального окна смены статуса
   changeStatusSelected.addEventListener('click', function() {
     const DS = window.DashboardSelection;
     if (!DS || (!DS.getSelectedAllFiltered() && DS.getSelectedIds().size === 0)) return;
-    const modal = new bootstrap.Modal(statusModalEl);
-    modal.show();
+    resetPreview();
+    renderScope();
+    // Статус мог остаться выбранным с прошлого раза — посчитаем сразу
+    if (currentStatus()) schedulePreview(0);
+    bootstrap.Modal.getOrCreateInstance(statusModalEl).show();
   });
-  
+  statusModalEl.addEventListener('hidden.bs.modal', () => { clearTimeout(previewTimer); resetPreview(); });
+
   // Применение нового статуса
   applyStatusBtn.addEventListener('click', async function() {
     if (applyStatusBtn.disabled) return;
-    applyStatusBtn.disabled = true;
-    const originalStatusText = applyStatusBtn.innerHTML;
-
-    const statusSelect = getElementById('statusSelect');
-    const statusNewInput = getElementById('statusNewInput');
-    const newStatus = (statusNewInput?.value || '').trim() || statusSelect?.value;
-
+    const newStatus = currentStatus();
     if (!newStatus) {
-      applyStatusBtn.disabled = false;
-      if (typeof showToast === 'function') {
-        showToast('Укажите статус', 'error');
-      }
+      if (typeof showToast === 'function') showToast('Укажите статус', 'error');
       return;
     }
-    
+
+    applyStatusBtn.disabled = true;
+    applyStatusBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Меняю…';
     try {
-      const DS = window.DashboardSelection;
-      let body;
-      
-      const csrfToken = (window.DashboardConfig && window.DashboardConfig.csrfToken) || '';
-      
-      if (DS && DS.getSelectedAllFiltered()) {
-        const params = new URLSearchParams(window.location.search);
-        body = { ids: [], status: newStatus, select: 'all', query: params.toString(), csrf: csrfToken };
-        if (typeof logger !== 'undefined') {
-          logger.group('📝 Изменение статуса (все по фильтру)');
-        }
-      } else {
-        const allIds = Array.from(DS ? DS.getSelectedIds() : []);
-        if (typeof logger !== 'undefined') {
-          logger.group('📝 Изменение статуса (выбранные)');
-          logger.debug('ID для изменения:', allIds.length);
-          logger.groupEnd();
-        }
+      // Расчёт ещё в пути (или не запускался) — дождаться: применять вслепую не будем
+      clearTimeout(previewTimer);
+      if (preview.status !== newStatus || !preview.summary) {
+        await (preview.pending && preview.pendingStatus === newStatus ? preview.pending : requestPreview());
+      }
+      const planned = preview.status === newStatus ? preview.summary : null;
+      if (planned && planned.change === 0) return; // окно уже сказало «менять нечего»
 
-        // Батчинг: если >1000 ID, разбиваем на части
-        if (allIds.length > 1000) {
-          var BATCH = 1000;
-          var totalAffected = 0;
-          for (var bi = 0; bi < allIds.length; bi += BATCH) {
-            var batchIds = allIds.slice(bi, bi + BATCH);
-            var batchRes = await fetch(window.getTableAwareUrl('status_update.php'), {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-              body: JSON.stringify({ ids: batchIds, status: newStatus, csrf: csrfToken })
-            });
-            if (batchRes.ok) {
-              var batchData = await batchRes.json();
-              if (batchData.success) totalAffected += (batchData.affected || 0);
-            }
-          }
-          if (typeof showToast === 'function') showToast('Статус обновлён (' + totalAffected + ' записей)', 'success');
-          var modal = bootstrap.Modal.getInstance(getElementById('statusModal'));
-          if (modal) modal.hide();
-          if (window.DashboardSelection) { window.DashboardSelection.clearSelection(); window.DashboardSelection.initCheckboxStates(); }
-          if (typeof refreshDashboardData === 'function') await refreshDashboardData();
-          return;
-        }
+      const body = Object.assign(selectionBody(), { status: newStatus });
+      if (planned && planned.fingerprint) body.expect = planned.fingerprint;
+      if (typeof logger !== 'undefined') logger.debug('📝 Смена статуса', { status: newStatus, planned: planned && planned.change });
 
-        body = { ids: allIds, status: newStatus, csrf: csrfToken };
+      const r = await postStatus(body);
+
+      if (r.status === 409 && r.json && r.json.code === 'plan_changed') {
+        // Набор строк изменился, пока окно было открыто: ничего не меняли
+        const fresh = r.json.summary;
+        const was = planned ? planned.change : null;
+        preview.status = newStatus;
+        preview.summary = fresh;
+        const canApply = renderSummary(newStatus, fresh);
+        setAlert('Пока окно было открыто, число изменилось' +
+          (was !== null ? ': было ' + fmt(was) + ', стало ' + fmt(fresh.change) : '') +
+          '. Ничего не менялось — проверьте и нажмите «Применить» ещё раз.', 'warning');
+        applyStatusBtn.innerHTML = applyLabel;
+        applyStatusBtn.disabled = !canApply;
+        return;
+      }
+      if (!r.ok || !r.json || !r.json.success) {
+        throw new Error(humanError(r.json, r.status));
       }
 
-      if (typeof logger !== 'undefined') {
-        logger.debug('Новый статус:', newStatus);
-      }
-
-      const res = await fetch(window.getTableAwareUrl('status_update.php'), {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Requested-With': 'XMLHttpRequest'
-        },
-        body: JSON.stringify(body)
-      });
-      
-      if (typeof logger !== 'undefined') {
-        logger.debug('📡 Статус ответа:', res.status, res.statusText);
-      }
-      
-      if (!res.ok) {
-        const text = await res.text();
-        if (typeof logger !== 'undefined') {
-          logger.error('❌ Ошибка HTTP при смене статуса:', res.status, text);
-        }
-        
-        let errorMessage = `HTTP ${res.status}: ${res.statusText}`;
-        try {
-          const errorJson = JSON.parse(text);
-          if (errorJson.error) {
-            errorMessage = errorJson.error;
-            if (errorMessage.includes('invalid characters') || errorMessage.includes('Status contains')) {
-              errorMessage = 'Статус содержит недопустимые символы. Разрешены только буквы (включая кириллицу), цифры, подчеркивания, дефисы и пробелы.';
-            }
-          }
-        } catch (e) {
-          // Игнорируем ошибку парсинга и используем стандартное сообщение
-        }
-        throw new Error(errorMessage);
-      }
-      
-      const json = await res.json();
-      if (typeof logger !== 'undefined') {
-        logger.debug('📥 Ответ сервера при смене статуса:', json);
-      }
-      
-      if (!json.success) {
-        let errorMessage = json.error || 'Update failed';
-        if (errorMessage.includes('invalid characters') || errorMessage.includes('Status contains')) {
-          errorMessage = 'Статус содержит недопустимые символы. Разрешены только буквы (включая кириллицу), цифры, подчеркивания, дефисы и пробелы.';
-        }
-        throw new Error(errorMessage);
-      }
-      
+      const s = r.json.summary || {};
+      const changed = typeof r.json.affected === 'number' ? r.json.affected : 0;
+      const tail = [];
+      if (s.already > 0) tail.push('уже были в нём: ' + fmt(s.already));
+      if (s.missing > 0) tail.push('не найдено: ' + fmt(s.missing));
+      if (typeof s.change === 'number' && s.change > changed) tail.push('успели измениться без нас: ' + fmt(s.change - changed));
       if (typeof showToast === 'function') {
-        showToast(`Статус обновлён для ${json.affected || 0} записей`, 'success');
+        showToast('Статус ' + statusName(newStatus) + ': изменено ' + fmt(changed) + (tail.length ? '. ' + tail.join(', ') : ''), 'success');
       }
-      
-      if (typeof logger !== 'undefined') {
-        logger.debug('🔄 Обновляем статистику после изменения статуса...');
-      }
-      
+
       if (typeof refreshDashboardData === 'function') {
         await refreshDashboardData();
       }
-
       // После смены статуса сбрасываем выбор: аккаунт мог уйти из текущего фильтра,
       // показ «Выбраны 1» при отсутствии выбранных на странице вводит в заблуждение
       if (window.DashboardSelection && typeof window.DashboardSelection.clearSelection === 'function') {
         window.DashboardSelection.clearSelection();
       }
-      
       const modalInstance = bootstrap.Modal.getInstance(statusModalEl);
-      if (modalInstance) {
-        modalInstance.hide();
-      }
+      if (modalInstance) modalInstance.hide();
     } catch (error) {
-      if (typeof logger !== 'undefined') {
-        logger.error('Ошибка изменения статуса:', error);
-      }
-      if (typeof showToast === 'function') {
-        showToast('Ошибка обновления статуса: ' + error.message, 'error');
-      }
+      if (typeof logger !== 'undefined') logger.error('Ошибка изменения статуса:', error);
+      setAlert('Статус не изменён: ' + error.message, 'error');
+      if (typeof showToast === 'function') showToast('Ошибка обновления статуса: ' + error.message, 'error');
     } finally {
-      applyStatusBtn.disabled = false;
-      applyStatusBtn.innerHTML = originalStatusText;
+      if (applyStatusBtn.innerHTML !== applyLabel) applyStatusBtn.innerHTML = applyLabel;
+      if (!(preview.summary && preview.summary.change === 0 && preview.status === currentStatus())) {
+        applyStatusBtn.disabled = false;
+      }
     }
   });
 }
@@ -313,35 +399,28 @@ function initBulkEditModal() {
             showToast(`Поле "${field}" обновлено для ${json.affected || 0} записей`, 'success');
           }
         } else {
+          // Весь выбор одним запросом: одна операция в журнале и одна отмена.
+          // Раньше части по 1000 шли отдельными действиями, а при сбое на
+          // середине окно писало «ошибка», молча оставив первые части
+          // применёнными. Сервер сам идёт частями по 500 в одной транзакции.
           const allIds = Array.from(DS.getSelectedIds());
-          const BATCH = 1000;
-          let totalAffected = 0;
-
-          for (let bi = 0; bi < allIds.length; bi += BATCH) {
-            const batchIds = allIds.slice(bi, bi + BATCH);
-            const body = { field, value, ids: batchIds, csrf: csrfToken, scope };
-
-            const res = await fetch(window.getTableAwareUrl('bulk_update_field.php'), {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-              body: JSON.stringify(body)
-            });
-
-            if (!res.ok) {
-              const text = await res.text();
-              throw new Error(text || 'HTTP error');
-            }
-
-            const json = await res.json();
-            if (!json.success) {
-              throw new Error(json.error || 'Ошибка массового обновления поля');
-            }
-
-            totalAffected += (json.affected || 0);
+          const res = await fetch(window.getTableAwareUrl('bulk_update_field.php'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            body: JSON.stringify({ field, value, ids: allIds, csrf: csrfToken, scope })
+          });
+          let json = null;
+          try { json = await res.json(); } catch (e) { json = null; }
+          if (!res.ok || !json || !json.success) {
+            throw new Error((json && json.error) || ('ошибка сервера, код ' + res.status) + '. Ничего не изменено');
           }
 
+          const done = json.affected || 0;
+          const fmt = (n) => Number(n).toLocaleString('ru-RU');
           if (typeof showToast === 'function') {
-            showToast(`Поле "${field}" обновлено для ${totalAffected} записей`, 'success');
+            showToast(`Поле "${field}": изменено ${fmt(done)}` +
+              (done < allIds.length ? ` из ${fmt(allIds.length)} (остальные в корзине, удалены или уже с таким значением)` : ''),
+              'success');
           }
         }
         

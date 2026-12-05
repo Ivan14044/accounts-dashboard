@@ -963,8 +963,9 @@ require_once __DIR__ . '/../includes/AssetBundles.php';
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body">
+        <p class="status-preview__scope" id="statusScopeLine"></p>
         <div class="mb-3">
-          <label class="form-label">Выберите статус</label>
+          <label class="form-label" for="statusSelect">Выберите статус</label>
           <select class="form-select" id="statusSelect" data-status-options>
             <option value="">— Выберите —</option>
             <?php foreach ($statuses as $st): ?>
@@ -974,8 +975,16 @@ require_once __DIR__ . '/../includes/AssetBundles.php';
         </div>
         <div class="text-center text-muted my-2">или</div>
         <div class="mb-2">
-          <label class="form-label">Новый статус</label>
-          <input type="text" class="form-control" id="statusNewInput" placeholder="Введите новый статус">
+          <label class="form-label" for="statusNewInput">Новый статус</label>
+          <input type="text" class="form-control" id="statusNewInput" placeholder="Введите новый статус" maxlength="50">
+        </div>
+        <!-- Расчёт до нажатия: сколько строк изменится и откуда уйдут.
+             Заполняет initStatusModal() в dashboard-modals.js (запрос preview). -->
+        <div class="status-preview" id="statusPreview" aria-live="polite" hidden>
+          <div class="status-preview__alert" id="statusPreviewAlert" role="alert" hidden></div>
+          <div class="status-preview__head" id="statusPreviewHead"></div>
+          <div class="status-preview__from" id="statusPreviewFrom"></div>
+          <div class="status-preview__meta" id="statusPreviewMeta"></div>
         </div>
       </div>
       <div class="modal-footer">

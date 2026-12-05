@@ -481,3 +481,68 @@
 @media (prefers-reduced-motion: reduce) {
   .status-cards-toggle, .status-cards-toggle-icon { transition: none; }
 }
+
+/* ─── Окно «Изменить статус»: расчёт до нажатия ───────────────────────────
+   Число, разбивка «откуда» и предупреждение, если набор строк изменился,
+   пока окно было открыто (см. initStatusModal в dashboard-modals.js). */
+.status-preview__scope {
+  margin: 0 0 12px;
+  font-size: 0.875rem;
+  color: var(--color-text-secondary);
+}
+.status-preview {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-bg-secondary);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.status-preview__head {
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+.status-preview.is-loading .status-preview__head {
+  font-weight: 400;
+  color: var(--color-text-secondary);
+}
+.status-preview__from,
+.status-preview__meta {
+  margin-top: 4px;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.status-preview__from:empty,
+.status-preview__meta:empty,
+.status-preview__head:empty { display: none; }
+.status-preview__alert {
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 0.85rem;
+}
+.status-preview__alert.is-warning {
+  background: var(--warning-50);
+  /* --warning-600 на этом фоне даёт контраст ~3:1 — мало для текста */
+  color: #92400e;
+  border: 1px solid var(--warning-200);
+}
+.status-preview__alert.is-error {
+  background: var(--danger-50);
+  color: var(--danger-700);
+  border: 1px solid var(--danger-200);
+}
+[data-bs-theme="dark"] .status-preview__alert.is-warning {
+  background: rgba(245, 158, 11, 0.12);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.35);
+}
+[data-bs-theme="dark"] .status-preview__alert.is-error {
+  background: rgba(239, 68, 68, 0.12);
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.35);
+}

@@ -1,32 +1,41 @@
 <?php
 /**
- * API для обновления статуса аккаунтов.
+ * API смены статуса аккаунтов: сначала расчёт, потом применение.
  *
- * Поддерживает два режима работы:
- * 1) Обновление выбранных записей:
- *    POST JSON:
- *    {
- *      "ids": [1, 2, 3],          // массив ID аккаунтов (максимум 1000)
- *      "status": "NEW_STATUS",    // новый статус
- *      "csrf": "..."              // CSRF-токен
- *    }
+ * Режимы набора строк:
+ * 1) Выбранные:      {"ids": [1, 2, 3], "status": "NEW", "csrf": "..."}
+ *    (до 50 000 id за раз — Validator::validateIds; окно шлёт весь выбор
+ *    одним запросом, чтобы операция была одним действием и одной отменой)
+ * 2) Все по фильтру: {"ids": [], "select": "all", "query": "q=&status[]=...",
+ *                     "status": "NEW", "csrf": "..."}
  *
- * 2) Обновление всех записей по активным фильтрам:
- *    POST JSON:
- *    {
- *      "ids": [],                 // пустой массив
- *      "select": "all",           // специальный режим "все по фильтру"
- *      "query": "q=&status[]=...",// строка query-параметров текущей страницы
- *      "status": "NEW_STATUS",    // новый статус
- *      "csrf": "..."              // CSRF-токен
- *    }
+ * Необязательные поля:
+ *   "preview": true  — только посчитать, ничего не менять;
+ *   "expect": "<отпечаток из preview>" — применить, только если набор строк
+ *            с момента расчёта не изменился. Иначе HTTP 409 и свежий расчёт.
+ *   Без "expect" применяется сразу (так работают старые вызовы, например
+ *   окно проверки на валидность).
  *
- * Ответ в обоих случаях:
+ * Ответ (успех):
  * {
  *   "success": true,
- *   "affected": 123,              // количество обновлённых записей
- *   "scope": "all-filtered"       // только для режима select=all
+ *   "affected": 1214,          // сколько строк РЕАЛЬНО изменено (раньше сюда
+ *                              // попадали и уже стоявшие в статусе)
+ *   "summary": {
+ *     "requested": 1250,       // запрошено (для фильтра = найдено)
+ *     "found": 1244,           // живых строк из запрошенных
+ *     "missing": 6,            // нет среди живых: удалены или в корзине
+ *     "already": 30,           // уже стоят ровно в этом статусе — не трогаем
+ *     "change": 1214,          // сколько собирались изменить
+ *     "changed": 1214,         // сколько изменили (только после применения)
+ *     "from": [{"status": "new", "count": 1000}, ...],  // откуда уходят
+ *     "fingerprint": "…"       // отпечаток набора для "expect"
+ *   },
+ *   "action_id": 77,           // операция в списке действий (для отмены), или null
+ *   "preview": true,           // только в режиме расчёта
+ *   "scope": "all-filtered"    // только в режиме «по фильтру»
  * }
+ * HTTP 409: {"success": false, "code": "plan_changed", "error": "…", "summary": {…}}
  */
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';
@@ -75,58 +84,67 @@ try {
         $ids = Validator::validateIds($input['ids'] ?? []);
     }
     
-    $service = new AccountsService($tableName);
-    
-    if ($selectAll) {
-        // Обновление всех по фильтру
-        parse_str($queryString, $params);
-        
-        Logger::info('STATUS UPDATE: Processing bulk update', [
-            'status' => $status,
-            'query_string' => $queryString,
-            'params' => $params
-        ]);
-        
-        $filter = $service->createFilterFromRequest($params);
-        
-        // Защита от случайного обновления всех записей
-        if ($filter->getConditionsCount() === 0) {
-            throw new InvalidArgumentException('Нельзя применить ко всем без фильтра. Уточните фильтры или выберите строки.');
-        }
-        
-        Logger::info('STATUS UPDATE: Filter created', [
-            'conditions_count' => $filter->getConditionsCount()
-        ]);
-        
-        $affected = $service->updateStatusByFilter($filter, $status);
-        
-        Logger::info('STATUS UPDATE: Update completed', [
-            'affected' => $affected,
-            'status' => $status
-        ]);
-        
-        json_success([
-            'affected' => $affected,
-            'scope' => 'all-filtered'
-        ]);
-    } else {
-        // Обновление выбранных записей
-        Logger::info('STATUS UPDATE: Processing selected IDs', [
-            'status' => $status,
-            'ids_count' => count($ids)
-        ]);
-        
-        $affected = $service->updateStatus($ids, $status);
-        
-        Logger::info('STATUS UPDATE: Update completed', [
-            'affected' => $affected,
-            'status' => $status
-        ]);
-        
-        json_success([
-            'affected' => $affected
-        ]);
+    $preview = !empty($input['preview']);
+    $expect = isset($input['expect']) ? (string)$input['expect'] : '';
+
+    // Большой набор: чтение статусов, журнал и UPDATE частями по 500
+    if (function_exists('set_time_limit')) {
+        set_time_limit(300);
     }
+
+    $service = new AccountsService($tableName);
+    $scopeField = [];
+
+    if ($selectAll) {
+        parse_str($queryString, $params);
+        $filter = $service->createFilterFromRequest($params);
+        // Без условий — отказ: planStatusChangeByFilter() бросит понятную ошибку
+        $plan = $service->planStatusChangeByFilter($filter, $status);
+        $scopeField = ['scope' => 'all-filtered'];
+    } else {
+        $plan = $service->planStatusChangeByIds($ids, $status);
+    }
+    $summary = BulkStatusPlanner::summary($plan);
+
+    if ($preview) {
+        json_success(array_merge(['preview' => true, 'summary' => $summary], $scopeField));
+    }
+
+    if ($expect !== '' && !hash_equals($plan['fingerprint'], $expect)) {
+        Logger::info('STATUS UPDATE: plan changed before apply', [
+            'status' => $status,
+            'change' => $plan['change'],
+            'select_all' => $selectAll,
+        ]);
+        json_response(array_merge([
+            'success' => false,
+            'code' => 'plan_changed',
+            'error' => 'Пока окно было открыто, набор строк изменился. Проверьте новое число и нажмите «Применить» ещё раз.',
+            'summary' => $summary,
+        ], $scopeField), 409);
+    }
+
+    $result = $service->applyStatusPlan($plan, $status, $selectAll);
+    $summary['changed'] = $result['changed'];
+
+    Logger::info('STATUS UPDATE: Update completed', [
+        'affected' => $result['changed'],
+        'planned' => $plan['change'],
+        'already' => $plan['already'],
+        'missing' => $plan['missing'],
+        'status' => $status,
+        'select_all' => $selectAll,
+        // Строка фильтра нужна для разбора инцидентов: по ней в журнале
+        // панели восстанавливали, какие операции потерялись (05.12.2026)
+        'query_string' => $selectAll ? $queryString : null,
+        'action_id' => $result['action_id'],
+    ]);
+
+    json_success(array_merge([
+        'affected' => $result['changed'],
+        'summary' => $summary,
+        'action_id' => $result['action_id'],
+    ], $scopeField));
     
 } catch (Throwable $e) {
     Logger::error('STATUS UPDATE: Exception caught', [

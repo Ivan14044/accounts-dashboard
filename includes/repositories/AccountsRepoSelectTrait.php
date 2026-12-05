@@ -181,4 +181,71 @@ trait AccountsRepoSelectTrait {
         $sql = "SELECT $selectCols FROM {$this->table} INNER JOIN ($innerSql) AS _page USING(id) ORDER BY $orderBy";
         return $this->db->prepare($sql, $params);
     }
+
+    /**
+     * Текущие статусы живых (не в корзине) строк из списка id — для расчёта
+     * массовой смены статуса ({@see BulkStatusPlanner}).
+     *
+     * Частями по Config::ID_LIST_CHUNK, как всё, что ходит по длинному списку id
+     * (см. AccountsRepoIdChunksTrait).
+     *
+     * @param int[] $ids
+     * @return array<int,array{id:int,status:?string}> Порядок — как вернула база
+     * @throws Exception Если запрос не удался. Пустой список вместо ошибки здесь
+     *         превратился бы в «изменится 0» — то есть в молча пропущенную операцию.
+     */
+    public function fetchLiveStatusesByIds(array $ids): array {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+        if (empty($ids)) {
+            return [];
+        }
+        $softDeleteClause = $this->metadata->columnExists('deleted_at') ? ' AND deleted_at IS NULL' : '';
+        return $this->selectRowsInChunks(
+            "SELECT id, status FROM {$this->table} WHERE id IN ({IDS})$softDeleteClause",
+            $ids,
+            'Не удалось прочитать текущие статусы'
+        );
+    }
+
+    /**
+     * Id и текущие статусы всех строк под фильтром — для расчёта смены статуса
+     * «всем по фильтру». Корзину исключает сам фильтр ({@see FilterBuilder::getWhereClause()}).
+     *
+     * Раньше для журнала ту же выборку делал AccountsService::collectIdsByFilter(),
+     * и при сбое prepare он молча возвращал [] — смена статуса проходила, а в
+     * журнал не попадало ничего. Здесь сбой — исключение.
+     *
+     * @param FilterBuilder $filter
+     * @return array<int,array{id:int,status:?string}>
+     * @throws Exception Если запрос не удался.
+     */
+    public function fetchStatusesByFilter(FilterBuilder $filter): array {
+        $sql = "SELECT id, status FROM {$this->table} " . $filter->getWhereClause();
+        $conn = $this->db->getConnection();
+        $stmt = $conn->prepare($sql);
+        if (!$stmt) {
+            Logger::error('fetchStatusesByFilter: prepare failed', ['error' => $conn->error]);
+            throw new Exception('Не удалось прочитать строки под фильтром');
+        }
+        $params = $filter->getParams();
+        if (!empty($params)) {
+            $stmt->bind_param($filter->getParamTypes(), ...$params);
+        }
+        if (!$stmt->execute()) {
+            Logger::error('fetchStatusesByFilter: execute failed', ['error' => $stmt->error]);
+            $stmt->close();
+            throw new Exception('Не удалось прочитать строки под фильтром');
+        }
+        $result = $stmt->get_result();
+        if (!$result) {
+            $stmt->close();
+            throw new Exception('Не удалось прочитать строки под фильтром');
+        }
+        $rows = [];
+        while ($row = $result->fetch_assoc()) {
+            $rows[] = ['id' => (int)$row['id'], 'status' => $row['status']];
+        }
+        $stmt->close();
+        return $rows;
+    }
 }

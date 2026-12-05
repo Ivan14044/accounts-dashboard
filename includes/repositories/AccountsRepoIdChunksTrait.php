@@ -103,4 +103,46 @@ trait AccountsRepoIdChunksTrait {
         }
         return $found;
     }
+
+    /**
+     * Выбрать строки частями: `SELECT id, ... WHERE id IN ({IDS}) ...`.
+     *
+     * То же, что {@see selectIdsInChunks()}, но отдаёт строки целиком
+     * (ассоциативные массивы), а `id` приводит к int.
+     *
+     * @param string $sqlTemplate Запрос с маркером {IDS}; среди колонок обязан быть id
+     * @param int[]  $ids         Id (уже приведённые к int)
+     * @param string $errorText   Текст исключения при сбое (его увидит человек)
+     * @return array<int,array> Строки в порядке, в каком их вернула база
+     * @throws Exception Если подготовка или выполнение части не удались
+     */
+    private function selectRowsInChunks(string $sqlTemplate, array $ids, string $errorText): array {
+        $rows = [];
+        $conn = $this->db->getConnection();
+        foreach (array_chunk(array_values($ids), Config::ID_LIST_CHUNK) as $chunk) {
+            $placeholders = implode(',', array_fill(0, count($chunk), '?'));
+            $stmt = $conn->prepare(str_replace('{IDS}', $placeholders, $sqlTemplate));
+            if (!$stmt) {
+                Logger::error('selectRowsInChunks: prepare failed', ['error' => $conn->error]);
+                throw new Exception($errorText);
+            }
+            $stmt->bind_param(str_repeat('i', count($chunk)), ...$chunk);
+            if (!$stmt->execute()) {
+                Logger::error('selectRowsInChunks: execute failed', ['error' => $stmt->error]);
+                $stmt->close();
+                throw new Exception($errorText);
+            }
+            $result = $stmt->get_result();
+            if (!$result) {
+                $stmt->close();
+                throw new Exception($errorText);
+            }
+            while ($row = $result->fetch_assoc()) {
+                $row['id'] = (int)$row['id'];
+                $rows[] = $row;
+            }
+            $stmt->close();
+        }
+        return $rows;
+    }
 }

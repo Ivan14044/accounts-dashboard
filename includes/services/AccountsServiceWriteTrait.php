@@ -74,6 +74,129 @@ trait AccountsServiceWriteTrait {
     }
 
     /**
+     * Расчёт смены статуса для выбранных id: что изменится, что уже стоит в
+     * этом статусе, чего нет среди живых строк. Ничего не меняет.
+     *
+     * @param int[]  $ids    Выбранные id (уже провалидированные)
+     * @param string $status Новый статус
+     * @return array План {@see BulkStatusPlanner::plan()}
+     * @throws Exception Если прочитать статусы не удалось
+     */
+    public function planStatusChangeByIds(array $ids, string $status): array {
+        return BulkStatusPlanner::plan($ids, $this->repository->fetchLiveStatusesByIds($ids), $status);
+    }
+
+    /**
+     * Расчёт смены статуса «всем по фильтру». Ничего не меняет.
+     *
+     * @param FilterBuilder $filter Фильтр; без условий — отказ (защита от «всем вообще»)
+     * @param string        $status Новый статус
+     * @return array План {@see BulkStatusPlanner::plan()}
+     * @throws InvalidArgumentException Если в фильтре нет условий
+     * @throws Exception Если прочитать строки не удалось
+     */
+    public function planStatusChangeByFilter(FilterBuilder $filter, string $status): array {
+        if ($filter->getConditionsCount() === 0) {
+            throw new InvalidArgumentException('Нельзя применить ко всем без фильтра. Уточните фильтры или выберите строки.');
+        }
+        return BulkStatusPlanner::plan(null, $this->repository->fetchStatusesByFilter($filter), $status);
+    }
+
+    /**
+     * Выполнить рассчитанную смену статуса: одна операция в списке действий
+     * (значит, одна отмена), строка истории на каждый реально изменённый аккаунт.
+     *
+     * Чем отличается от {@see updateStatus()} / {@see updateStatusByFilter()}:
+     *   - меняются только строки из $plan['change_ids']. Уже стоящие в статусе
+     *     не трогаются — раньше им сдвигалась дата правки, и они попадали в
+     *     число «обновлено»;
+     *   - «по фильтру» меняется по списку id, а не повторным UPDATE по фильтру:
+     *     ровно те строки, что посчитаны и записаны в журнал;
+     *   - сбой журнала НЕ глотается. Если историю записать не удалось, статус
+     *     не меняется, а вызывающий получает исключение. Старые методы в этом
+     *     случае меняли статус молча, и операцию потом нельзя было ни отменить,
+     *     ни разобрать — на проде так пропали из журнала целые смены статуса
+     *     (см. CLAUDE.md, «Журнал теряет часть смен статуса»).
+     *
+     * @param array  $plan     План {@see BulkStatusPlanner::plan()} для этого же $status
+     * @param string $status   Новый статус
+     * @param bool   $byFilter Операция «всем по фильтру» — только для подписи в журнале
+     * @return array{changed:int, action_id:?int} Сколько строк реально изменено и
+     *         id операции в списке действий (null — журнал выключен или менять было нечего)
+     * @throws RuntimeException Если журнал не записался (данные не тронуты)
+     * @throws Exception Если упал сам UPDATE (данные не тронуты — части идут одной транзакцией)
+     */
+    public function applyStatusPlan(array $plan, string $status, bool $byFilter = false): array {
+        $ids = $plan['change_ids'];
+        if (empty($ids)) {
+            return ['changed' => 0, 'action_id' => null];
+        }
+
+        $audit = AuditLogger::getInstance();
+        $actionId = null;
+        if ($audit->isEnabled()) {
+            $actionId = $audit->beginAction('update_status', $this->table, self::describeStatusChange($plan, $status, $byFilter));
+            if ($actionId === null) {
+                throw new RuntimeException('Не удалось записать операцию в журнал — статус не менялся. Попробуйте ещё раз.');
+            }
+            try {
+                $audit->logBulkChange($ids, 'status', null, $status, null, $this->table);
+                $journalFailed = $audit->lastWriteFailed();
+            } catch (Throwable $e) {
+                Logger::error('applyStatusPlan: audit write threw', ['error' => $e->getMessage()]);
+                $journalFailed = true;
+            }
+            if ($journalFailed) {
+                $audit->abortAction();
+                throw new RuntimeException('Не удалось записать изменения в журнал — статус не менялся. Попробуйте ещё раз.');
+            }
+        }
+
+        try {
+            $changed = $this->repository->updateStatus($ids, $status);
+        } catch (Throwable $e) {
+            if ($actionId !== null) {
+                $audit->abortAction();
+            }
+            throw $e;
+        }
+
+        if ($actionId !== null) {
+            if ($changed > 0) {
+                $audit->finishAction($changed);
+            } else {
+                // Все строки успели встать в статус без нас — история этой
+                // операции описывала бы изменения, которых не было
+                $audit->abortAction();
+            }
+        }
+        return ['changed' => $changed, 'action_id' => $changed > 0 ? $actionId : null];
+    }
+
+    /**
+     * Подпись операции для списка действий: куда, сколько и откуда.
+     * Пример: «Смена статуса по фильтру на «sold» (1214 акк.): из «new» 1000, «used» 214».
+     *
+     * @param array  $plan
+     * @param string $status
+     * @param bool   $byFilter
+     * @return string
+     */
+    private static function describeStatusChange(array $plan, string $status, bool $byFilter): string {
+        $text = ($byFilter ? 'Смена статуса по фильтру' : 'Смена статуса')
+            . ' на «' . $status . '» (' . $plan['change'] . ' акк.)';
+        $parts = [];
+        foreach (array_slice($plan['from'], 0, 3) as $f) {
+            $parts[] = '«' . ($f['status'] === '' ? 'пустой' : $f['status']) . '» ' . $f['count'];
+        }
+        if (!empty($parts)) {
+            $rest = count($plan['from']) - count($parts);
+            $text .= ': из ' . implode(', ', $parts) . ($rest > 0 ? ' и ещё ' . $rest . ' стат.' : '');
+        }
+        return $text;
+    }
+
+    /**
      * ID записей, попадающих под фильтр (для audit log перед массовой операцией).
      *
      * @param FilterBuilder $filter
