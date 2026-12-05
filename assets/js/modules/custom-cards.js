@@ -28,6 +28,23 @@
   // Ключи приходят из modules/constants.js — своих копий здесь больше нет.
 
   // Вспомогательная функция для конвертации HEX в RGB
+  // Цвет новой карточки. До 05.12.2026 был синий: владелец синего на главной
+  // не хочет («эти цвета мне не подходят»), а выделение выбранной карточки
+  // и вовсе было синим при любом её цвете. Карточки, сохранённые со старым
+  // синим по умолчанию, показываем новым цветом: его никто не выбирал.
+  const DEFAULT_CARD_COLOR = '#a65f36';
+  const LEGACY_DEFAULT_CARD_COLOR = '#3b82f6';
+  function cardColorOf(color) {
+    return (!color || String(color).toLowerCase() === LEGACY_DEFAULT_CARD_COLOR) ? DEFAULT_CARD_COLOR : color;
+  }
+  /** Вид выбранной карточки: подложка и кольцо — её собственного цвета. */
+  function paintActiveCard(card) {
+    card.style.background = 'color-mix(in srgb, var(--card-color, ' + DEFAULT_CARD_COLOR + ') 14%, var(--mac-surface, #fff))';
+    card.style.border = '2px solid var(--card-color, ' + DEFAULT_CARD_COLOR + ')';
+    card.style.boxShadow = '0 0 0 3px color-mix(in srgb, var(--card-color, ' + DEFAULT_CARD_COLOR + ') 35%, transparent)';
+    card.style.opacity = '1';
+  }
+
   function hexToRgb(hex) {
     if (!hex) return null;
     const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
@@ -291,7 +308,7 @@
       if (c.targetStatus) cardElement.setAttribute('data-target-status', c.targetStatus);
     
       // Применяем цвет
-      const cardColor = c.settings?.color || '#3b82f6';
+      const cardColor = cardColorOf(c.settings?.color);
       const rgb = hexToRgb(cardColor);
       const darkerColor = rgb ? `rgb(${Math.max(0, rgb.r - 30)}, ${Math.max(0, rgb.g - 30)}, ${Math.max(0, rgb.b - 30)})` : cardColor;
       cardElement.style.setProperty('--card-color', cardColor);
@@ -326,11 +343,7 @@
           activeCard.classList.add('active');
         
           // Принудительно применяем стили через inline стили для надежности
-          const cardColor = activeCard.style.getPropertyValue('--card-color') || '#3b82f6';
-          activeCard.style.background = 'linear-gradient(135deg, rgba(59, 130, 246, 0.4) 0%, rgba(59, 130, 246, 0.6) 100%)';
-          activeCard.style.border = `2px solid ${cardColor}`;
-          activeCard.style.boxShadow = `0 0 0 3px ${cardColor}, 0 14px 24px rgba(59, 130, 246, 0.4)`;
-          activeCard.style.opacity = '1';
+          paintActiveCard(activeCard);
         
           logger.debug('Active card restored from URL:', activeCardKey, activeCard);
         
@@ -404,9 +417,10 @@
         // Применяем цвет карточки
         const cardEl = getSel(`[data-card="custom:${c.key}"]`);
         if (cardEl && c.settings?.color) {
-          cardEl.style.setProperty('--card-color', c.settings.color);
-          const rgb = hexToRgb(c.settings.color);
-          const darkerColor = rgb ? `rgb(${Math.max(0, rgb.r - 30)}, ${Math.max(0, rgb.g - 30)}, ${Math.max(0, rgb.b - 30)})` : c.settings.color;
+          const shownColor = cardColorOf(c.settings.color);
+          cardEl.style.setProperty('--card-color', shownColor);
+          const rgb = hexToRgb(shownColor);
+          const darkerColor = rgb ? `rgb(${Math.max(0, rgb.r - 30)}, ${Math.max(0, rgb.g - 30)}, ${Math.max(0, rgb.b - 30)})` : shownColor;
           cardEl.style.setProperty('--card-color-dark', darkerColor);
         }
       } catch (e) {
@@ -537,7 +551,7 @@
       filters: filters,
       targetStatus: targetStatus || null,
       settings: {
-        color: getElementById('customCardColor')?.value || '#3b82f6'
+        color: getElementById('customCardColor')?.value || DEFAULT_CARD_COLOR
       }
     };
   
@@ -633,7 +647,7 @@
     if (addBtn) {
       addBtn.addEventListener('click', () => {
         getElementById('customCardForm')?.reset();
-        getElementById('customCardColor').value = '#3b82f6';
+        getElementById('customCardColor').value = DEFAULT_CARD_COLOR;
         const newStatusInputGroup = getElementById('newStatusInputGroup');
         if (newStatusInputGroup) newStatusInputGroup.style.display = 'none';
       });
@@ -714,4 +728,5 @@
   window.createCustomCard             = createCustomCard;
   window.registerMissingStatuses      = registerMissingStatuses;
   window.initializeCustomCards        = initializeCustomCards;
+  window.paintActiveCustomCard        = paintActiveCard;
 })();

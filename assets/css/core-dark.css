@@ -410,13 +410,10 @@
 [data-bs-theme="dark"] .csv-preview .table thead { background: var(--gray-50); }
 [data-bs-theme="dark"] .csv-preview h6 { color: var(--gray-300); }
 
-/* Validate modal (inline styles use fixed light greys) */
-[data-bs-theme="dark"] #validateAccountsModal .vld-step-num { background: var(--gray-100); color: var(--gray-500); }
-[data-bs-theme="dark"] #validateAccountsModal .vld-step-line,
-[data-bs-theme="dark"] #validateAccountsModal .vld-ratio-track,
-[data-bs-theme="dark"] #validateAccountsModal .vld-res-ratio-track,
-[data-bs-theme="dark"] #validateAccountsModal .progress { background: var(--gray-100); }
-[data-bs-theme="dark"] #validateAccountsModal .vld-actions-panel { background: rgba(248,113,113,0.10); border-color: rgba(248,113,113,0.25); }
+/* Окно «Проверка на валидность»: правил тёмной темы здесь больше нет. Его
+   встроенные стили (templates/dashboard.php) с 05.12.2026 берут цвета из
+   палитры главной и сами верны в обеих темах, а прежние правила с #id были
+   сильнее и возвращали красноватый блок действий. */
 
 /* ================================================================
    THEME-SWITCH — МГНОВЕННОЕ (без анимации, по требованию).

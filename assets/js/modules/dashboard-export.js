@@ -249,8 +249,8 @@
             el = document.createElement('div');
             el.id = 'exportChunkProgress';
             el.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:99999;' +
-                'background:#1f2937;color:#fff;padding:10px 14px;border-radius:8px;' +
-                'font:13px/1.4 system-ui,-apple-system,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.35);min-width:190px';
+                'background:var(--mac-win,#1f2937);color:var(--mac-ink,#fff);padding:10px 14px;border-radius:12px;' +
+                'font:13px/1.4 system-ui,-apple-system,sans-serif;box-shadow:var(--mac-win-shadow,0 6px 18px rgba(0,0,0,.35));min-width:190px';
             document.body.appendChild(el);
         }
         el.style.display = 'block';

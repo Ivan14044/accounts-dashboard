@@ -294,7 +294,7 @@
           
           // НОВОЕ: Предупреждение о частичной проверке
           if (nonEmptyLines.length > maxLinesToCheck) {
-            warnings.push(`⚠️ Проверены только первые ${maxLinesToCheck - 1} строк из ${nonEmptyLines.length - 1}. Остальные строки будут проверены на сервере.`);
+            warnings.push(`Проверены только первые ${maxLinesToCheck - 1} строк из ${nonEmptyLines.length - 1}. Остальные строки будут проверены на сервере.`);
           }
           
           const rowErrors = [];
@@ -765,7 +765,7 @@
       
       // Показываем предупреждения (не блокируют загрузку)
       if (validation.warnings.length > 0) {
-        const warningMsg = '<div class="mb-2"><strong>⚠️ Предупреждения:</strong></div>' + 
+        const warningMsg = '<div class="mb-2"><strong><i class="fas fa-exclamation-triangle me-1" aria-hidden="true"></i>Предупреждения:</strong></div>' + 
                           validation.warnings.map(w => '• ' + w).join('<br>');
         if (errorsDiv) {
           errorsDiv.innerHTML = warningMsg;
@@ -780,7 +780,7 @@
         const hint = hasLoginErrors
           ? '<div class="mt-3"><small class="text-muted"><strong>Подсказка:</strong> Колонка <code>login</code> (первая колонка) — обязательна. Каждый аккаунт должен иметь уникальный логин. Заполните её в Excel/Sheets и сохраните файл.</small></div>'
           : '';
-        const errorMsg = '<div class="mb-2"><strong>❌ Ошибки валидации:</strong></div>' + 
+        const errorMsg = '<div class="mb-2"><strong><i class="fas fa-times-circle me-1" aria-hidden="true"></i>Ошибки валидации:</strong></div>' + 
                         validation.errors.map(e => '• ' + e).join('<br>') +
                         '<div class="mt-3"><small>Исправьте ошибки в CSV файле и попробуйте снова.</small></div>' +
                         hint;
@@ -880,19 +880,19 @@
 
         if (typeof window.showToast === 'function') {
           let toastMsg = '';
-          if (created > 0) toastMsg += `✅ Добавлено: ${created}`;
-          if (updated > 0) toastMsg += (toastMsg ? '\n' : '') + `🔄 Обновлено: ${updated}`;
-          if (duplicates > 0) toastMsg += (toastMsg ? '\n' : '') + `⚠️ Пропущено (дубликаты): ${duplicates}`;
+          if (created > 0) toastMsg += `Добавлено: ${created}`;
+          if (updated > 0) toastMsg += (toastMsg ? '\n' : '') + `Обновлено: ${updated}`;
+          if (duplicates > 0) toastMsg += (toastMsg ? '\n' : '') + `Пропущено (дубликаты): ${duplicates}`;
           // Предупреждения разбора файла: строки, которые вообще не дошли до
           // импорта (обрезанный файл, строки-«комментарии», несовпадение колонок).
           // Показываем обязательно: раньше они были только в логе, и пользователь
           // считал, что залил весь файл целиком.
           const warnings = Array.isArray(result.warnings) ? result.warnings : [];
-          warnings.forEach(w => { toastMsg += (toastMsg ? '\n' : '') + '⚠️ ' + w; });
+          warnings.forEach(w => { toastMsg += (toastMsg ? '\n' : '') + w; });
           if (errorsCount > 0) {
             const keys = Object.keys(errorGroups);
             const hr = keys[0] === 'Status is required' ? 'отсутствует статус' : keys[0] === 'Login is required' ? 'отсутствует логин' : keys[0].toLowerCase();
-            toastMsg += (toastMsg ? '\n' : '') + `❌ Не добавлено (${hr}): ${errorsCount}`;
+            toastMsg += (toastMsg ? '\n' : '') + `Не добавлено (${hr}): ${errorsCount}`;
           }
           if (!toastMsg) toastMsg = 'Импорт завершён';
           window.showToast(toastMsg, (errorsCount > 0 || duplicates > 0) ? 'warning' : 'success');
@@ -1060,7 +1060,7 @@
           
           // Показываем предупреждения (НЕ блокируют кнопку)
           if (validation.warnings.length > 0) {
-            const warningMsg = '<div class="mb-2"><strong>⚠️ Предупреждения:</strong></div>' + 
+            const warningMsg = '<div class="mb-2"><strong><i class="fas fa-exclamation-triangle me-1" aria-hidden="true"></i>Предупреждения:</strong></div>' + 
                               validation.warnings.map(w => '• ' + w).join('<br>');
             if (errorsDiv) {
               errorsDiv.innerHTML = warningMsg;
@@ -1075,11 +1075,11 @@
             const loginHint = hasLoginErrors
               ? '<div class="mt-2"><small class="text-muted"><strong>Подсказка:</strong> Колонка <code>login</code> (1-я колонка) обязательна. Укажите уникальный логин для каждого аккаунта.</small></div>'
               : '';
-            const errorMsg = '<div class="mb-2"><strong>❌ Ошибки валидации:</strong></div>' + 
+            const errorMsg = '<div class="mb-2"><strong><i class="fas fa-times-circle me-1" aria-hidden="true"></i>Ошибки валидации:</strong></div>' + 
                             validation.errors.map(e => '• ' + e).join('<br>') +
                             '<div class="mt-3"><small>' + 
                             (validation.preview && validation.preview.isPartial 
-                              ? '⚠️ Файл большой, проверена только часть. Полная валидация будет на сервере. Вы можете продолжить загрузку.' 
+                              ? 'Файл большой, проверена только часть. Полная валидация будет на сервере. Вы можете продолжить загрузку.' 
                               : 'Исправьте ошибки в CSV файле и выберите файл заново.') +
                             '</small></div>' + loginHint;
             if (errorsDiv) {

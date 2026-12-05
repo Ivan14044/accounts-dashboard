@@ -2,13 +2,14 @@
 <div class="modal fade" id="exportSettingsModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog">
     <div class="modal-content border-0 shadow-lg">
-      <div class="modal-header bg-success text-white border-0">
+      <div class="modal-header">
         <h5 class="modal-title">
           <i class="fas fa-file-export me-2"></i>Настройки экспорта
         </h5>
-        <?php /* Без btn-close-white: шапка окна давно не тёмно-зелёная, а светлая
-                 (bg-success перекрашен дизайн-слоем), и белый крестик на ней был
-                 не виден. Кружки выбора ниже с ps-5: у .form-check в Bootstrap
+        <?php /* Шапка — как у всех окон, без своей заливки: до 05.12.2026 здесь
+                 стояло bg-success text-white, и дизайн-слой красил её светлым —
+                 в тёмной теме заголовок на ней не читался.
+                 Кружки выбора ниже с ps-5: у .form-check в Bootstrap
                  кружок стоит в отрицательном отступе слева, а p-3 урезал этот
                  отступ — кружок вылезал за рамку карточки. Найдено 2026-09-26. */ ?>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
@@ -62,7 +63,7 @@
       </div>
       <div class="modal-footer border-0 p-4 pt-0">
         <button type="button" class="btn btn-outline-secondary px-4" data-bs-dismiss="modal">Отмена</button>
-        <button type="button" class="btn btn-success px-4 fw-bold" id="confirmExportBtn">
+        <button type="button" class="btn btn-primary px-4" id="confirmExportBtn">
            <i class="fas fa-download me-2"></i>Скачать файл
         </button>
       </div>

@@ -117,6 +117,11 @@ class QuickSearch {
             return; // Стили уже добавлены
         }
         
+        // Цвета — через палитру главной (--mac-*, assets/css/core-mac.css) с
+        // запасным значением после запятой. До 05.12.2026 здесь были готовые
+        // светлые цвета (background: white, #e5e7eb, #111827): в тёмной теме
+        // окно поиска было БЕЛЫМ с тёмным полем ввода посередине.
+        // Стережёт tests/test_mac_windows.php.
         const style = document.createElement('style');
         style.id = 'quickSearchStyles';
         style.textContent = `
@@ -143,17 +148,20 @@ class QuickSearch {
                 left: 0;
                 right: 0;
                 bottom: 0;
-                background: rgba(0, 0, 0, 0.5);
-                backdrop-filter: blur(4px);
+                background: var(--mac-backdrop, rgba(0, 0, 0, 0.5));
+                -webkit-backdrop-filter: blur(6px);
+                backdrop-filter: blur(6px);
             }
             
             .quick-search-container {
                 position: relative;
                 width: 600px;
                 max-width: 90vw;
-                background: white;
-                border-radius: 12px;
-                box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+                background: var(--mac-win, var(--bs-body-bg, #fff));
+                color: var(--mac-ink, var(--bs-body-color, #111827));
+                border-radius: 14px;
+                box-shadow: var(--mac-win-shadow, 0 20px 60px rgba(0, 0, 0, 0.3));
+                overflow: hidden;
                 z-index: 1;
                 animation: quickSearchSlideDown 0.2s ease-out;
             }
@@ -171,7 +179,7 @@ class QuickSearch {
             
             .quick-search-header {
                 padding: 20px;
-                border-bottom: 1px solid #e5e7eb;
+                border-bottom: 1px solid var(--mac-sep, #e5e7eb);
                 display: flex;
                 align-items: center;
                 gap: 12px;
@@ -184,10 +192,38 @@ class QuickSearch {
                 font-size: 16px;
                 padding: 8px 0;
             }
+
+            /* Поле сливается с листом окна. !important — потому что общие
+               правила полей ввода (тёмная тема, кольцо фокуса) сильнее одного
+               класса: поле оставалось тёмной плашкой в рамке. Курсор в
+               единственном поле окна виден и без кольца. */
+            .quick-search-modal input.quick-search-input,
+            .quick-search-modal input.quick-search-input:focus {
+                background: transparent !important;
+                border: none !important;
+                box-shadow: none !important;
+                outline: none !important;
+                color: inherit !important;
+            }
+
+            .quick-search-input::placeholder {
+                color: var(--mac-ink-2, #6b7280);
+            }
+
+            .quick-search-header > i {
+                color: var(--mac-ink-2, #6b7280);
+            }
+
+            .quick-search-modal mark {
+                background: var(--mac-accent-soft, #fef3c7);
+                color: inherit;
+                padding: 0;
+                border-radius: 3px;
+            }
             
             .quick-search-hint {
                 font-size: 12px;
-                color: #6b7280;
+                color: var(--mac-ink-2, #6b7280);
                 white-space: nowrap;
             }
             
@@ -199,7 +235,7 @@ class QuickSearch {
             .quick-search-result {
                 padding: 12px 20px;
                 cursor: pointer;
-                border-bottom: 1px solid #f3f4f6;
+                border-bottom: 1px solid var(--mac-sep, #f3f4f6);
                 display: flex;
                 align-items: center;
                 gap: 12px;
@@ -208,18 +244,18 @@ class QuickSearch {
             
             .quick-search-result:hover,
             .quick-search-result.selected {
-                background: #f3f4f6;
+                background: var(--mac-fill, #f3f4f6);
             }
             
             .quick-search-result-icon {
                 width: 40px;
                 height: 40px;
                 border-radius: 8px;
-                background: #e5e7eb;
+                background: var(--mac-fill, #e5e7eb);
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                color: #6b7280;
+                color: var(--mac-ink-2, #6b7280);
                 font-weight: 600;
             }
             
@@ -229,33 +265,33 @@ class QuickSearch {
             
             .quick-search-result-title {
                 font-weight: 600;
-                color: #111827;
+                color: var(--mac-ink, #111827);
                 margin-bottom: 4px;
             }
             
             .quick-search-result-subtitle {
                 font-size: 13px;
-                color: #6b7280;
+                color: var(--mac-ink-2, #6b7280);
             }
             
             .quick-search-result-type {
                 font-size: 11px;
                 padding: 4px 8px;
-                background: #e5e7eb;
+                background: var(--mac-fill, #e5e7eb);
                 border-radius: 4px;
-                color: #6b7280;
+                color: var(--mac-ink-2, #6b7280);
             }
             
             .quick-search-empty {
                 padding: 40px 20px;
                 text-align: center;
-                color: #6b7280;
+                color: var(--mac-ink-2, #6b7280);
             }
             
             .quick-search-loading {
                 padding: 40px 20px;
                 text-align: center;
-                color: #6b7280;
+                color: var(--mac-ink-2, #6b7280);
             }
         `;
         document.head.appendChild(style);
@@ -452,7 +488,7 @@ class QuickSearch {
     showError(message) {
         const escapedMessage = this.escapeHtml(message);
         this.resultsContainer.innerHTML = `
-            <div class="quick-search-empty" style="color: #dc2626;">
+            <div class="quick-search-empty" style="color: var(--mac-danger, #dc2626);">
                 <i class="fas fa-exclamation-triangle me-2"></i>
                 ${escapedMessage}
             </div>

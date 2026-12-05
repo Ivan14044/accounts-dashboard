@@ -256,12 +256,12 @@ const dashboardDomCache = (function() {
                         let toastMsg = '';
                         
                         if (created > 0) {
-                            toastMsg += `✅ Добавлено: ${created}`;
+                            toastMsg += `Добавлено: ${created}`;
                         }
                         
                         if (duplicates > 0) {
                             if (toastMsg) toastMsg += '\n';
-                            toastMsg += `⚠️ Пропущено (уже есть в панели): ${duplicates}`;
+                            toastMsg += `Пропущено (уже есть в панели): ${duplicates}`;
                         }
                         
                         if (errorsCount > 0) {
@@ -276,9 +276,9 @@ const dashboardDomCache = (function() {
                                     : errorType === 'Login is required'
                                     ? 'отсутствует логин'
                                     : errorType.toLowerCase();
-                                toastMsg += `❌ Не добавлено (${humanReadable}): ${errorsCount}`;
+                                toastMsg += `Не добавлено (${humanReadable}): ${errorsCount}`;
                             } else {
-                                toastMsg += `❌ Не добавлено из-за ошибок: ${errorsCount}`;
+                                toastMsg += `Не добавлено из-за ошибок: ${errorsCount}`;
                             }
                         }
                         
