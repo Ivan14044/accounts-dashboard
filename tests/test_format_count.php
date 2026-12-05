@@ -73,6 +73,20 @@ foreach ([
     check("{$rel}: использует format_count()", strpos($src, 'format_count(') !== false);
 }
 
+echo "── «Найдено» под таблицей и «Показано … из N» над ней\n";
+// До 05.12.2026 на одном экране стояло «Показано: 50 из 4198» (без
+// разделителя) и «Найдено: 4,198» (запятая). Строк на странице не больше
+// 200 (RequestHandler: 25/50/100/200), поэтому разделитель нужен только итогу.
+foreach (['templates/partials/table/footer.php', 'templates/partials/table/toolbar.php'] as $rel) {
+    $src = (string)file_get_contents($ROOT . '/' . $rel);
+    check("{$rel}: итог через format_count()", preg_match('/id="(foundTotal|foundTotalTop)"><\?= format_count\(/', $src) === 1);
+    check("{$rel}: без number_format()", strpos($src, 'number_format(') === false);
+}
+$refresh = (string)file_get_contents($ROOT . '/assets/js/modules/dashboard-refresh.js');
+check('после обновления таблицы итог пишется так же (toLocaleString(\'ru-RU\'), как карточки)',
+    preg_match('/foundTotalTopEl\.textContent = [^;]*toLocaleString\(\'ru-RU\'\)/', $refresh) === 1
+    && preg_match('/foundTotalEl\.textContent = [^;]*toLocaleString\(\'ru-RU\'\)/', $refresh) === 1);
+
 echo "\n";
 if ($failures > 0) {
     echo "ПРОВАЛ: $failures (пройдено $passed)\n";

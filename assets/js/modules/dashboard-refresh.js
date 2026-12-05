@@ -141,10 +141,11 @@
       const showingOnPageTopEl = byId('showingOnPageTop');
       if (showingOnPageTopEl) showingOnPageTopEl.textContent = String(rowsLen);
       if (filteredTotalNum !== null) {
+        // «4 198», а не «4198» / «4,198» — как сервер (format_count) и карточки
         const foundTotalTopEl = byId('foundTotalTop');
-        if (foundTotalTopEl) foundTotalTopEl.textContent = String(filteredTotalNum);
+        if (foundTotalTopEl) foundTotalTopEl.textContent = filteredTotalNum.toLocaleString('ru-RU');
         const foundTotalEl = document.querySelector('#foundTotal');
-        if (foundTotalEl) foundTotalEl.textContent = String(filteredTotalNum);
+        if (foundTotalEl) foundTotalEl.textContent = filteredTotalNum.toLocaleString('ru-RU');
       }
 
       // Плашка о режиме поиска («показаны похожие» / «только точные»).

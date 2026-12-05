@@ -710,10 +710,69 @@ html.mac-ui .sb :focus-visible {
 }
 
 
+/* ── 5а. Колонка шторкой (уже 1200px, с 05.12.2026) ─────────────────────
+   Та же колонка, что слева на широком экране, выезжает по кнопке в шапке
+   (#sbOpenBtn). Открытость — класс sb-drawer-open на <html>, его ставит
+   modules/sidebar.js. Закрытая шторка — visibility: hidden: её нет ни для
+   Tab, ни для чтения с экрана. Слой: выше нижней панели вкладок телефона
+   (1040, core-touch.css), ниже окон Bootstrap (1055). Размер кнопки под
+   палец даёт её второй класс header-action-btn — здесь размеров нет. */
+html.mac-ui .sb-open { display: none; }
+html.mac-ui .sb-open-i {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (max-width: 1199.98px) {
+  html.mac-ui .sb-open { display: inline-flex; align-items: center; justify-content: center; }
+  html.mac-ui .sb {
+    display: flex;
+    z-index: 1046;
+    top: calc(8px + env(safe-area-inset-top, 0px));
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    left: calc(8px + env(safe-area-inset-left, 0px));
+    width: min(300px, calc(100vw - 48px));
+    transform: translateX(calc(-100% - 24px));
+    visibility: hidden;
+    transition: transform .45s var(--mac-ease-ios), visibility 0s linear .45s;
+  }
+  html.mac-ui.sb-drawer-open .sb {
+    transform: none;
+    visibility: visible;
+    transition: transform .45s var(--mac-ease-ios);
+  }
+  html.mac-ui .sb-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 1045;
+    background: rgba(0, 0, 0, .28);
+    -webkit-tap-highlight-color: transparent;
+    animation: sbScrimIn .25s ease both;
+  }
+  html.mac-ui[data-bs-theme="dark"] .sb-scrim { background: rgba(0, 0, 0, .5); }
+  html.mac-ui.sb-drawer-open,
+  html.mac-ui.sb-drawer-open body { overflow: hidden; }
+}
+@keyframes sbScrimIn { from { opacity: 0; } to { opacity: 1; } }
+/* На телефоне шапка — flex с space-between: без этого кнопка вставала слева,
+   а «Dashboard» уезжал к правому краю */
+@media (max-width: 767.98px) {
+  html.mac-ui .sb-open + .workspace-brand { margin-right: auto; }
+}
+
+
 /* ── 6. Раскладка с колонкой (≥1200px) ─────────────────────────────────── */
 
 @media (min-width: 1200px) {
   html.mac-ui .sb { display: flex; }
+  /* Шире 1200px колонка стоит слева всегда — шторки нет */
+  html.mac-ui .sb-open,
+  html.mac-ui .sb-scrim { display: none !important; }
   html.mac-ui body { padding-left: calc(var(--side-w) + 10px); }
 
   /* Шапке остались профиль, автообновление и настройки — пустая стеклянная
@@ -1012,6 +1071,10 @@ html.mac-ui .sb :focus-visible {
   html.mac-ui body::after { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
+  /* Шторка появляется и исчезает без выезда */
+  html.mac-ui .sb,
+  html.mac-ui.sb-drawer-open .sb { transition: none; }
+  html.mac-ui .sb-scrim { animation: none; }
   html.mac-ui .sb-mag i,
   html.mac-ui .sb-seg-thumb { transition: none; }
   /* Панель выбранных появляется и исчезает без выезда и пружины */

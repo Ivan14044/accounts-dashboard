@@ -188,6 +188,25 @@ $rows = Database::getInstance()->prepare("SELECT * FROM accounts WHERE status = 
   - Стерегут `tests/test_toolbar_dock.php` (группы, порядок, id, правила
     вида), `tests/test_sidebar_model.php` и `tests/sidebar.test.cjs`
     (заголовок), `tests/test_sidebar_markup.php` (связка шаблона и модуля).
+- **Колонка шторкой уже 1200px** (шаг 3, с 05.12.2026).
+  - Кнопка `#sbOpenBtn` — первой в `partials/dashboard/header.php`, классы
+    `header-action-btn sb-open` (размер под палец — от первого, из
+    `core-touch.css`). Затемнение `#sbScrim` — сразу после `</aside>` в
+    `partials/dashboard/sidebar.php`.
+  - Вид — раздел 5а `core-mac.css`: та же `.sb`, но `transform` за левый
+    край и `visibility: hidden` (вне Tab и чтения с экрана); открытость —
+    класс `sb-drawer-open` на `<html>`. Слой 1046: выше нижней панели
+    вкладок (1040), ниже окон Bootstrap (1055). Размеров кнопки в
+    `core-mac.css` нет — их запрещает `test_mobile_touch_layer.php` вне
+    правил колонки (`.sb*`).
+  - Поведение — раздел «Шторка» в `modules/sidebar.js`: открытая шторка —
+    окно (`role="dialog"`, `aria-modal`), Tab по кругу внутри, Esc и
+    затемнение закрывают с возвратом фокуса, выбор статуса закрывает и
+    прокручивает к `.toolbar` (если таблица не на виду). При расширении
+    окна до 1200px шторка закрывается сама (`matchMedia`). Наружу —
+    `DashboardSidebar.openDrawer/closeDrawer`.
+  - Стережёт `tests/test_sidebar_drawer.php`; поведение проверено на стенде
+    (1024, 375, клавиатура, тёмная тема).
 
 ## JavaScript модули
 

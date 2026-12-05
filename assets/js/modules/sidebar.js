@@ -18,7 +18,10 @@
  *   - заголовок «где я» над таблицей (#viewTitle, #viewCaption): что выбрано
  *     и сколько в этом аккаунтов, как имя ящика в «Почте». При загрузке его
  *     рисует сервер (SidebarModel::viewTitle), здесь — после обновления
- *     таблицы и «Назад» в браузере.
+ *     таблицы и «Назад» в браузере;
+ *   - шторка уже 1200px (с 05.12.2026): кнопка #sbOpenBtn в шапке открывает
+ *     колонку слева поверх страницы, Esc / затемнение / выбор статуса
+ *     закрывают. После выбора статуса страница прокручивается к таблице.
  *
  * Чего здесь осознанно НЕТ:
  *   - своих чисел: числа в колонке обновляет DashboardStatusFilter.updateCounts
@@ -262,6 +265,7 @@
     statusButtons().forEach(function (b) { b.removeAttribute('aria-current'); });
     e.currentTarget.setAttribute('aria-current', 'page');
     f.clearStatuses();
+    closeDrawerAndRevealTable();
   }
 
   // ── Закреплённые ──────────────────────────────────────────────────────
@@ -335,6 +339,127 @@
       var count = btn.querySelector('.sb-count');
       btn.insertBefore(badge, count);
     });
+  }
+
+  // ── Шторка (уже 1200px) ───────────────────────────────────────────────
+  // Шире 1200px колонка стоит слева всегда; уже — выезжает по кнопке в шапке.
+  // Открытость — класс sb-drawer-open на <html> (вид — core-mac.css, 5а).
+  // Пока шторка открыта, она — окно: aria-modal, Tab ходит по кругу внутри,
+  // Esc и щелчок по затемнению закрывают, фокус возвращается на кнопку.
+
+  var wideMq = null;
+  var openBtn = null;
+  var scrim = null;
+  var focusBeforeDrawer = null;
+
+  function isDrawerOpen() {
+    return document.documentElement.classList.contains('sb-drawer-open');
+  }
+
+  function isDrawerMode() {
+    return !(wideMq && wideMq.matches);
+  }
+
+  /** То, куда можно попасть по Tab внутри шторки, по порядку. */
+  function drawerFocusables() {
+    return Array.prototype.filter.call(
+      root.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), [tabindex]'),
+      function (el) { return el.tabIndex >= 0 && el.getClientRects().length > 0; }
+    );
+  }
+
+  /**
+   * Открыть/закрыть шторку. На широком экране открыть нельзя — там колонка и так видна.
+   * @param {boolean} open
+   * @param {{restoreFocus?: boolean}} [opts] restoreFocus: false — не возвращать фокус на кнопку
+   *        (экран расширился, или после выбора статуса фокус уводим к таблице)
+   */
+  function setDrawer(open, opts) {
+    if (!root) return;
+    if (open && !isDrawerMode()) open = false;
+    if (open === isDrawerOpen()) return;
+    document.documentElement.classList.toggle('sb-drawer-open', open);
+    if (openBtn) openBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (scrim) scrim.hidden = !open;
+    if (open) {
+      root.setAttribute('role', 'dialog');
+      root.setAttribute('aria-modal', 'true');
+      focusBeforeDrawer = document.activeElement;
+      var target = root.querySelector('.sb-status[aria-current="true"]')
+        || root.querySelector('#sbAll[aria-current]')
+        || drawerFocusables()[0];
+      if (target) target.focus();
+      return;
+    }
+    root.removeAttribute('role');
+    root.removeAttribute('aria-modal');
+    var back = focusBeforeDrawer;
+    focusBeforeDrawer = null;
+    if (opts && opts.restoreFocus === false) return;
+    if (back && typeof back.focus === 'function' && document.contains(back)) back.focus();
+    else if (openBtn) openBtn.focus();
+  }
+
+  function openDrawer() { setDrawer(true); }
+  function closeDrawer(opts) { setDrawer(false, opts); }
+
+  /**
+   * После выбора статуса в шторке: закрыть её и показать таблицу. Уже 1200px
+   * над таблицей карточки и фильтры, и без прокрутки выбор было бы не видно.
+   */
+  function closeDrawerAndRevealTable() {
+    if (!isDrawerOpen()) return;
+    closeDrawer({ restoreFocus: false });
+    if (openBtn) openBtn.focus({ preventScroll: true });
+    var bar = document.querySelector('.toolbar');
+    if (!bar) return;
+    var header = document.querySelector('.workspace-header');
+    var stuck = header && window.getComputedStyle(header).position === 'sticky';
+    var offset = stuck ? header.getBoundingClientRect().height : 0;
+    var top = bar.getBoundingClientRect().top;
+    if (top >= offset && top < window.innerHeight * 0.5) return; // таблица и так на виду
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: Math.max(0, top + window.pageYOffset - offset - 8), behavior: reduce ? 'auto' : 'smooth' });
+  }
+
+  function onDrawerKey(e) {
+    if (!isDrawerOpen()) return;
+    if (e.key === 'Escape') {
+      // Открыт выбор таблицы внутри колонки — Esc закрывает сначала его (Bootstrap)
+      if (root.querySelector('.dropdown-menu.show')) return;
+      e.preventDefault();
+      closeDrawer();
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    var items = drawerFocusables();
+    if (!items.length) return;
+    var first = items[0];
+    var last = items[items.length - 1];
+    var inside = root.contains(document.activeElement);
+    if (e.shiftKey && (document.activeElement === first || !inside)) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && (document.activeElement === last || !inside)) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+
+  function initDrawer() {
+    openBtn = document.getElementById('sbOpenBtn');
+    scrim = document.getElementById('sbScrim');
+    if (window.matchMedia) {
+      wideMq = window.matchMedia('(min-width: 1200px)');
+      var onWide = function () { if (!isDrawerMode()) closeDrawer({ restoreFocus: false }); };
+      if (typeof wideMq.addEventListener === 'function') wideMq.addEventListener('change', onWide);
+      else if (typeof wideMq.addListener === 'function') wideMq.addListener(onWide); // Safari < 14
+    }
+    if (openBtn) {
+      openBtn.addEventListener('click', function () { setDrawer(!isDrawerOpen()); });
+    }
+    if (scrim) scrim.addEventListener('click', function () { closeDrawer(); });
+    document.addEventListener('keydown', onDrawerKey);
   }
 
   // ── Тема ──────────────────────────────────────────────────────────────
@@ -424,7 +549,7 @@
         return;
       }
       var st = e.target.closest('.sb-status');
-      if (st) { onStatusClick(st); return; }
+      if (st) { onStatusClick(st); closeDrawerAndRevealTable(); return; }
       var mode = e.target.closest('.sb-seg [data-theme-mode]');
       if (mode && window.DashboardTheme) window.DashboardTheme.setMode(mode.getAttribute('data-theme-mode'));
     });
@@ -449,11 +574,14 @@
     if (sc && typeof sc.changes === 'function') lastChanges = sc.changes();
     renderPinned(); // заодно значки и подсветка
     syncTheme();
+    initDrawer();
   }
 
   window.DashboardSidebar = {
     init: init,
     update: update,
+    openDrawer: openDrawer,
+    closeDrawer: closeDrawer,
     logic: { shares: shares, activeFrom: activeFrom, formatCount: formatCount, formatDelta: formatDelta, viewTitle: viewTitle, countCaption: countCaption }
   };
 })();
