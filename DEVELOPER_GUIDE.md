@@ -256,7 +256,12 @@ $rows = Database::getInstance()->prepare("SELECT * FROM accounts WHERE status = 
     `status-count`), значки — событие `dashboard:status-changes` из
     `status-changes.js`, подсветка — по адресу после `onAfterRefresh`.
     `DashboardSidebar.update(byStatus, total)` из `applyStatsToDom()`
-    пересчитывает полоски. Стерегут `tests/sidebar.test.cjs`,
+    пересчитывает полоски. Что делает щелчок по статусу или папке, решает
+    чистая `logic.clickIntent(selected, target, detail, shownCurrent)`
+    (с 06.12.2026): выбрано ровно то, что щелчок выбрал бы, — снять выбор
+    (`clearFromSidebar()` → тот же `clearStatuses()`, что у «Аккаунты»),
+    иначе «только это»; второй щелчок двойного (`detail ≥ 2`) — ничего.
+    Стерегут `tests/sidebar.test.cjs`,
     `tests/test_sidebar_model.php`, `tests/test_sidebar_markup.php`.
   - **Папки статусов** (с 06.12.2026, дизайн —
     `docs/superpowers/specs/2026-12-06-status-folders-design.md`).

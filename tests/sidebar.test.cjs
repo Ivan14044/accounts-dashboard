@@ -134,3 +134,74 @@ test('адрес главной: старый фильтр по статусу �
     'index.php?table=t&status%5B%5D=a&status%5B%5D=b%20c', 'папка — все её статусы, пустой пропускается');
   assert.equal(l.homeHref('index.php?%E0%A4%A=1', 'x'), 'index.php?%E0%A4%A=1&status%5B%5D=x', 'битая кодировка в адресе');
 });
+
+// ── Повторный щелчок снимает выбор (с 06.12.2026) ─────────────────────────
+// Владелец: «если я ещё раз нажму на этот статус, то чтобы этот статус
+// убрался». Раньше второй щелчок по выбранному статусу ничего не делал, а
+// вернуться ко всем можно было только через «Аккаунты» наверху колонки —
+// при ~180 статусах она уезжает за край. Снимаем выбор, только если выбрано
+// РОВНО то, что щелчок и так выбрал бы: статус, выбранный в списке «Статус»
+// вместе с другими, по щелчку остаётся единственным, как раньше.
+
+test('повторный щелчок по единственному выбранному статусу снимает выбор', () => {
+  const l = logic();
+  assert.equal(typeof l.clickIntent, 'function', 'нужен logic.clickIntent');
+  const sel = (statuses, empty) => l.activeFrom(statuses, !!empty).selected;
+  assert.equal(l.clickIntent(sel([]), ['sold'], 1), 'select', 'ничего не выбрано — выбрать');
+  assert.equal(l.clickIntent(sel(['ban']), ['sold'], 1), 'select', 'выбран другой — перейти на этот');
+  assert.equal(l.clickIntent(sel(['sold']), ['sold'], 1), 'clear', 'выбран только он — снять');
+  assert.equal(l.clickIntent(sel(['sold']), ['sold'], 0), 'clear', 'Enter/пробел (detail 0) — так же');
+  assert.equal(l.clickIntent(sel([], true), [''], 1), 'clear', '«Без статуса» — так же');
+  assert.equal(l.clickIntent(sel(['sold'], true), ['sold'], 1), 'select',
+    'выбран он и «Без статуса» — оставить только его, а не снимать всё');
+});
+
+test('статус, выбранный в списке «Статус» вместе с другими, по щелчку остаётся единственным', () => {
+  const l = logic();
+  const sel = l.activeFrom(['sold', 'ban', 'used'], false).selected;
+  assert.equal(l.clickIntent(sel, ['sold'], 1), 'select');
+});
+
+test('папка: щелчок по папке, выбранной целиком, снимает выбор; иначе выбирает её', () => {
+  const l = logic();
+  const sel = (statuses) => l.activeFrom(statuses, false).selected;
+  assert.equal(l.clickIntent(sel([]), ['a', 'b'], 1), 'select');
+  assert.equal(l.clickIntent(sel(['b', 'a']), ['a', 'b'], 1), 'clear', 'порядок не важен');
+  assert.equal(l.clickIntent(sel(['a']), ['a', 'b'], 1), 'select', 'выбран один статус папки — выбрать всю');
+  assert.equal(l.clickIntent(sel(['a', 'b', 'c']), ['a', 'b'], 1), 'select', 'выбрано больше папки — выбрать только её');
+  assert.equal(l.clickIntent(sel(['a']), ['a', 'b'], 1, true), 'clear',
+    'папка подсвечена как выбранная целиком (опустевший статус не в счёт) — снять');
+  assert.equal(l.clickIntent(sel(['a']), ['a', 'a'], 1), 'clear', 'повторы в списке не мешают');
+});
+
+test('двойной щелчок не сбрасывает только что сделанный выбор', () => {
+  const l = logic();
+  const sel = l.activeFrom(['sold'], false).selected;
+  // Первый щелчок двойного выбрал статус, второй (detail 2) пришёл, когда он уже выбран
+  assert.equal(l.clickIntent(sel, ['sold'], 2), 'none');
+  assert.equal(l.clickIntent(sel, ['sold'], 3), 'none', 'тройной — тоже');
+  // Двойной по уже выбранному: первый снял, второй снова выбирает — итог «выбран»
+  assert.equal(l.clickIntent(l.activeFrom([], false).selected, ['sold'], 2), 'select');
+});
+
+test('мусор не роняет: пустая цель — выбрать (как раньше), без выбора — выбрать', () => {
+  const l = logic();
+  assert.equal(l.clickIntent({}, [], 1), 'select');
+  assert.equal(l.clickIntent(null, ['sold'], 1), 'select');
+  assert.equal(l.clickIntent({ sold: true }, null, 1), 'select');
+  assert.equal(l.clickIntent({ sold: true }, ['sold'], undefined), 'clear');
+});
+
+test('щелчок по строке и по папке идёт через clickIntent, снятие — как «Аккаунты»', () => {
+  const code = fs.readFileSync('assets/js/modules/sidebar.js', 'utf8');
+  const body = (name) => {
+    const at = code.indexOf('function ' + name + '(');
+    assert.ok(at !== -1, 'нет функции ' + name);
+    return code.slice(at, code.indexOf('\n  }\n', at));
+  };
+  assert.match(body('onStatusClick'), /clickIntent\(/, 'строка статуса решает через clickIntent');
+  assert.match(body('onFolderClick'), /clickIntent\(/, 'папка решает через clickIntent');
+  assert.match(body('clearFromSidebar'), /clearStatuses\(\)/, 'снятие — тем же clearStatuses, что «Аккаунты»');
+  assert.match(code, /onStatusClick\(st,\s*e\.detail\)/, 'в щелчок передаётся detail (двойной щелчок)');
+  assert.match(code, /onFolderClick\(fold, .*, e\.detail\)/, 'в папку передаётся detail');
+});
