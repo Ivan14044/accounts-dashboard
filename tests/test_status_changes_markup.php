@@ -70,15 +70,16 @@ check('без чисел страница не падает и отдаёт пу
 echo "── Разметка и модуль\n";
 $template = src('templates/dashboard.php');
 $module   = src('assets/js/modules/status-changes.js');
+// С 06.12.2026 строки «С прошлого просмотра … изменились N статусов» и кнопки
+// «Отметить просмотренным» нет — владелец: «они просто занимают лишнее
+// пространство». Значки «+12 / −3» у статусов (колонка, карточки) остались.
 foreach (['statusChanges', 'statusChangesText', 'statusChangesSeen'] as $id) {
-    check("в шаблоне есть #{$id}", substr_count($template, 'id="' . $id . '"') === 1);
-    check("модуль ищет #{$id}", strpos($module, "getElementById('" . $id . "')") !== false);
+    check("в шаблоне нет #{$id}", strpos($template, 'id="' . $id . '"') === false);
+    check("модуль не ищет #{$id}", strpos($module, "'" . $id . "'") === false);
 }
-check('строка скрыта до запуска модуля', preg_match('/id="statusChanges"[^>]*\bhidden\b/', $template) === 1);
-check('строка объявляется читалке экрана', preg_match('/id="statusChanges"[^>]*aria-live="polite"/', $template) === 1);
-check('строка стоит перед карточками',
-    strpos($template, 'id="statusChanges"') !== false
-    && strpos($template, 'id="statusChanges"') < strpos($template, "partials/dashboard/stats-cards.php"));
+check('в шаблоне нет «Отметить просмотренным»', strpos($template, 'Отметить просмотренным') === false);
+check('значки по-прежнему уходят в колонку (событие dashboard:status-changes)',
+    strpos($module, "'dashboard:status-changes'") !== false);
 check('модуль без innerHTML', strpos($module, 'innerHTML') === false);
 check('модуль берёт числа со страницы, а не с экрана', strpos($module, 'cfg.statusCounts') !== false);
 
@@ -90,12 +91,14 @@ check('значок встаёт в строку с числом (.stat-value-ro
     && preg_match('/^\.stat-value-row\s*\{[^}]*display\s*:\s*flex/m', $css) === 1);
 check('строку с числом прижимает к низу карточки она сама, а не число',
     strpos($css, '.stats-grid .stat-card[data-status] .stat-value-row { margin-top: auto; }') !== false);
-// [data-bs-theme="dark"] .btn (core-dark.css) рисовал ссылке рамку и серую плашку
-check('ссылка «Отметить просмотренным» сильнее общего правила кнопок тёмной темы',
-    preg_match('/\.status-changes \.btn\.status-changes-seen\s*\{[^}]*background\s*:\s*transparent[^}]*\}/s', $css) === 1
-    || preg_match('/\.status-changes \.btn\.status-changes-seen\s*\{[^}]*border\s*:\s*0/s', $css) === 1);
-check('после «Отметить просмотренным» фокус не теряется',
-    strpos($module, "getElementById('statsRow')") !== false && strpos($module, '.focus(') !== false);
+check('стилей убранной строки нет', strpos($css, '.status-changes') === false);
+// Число всех аккаунтов при колонке (от 1200px) уже стоит в заголовке «где я»
+// (#viewCaption), карточка его повторяла. Ниже 1200px заголовок числа не
+// показывает — там карточка остаётся единственным местом с общим числом.
+$mac = src('assets/css/core-mac.css');
+check('«Всего аккаунтов» прячется там же, где карточки статусов (колонка от 1200px)',
+    preg_match('~#statsRow \.stat-card\[data-card\^="status:"\]\s*\{ display: none !important; \}\s*'
+        . '(?:/\*.*?\*/\s*)?html\.mac-ui #statsRow \.stat-card\[data-card="total"\]\s*\{ display: none !important; \}~s', $mac) === 1);
 
 echo "── Подключение\n";
 require_once $ROOT . '/includes/AssetBundles.php';

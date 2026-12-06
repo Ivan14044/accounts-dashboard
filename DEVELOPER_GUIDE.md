@@ -131,8 +131,10 @@ $rows = Database::getInstance()->prepare("SELECT * FROM accounts WHERE status = 
   заменяет `DashboardSelection` целиком. Ничего не пишет в базу. Стерегут
   `tests/test_pasted_list_matcher.php`, `tests/test_find_by_list_markup.php`,
   `tests/integration_find_by_list_mysql.php`.
-- **«Что изменилось с прошлого просмотра»** (`assets/js/modules/status-changes.js`,
-  строка `#statusChanges` в `templates/dashboard.php`). У сервера ничего не
+- **«Что изменилось с прошлого просмотра»** (`assets/js/modules/status-changes.js`:
+  значки на карточках статусов и событие `dashboard:status-changes` для
+  колонки; строки-сводки `#statusChanges` с кнопкой «Отметить
+  просмотренным» с 06.12.2026 нет — просьба владельца). У сервера ничего не
   спрашивает. Первые числа — `window.__DASHBOARD_CONFIG__.statusCounts` и
   `totalAll` (`config-script.php`, тот же `byStatus`, что у карточек: вся
   таблица без фильтра; отдаётся объектом, иначе статусы «0», «1» стали бы
