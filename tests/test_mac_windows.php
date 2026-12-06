@@ -240,8 +240,8 @@ foreach (array('assets/js/modules/custom-cards.js', 'assets/js/dashboard-init.js
 check('своя карточка и правка её названия — без синего и фиолетового по умолчанию',
     $blue === array(), implode(' | ', $blue));
 check('цвет новой карточки задан в одном месте и он из палитры (акцент светлой темы)',
-    (bool)preg_match('~DEFAULT_CARD_COLOR\s*=\s*\'#a65f36\'~', src('assets/js/modules/custom-cards.js'))
-    && (bool)preg_match('~id="customCardColor"[^>]*value="#a65f36"~', $main));
+    (bool)preg_match('~DEFAULT_CARD_COLOR\s*=\s*\'#b35d27\'~', src('assets/js/modules/custom-cards.js'))
+    && (bool)preg_match('~id="customCardColor"[^>]*value="#b35d27"~', $main));
 check('в форме своей карточки цвет по умолчанию — не синий',
     strpos($main, 'id="customCardColor"') !== false
     && !preg_match('~id="customCardColor"[^>]*value="#3b82f6"|value="#3b82f6"[^>]*id="customCardColor"~i', $main));

@@ -19,7 +19,9 @@ class RequestHandler {
         'pharma_from', 'pharma_to', 'friends_from', 'friends_to',
         'year_created_from', 'year_created_to',
         'fp_year_from', 'fp_year_to',
-        'bm_status'
+        'bm_status',
+        // С 06.12.2026: без него countActiveFilters() не видел «Только избранные»
+        'favorites_only'
     ];
 
     /**
@@ -129,8 +131,12 @@ class RequestHandler {
         }
         
         // Булевы фильтры "не пустое"
+        // favorites_only — с 06.12.2026: чип у него был всегда, а в счёт он не
+        // входил — блок «Активные фильтры» не получал has-filters, значок
+        // числа фильтров показывал 0 (tests/test_active_filters_section.php).
         $boolFilters = ['has_email', 'has_two_fa', 'has_token', 'has_avatar',
-                       'has_cover', 'has_password', 'has_fan_page', 'has_passkey', 'full_filled'];
+                       'has_cover', 'has_password', 'has_fan_page', 'has_passkey', 'full_filled',
+                       'favorites_only'];
         foreach ($boolFilters as $key) {
             if (!empty($filterParams[$key])) {
                 $count++;

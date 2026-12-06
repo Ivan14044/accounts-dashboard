@@ -27,7 +27,7 @@
     <!-- Активные фильтры (Chips) -->
     <div class="active-filters-section <?= $activeFiltersCount > 0 ? 'has-filters' : '' ?>" id="activeFiltersSection">
       <div class="active-filters-header">
-        <div class="active-filters-label">Активные фильтры <span id="resultsFeedback" role="status" aria-live="polite"></span></div>
+        <div class="active-filters-label">Активные фильтры</div>
         <button type="button" class="btn btn-sm btn-outline-danger active-filters-reset-btn" id="resetAllFiltersBtn"
                 style="<?= $activeFiltersCount > 0 ? '' : 'visibility:hidden' ?>"
                 title="Сбросить все фильтры">
@@ -256,6 +256,14 @@
         <?php endif; ?>
       </div>
     </div>
+
+    <?php /* Объявление «обновляем / обновлено / не удалось» для экранного диктора.
+             Жило внутри подписи «Активные фильтры», и с тех пор как пустой блок
+             прячется целиком (06.12.2026), ошибка обновления пропала бы вместе с
+             ним. Теперь отдельно: обычные объявления невидимы глазу (их и так
+             видно по таблице), ошибка — видна строкой (класс is-error ставит
+             modules/dashboard-refresh.js). */ ?>
+    <p class="results-feedback" id="resultsFeedback" role="status" aria-live="polite"></p>
 
     <!-- Тело фильтров -->
     <div id="filtersBody" class="collapse show">

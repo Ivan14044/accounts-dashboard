@@ -746,11 +746,13 @@ $pageTableQuery = $pageTable !== 'accounts' ? '?table=' . urlencode($pageTable) 
   <script src="assets/js/modules/sidebar.js?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>"></script>
   <script src="assets/js/modules/sidebar-folders.js?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>"></script>
   <script src="assets/js/list-refresh.js?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>"></script>
+  <script src="assets/js/modules/window-motion.js?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>"></script>
   <script src="assets/js/trash.js?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>"></script>
   <script>
-    // На главной колонку запускает dashboard-main.js; здесь — сам шаблон
+    // На главной колонку и плавность окон запускает dashboard-main.js; здесь — сам шаблон
     document.addEventListener('DOMContentLoaded', function () {
       if (window.DashboardSidebar) window.DashboardSidebar.init();
+      if (window.DashboardWindowMotion) window.DashboardWindowMotion.init();
     });
   </script>
 </body>

@@ -630,6 +630,8 @@ body { -webkit-tap-highlight-color: transparent; }
    фильтр) — такой сдвиг браузер и пользователь ожидают. Класс has-filters
    ставит/снимает filters-modern.js.
    ============================================================ */
+/* С 06.12.2026 пустой блок спрятан на любой ширине (core-plugins.css);
+   здесь — страховка для телефона от правил с display: block посильнее. */
 @media (max-width: 767.98px) {
   .active-filters-section:not(.has-filters) { display: none !important; }
 }

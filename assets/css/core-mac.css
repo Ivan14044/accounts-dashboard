@@ -74,7 +74,7 @@ html.mac-ui {
   --bg-active: rgba(0, 0, 0, 0.06);
   --primary-tint: rgba(0, 0, 0, 0.05);
   --primary-tint-strong: rgba(0, 0, 0, 0.09);
-  --shadow-focus: 0 0 0 3px rgba(166, 95, 54, 0.28);
+  --shadow-focus: 0 0 0 3px rgba(179, 93, 39, 0.28);
 
   /* Акцент — оранжевый (с 05.12.2026, просьба владельца «чтобы переключатели
      сочетались с оранжевым»). Им красится всё «включённое» и «главное»:
@@ -90,14 +90,18 @@ html.mac-ui {
      по OKLCH 0,156 / 0,147) — на тёмном листе он светился. Теперь
      ~0,09–0,11: всё ещё оранжевый, но «терракота», а не неон. Ниже 0,07
      он становится бежевым и сливается со статусом «песочный».
-     Светлая тема: #a65f36 — белая надпись на нём 4,87:1, на наведении
-     (#93532e) — 5,97:1.
+     ЧУТЬ ЯРЧЕ (06.12.2026, владелец: «немного более ярко насыщенными»).
+     Насыщенность ~0,13 — посередине между «терракотой» (0,09–0,11) и
+     первым, «кислотным» вариантом (0,147–0,156). Оттенок и читаемость
+     надписей сохранены.
+     Светлая тема: #b35d27 — белая надпись на нём 4,65:1, на наведении
+     (#a04f1a) — 5,79:1; сам акцент на белом листе — 4,65:1.
      Стережёт tests/test_mac_palette.php. */
-  --mac-accent: #a65f36;
-  --mac-accent-hover: #93532e;
+  --mac-accent: #b35d27;
+  --mac-accent-hover: #a04f1a;
   --mac-accent-ink: #ffffff;
-  --mac-accent-soft: rgba(166, 95, 54, 0.1);
-  --mac-accent-line: rgba(166, 95, 54, 0.36);
+  --mac-accent-soft: rgba(179, 93, 39, 0.1);
+  --mac-accent-line: rgba(179, 93, 39, 0.36);
   /* Выбранная строка — СПЛОШНОЙ цвет: залипающие ячейки (галочка, кнопки
      справа) обязаны закрывать текст, уезжающий под них при прокрутке. */
   --mac-row-sel: color-mix(in srgb, var(--mac-accent) 9%, var(--mac-surface));
@@ -144,6 +148,11 @@ html.mac-ui {
      непрозрачный — в окнах формы и длинный текст, стекло там мешает читать;
      глубину даёт размытая страница под затемнением. */
   --mac-win: #ffffff;
+  /* Стекло листа окна (с 06.12.2026, просьба владельца: «в этой форме я не
+     вижу эффекта жидкого стекла»). Плотное — 82 %: в окнах формы и длинный
+     текст, сквозь лист видно только размытое пятно страницы, не буквы.
+     Уже 576px окно — шторка снизу, там лист сплошной (--mac-win). */
+  --mac-win-glass: rgba(255, 255, 255, 0.74);
   --mac-win-hi: rgba(255, 255, 255, 0.9);
   --mac-win-edge: rgba(0, 0, 0, 0.1);
   --mac-win-sh: rgba(40, 32, 24, 0.34);
@@ -287,19 +296,20 @@ html.mac-ui[data-bs-theme="dark"] {
   --bg-active: rgba(255, 255, 255, 0.08);
   --primary-tint: rgba(255, 255, 255, 0.07);
   --primary-tint-strong: rgba(255, 255, 255, 0.12);
-  --shadow-focus: 0 0 0 3px rgba(212, 151, 107, 0.36);
+  --shadow-focus: 0 0 0 3px rgba(228, 143, 79, 0.36);
   --glass-bg: rgba(20, 20, 22, 0.62);
 
   /* Акцент тёмной темы — приглушённый оранжевый («терракота») того же
      оттенка, что свечение обоев; светлее, чем в светлой теме, чтобы читаться на
-     тёмном листе. Надпись на нём ТЁМНАЯ: белая на #d4976b даёт 2,5:1 и не
-     читается, тёмная — 6,8:1 (на наведении #dca37a — 7,7:1). На листе
-     (#141416) акцент — 7,4:1. */
-  --mac-accent: #d4976b;
-  --mac-accent-hover: #dca37a;
+     тёмном листе. Надпись на нём ТЁМНАЯ: белая на #e48f4f даёт 2,5:1 и не
+     читается, тёмная — 6,7:1 (на наведении #eb9c62 — 7,6:1). На листе
+     (#141416) акцент — 7,3:1. С 06.12.2026 чуть ярче (насыщенность
+     0,094 → 0,13 при той же светлоте) — см. светлую тему. */
+  --mac-accent: #e48f4f;
+  --mac-accent-hover: #eb9c62;
   --mac-accent-ink: #1d1d1f;
-  --mac-accent-soft: rgba(212, 151, 107, 0.12);
-  --mac-accent-line: rgba(212, 151, 107, 0.36);
+  --mac-accent-soft: rgba(228, 143, 79, 0.12);
+  --mac-accent-line: rgba(228, 143, 79, 0.36);
   --mac-row-sel: color-mix(in srgb, var(--mac-accent) 12%, var(--mac-surface));
 
   --mac-wall: #09090a;
@@ -325,6 +335,7 @@ html.mac-ui[data-bs-theme="dark"] {
   --mac-danger-line: rgba(228, 124, 117, 0.34);
   --mac-warn: #dbb06b;
   --mac-win: #1c1c1f;
+  --mac-win-glass: rgba(28, 28, 31, 0.66);
   --mac-win-hi: rgba(255, 255, 255, 0.09);
   --mac-win-edge: rgba(0, 0, 0, 0.7);
   --mac-win-sh: rgba(0, 0, 0, 0.72);
@@ -566,7 +577,7 @@ html.mac-ui {
   --bs-link-color-rgb: 29, 29, 31;
   --bs-link-hover-color: #3a3a3c;
   --bs-link-hover-color-rgb: 58, 58, 60;
-  --bs-focus-ring-color: rgba(166, 95, 54, .3);
+  --bs-focus-ring-color: rgba(179, 93, 39, .3);
 }
 html.mac-ui[data-bs-theme="dark"] {
   --bs-primary: #f2f2f4;
@@ -575,7 +586,7 @@ html.mac-ui[data-bs-theme="dark"] {
   --bs-link-color-rgb: 229, 229, 234;
   --bs-link-hover-color: #ffffff;
   --bs-link-hover-color-rgb: 255, 255, 255;
-  --bs-focus-ring-color: rgba(212, 151, 107, .4);
+  --bs-focus-ring-color: rgba(228, 143, 79, .4);
 }
 /* Текущий пункт выпадающего списка — серая плашка, как в меню macOS без акцента */
 html.mac-ui .dropdown-menu {
@@ -752,6 +763,24 @@ html.mac-ui .btn-outline-success:hover:not(:disabled) {
    (core-plugins.css), потом графитом/белым; ореол при наведении оставался
    зелёным rgba(5,150,105) в обеих темах. */
 html.mac-ui .toggle-switch input:checked + .toggle-switch-slider { background: var(--mac-accent); }
+/* Кружок ехал рывком (06.12.2026, владелец: «переключатели резко
+   переключаются»): общий --transition-normal перечисляет только цвета и
+   прозрачность, transform в нём нет — фон плавно менялся, а кружок
+   телепортировался. Замер на стенде: transform кружка 14px уже в первом
+   кадре после щелчка. */
+html.mac-ui .toggle-switch-slider {
+  transition: background-color .22s ease, box-shadow .22s ease;
+}
+html.mac-ui .toggle-switch-slider::before {
+  transition: transform .26s cubic-bezier(.3, .7, .4, 1);
+  will-change: transform;
+}
+html.mac-ui .toggle-switch-wrapper {
+  transition: background-color .22s ease, border-color .22s ease;
+}
+html.mac-ui .toggle-switch-wrapper .toggle-switch-icon {
+  transition: color .22s ease;
+}
 html.mac-ui .toggle-switch-slider:hover { box-shadow: 0 0 0 4px var(--mac-accent-soft); }
 html.mac-ui .toggle-switch input:focus-visible + .toggle-switch-slider { outline-color: var(--mac-accent); }
 html.mac-ui .toggle-switch-wrapper.active,
@@ -1512,13 +1541,43 @@ html.mac-ui .sb-open-i {
      ширину: auto-fit раздувал 1–3 оставшиеся до края экрана */
   html.mac-ui #statsRow.stats-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); }
 
+  /* Ряд карточек без единой видимой карточки (статусы и «Всего» спрятаны
+     выше, своих карточек нет) — без своего отступа: иначе между заголовком и
+     фильтрами стояли два пустых промежутка подряд (замер: 32px вместо 16). */
+  html.mac-ui #statsRow.stats-grid:not(:has(> .stat-card:not([data-card^="status:"]):not([data-card="total"]):not(.hidden):not([hidden]))) { margin-bottom: 0; }
+
+  /* ── Заголовок и шапка — одна полоса (06.12.2026) ──
+     Владелец: «вверху много пустого пространства… „Все аккаунты“ и справа
+     настройки — одной полоской». Шапка справа держит профиль, обновление и
+     настройки, слева у неё пусто; заголовок стоял отдельной строкой ниже
+     (верх фильтров — 143px на 1440×900). Заголовок поднимается в левую
+     половину шапки: та же высота, кнопки справа на месте. Отрицательный
+     отступ — ровно высота шапки (56px: кнопки 36 + её отступы 4+4 и
+     ещё 12 у профиля), поэтому вёрстка шапки не меняется ни на одной
+     ширине; уже 1200px заголовок стоит, как раньше, под шапкой.
+     max-width оставляет место кнопкам справа, иначе длинное название
+     папки легло бы под них (щелчки по кнопкам заголовок не перехватывает:
+     он кончается раньше). */
+  html.mac-ui .workspace-intro {
+    position: relative;
+    z-index: 1;
+    width: fit-content;
+    max-width: calc(100% - 440px);
+    min-height: 56px;
+    margin-top: -56px;
+    margin-bottom: 12px;
+    align-items: center;
+  }
+  html.mac-ui .workspace-intro > div { min-width: 0; }
+  html.mac-ui .workspace-intro h1 { font-size: 26px; min-width: 0; }
+
   /* ── Заголовок «где я» вместо «Аккаунты / Рабочее пространство» ── */
   html.mac-ui .workspace-intro .wt-default,
   html.mac-ui .workspace-intro .workspace-description { display: none; }
   html.mac-ui .workspace-intro .wt-view { display: inline; }
   html.mac-ui #viewTitle {
     display: inline-block;
-    max-width: min(52vw, 720px);
+    max-width: min(40vw, 640px);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1843,6 +1902,114 @@ html.mac-ui .modal-content {
   html.mac-ui .btn-close { background-size: .68em; }
 }
 
+/* 9.2а Жидкое стекло листа и плавное появление окна (с 06.12.2026).
+   Владелец: окно смены статуса «появляется резко» и «не вижу эффекта жидкого
+   стекла». Только от 576px — уже окно становится шторкой снизу со своим
+   выездом и «ручкой» в ::before (core-touch.css).
+
+   Стекло — на ::before, а не на самом листе: backdrop-filter делает элемент
+   рамкой отсчёта для position: fixed потомков (CLAUDE.md, «Поломки после
+   стекла») — выпадающие списки внутри окна уехали бы.
+
+   Почему окно больше не «тает» целиком (opacity у .modal). Предок с
+   opacity < 1 отрезает backdrop-filter от страницы: всё время, пока окно
+   проявлялось, стекло было бы прозрачным без размытия, а в конце рывком
+   размывалось. Поэтому .modal стоит непрозрачным, а проявляются лист
+   (::before, кромка) и содержимое по отдельности; размер — transform у
+   .modal-dialog. Закрытие: Bootstrap ждёт столько, сколько длится переход
+   у .modal, — переход visibility с задержкой .2s даёт ему эти 200 мс, за
+   которые содержимое гаснет (transitionend не придёт — значение не
+   меняется, сработает его страховочный таймер). Кривые — без перелёта. */
+@media (min-width: 576px) {
+  html.mac-ui .modal-content {
+    background: transparent;
+    box-shadow: none !important;
+    isolation: isolate;
+  }
+  html.mac-ui .modal-content::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--mac-glass-sheen), var(--mac-win-glass);
+    -webkit-backdrop-filter: var(--mac-blur);
+    backdrop-filter: var(--mac-blur);
+    box-shadow: var(--mac-win-shadow);
+    pointer-events: none;
+  }
+  /* Кромка — тот же блик по краю, что у колонки (раздел 4) */
+  html.mac-ui .modal-content::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    border: 1px solid transparent;
+    border-radius: inherit;
+    background: var(--mac-glass-rim) border-box;
+    -webkit-mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+
+  html.mac-ui .modal.fade { transition: visibility 0s linear .2s; }
+  html.mac-ui .modal.fade:not(.show) { opacity: 1; }
+  html.mac-ui .modal.fade .modal-dialog {
+    transform: translate3d(0, 12px, 0) scale(.965);
+    transition: transform .2s cubic-bezier(.4, 0, 1, 1);
+  }
+  html.mac-ui .modal.fade.show .modal-dialog {
+    transform: none;
+    transition: transform .34s cubic-bezier(.16, 1, .3, 1);
+  }
+  html.mac-ui .modal.fade .modal-content::before,
+  html.mac-ui .modal.fade .modal-content::after,
+  html.mac-ui .modal.fade .modal-content > * {
+    opacity: 0;
+    transition: opacity .16s ease-in;
+  }
+  html.mac-ui .modal.fade.show .modal-content::before,
+  html.mac-ui .modal.fade.show .modal-content::after,
+  html.mac-ui .modal.fade.show .modal-content > * {
+    opacity: 1;
+    transition: opacity .24s ease-out;
+  }
+
+  /* То же стекло у остальных окон (владелец: «проанализируй и на других
+     окнах, чтобы все формы были в одном стиле, как левая панель»):
+     вопросы «Точно…?» (<dialog>, dialogs.js), быстрый поиск, журнал
+     действий справа. Стекло прямо на них: у вопроса и поиска нет
+     fixed-потомков, а журнал выезжает transform'ом, без opacity у предков. */
+  html.mac-ui .app-dialog,
+  html.mac-ui .quick-search-container {
+    background: var(--mac-glass-sheen), var(--mac-win-glass);
+    -webkit-backdrop-filter: var(--mac-blur);
+    backdrop-filter: var(--mac-blur);
+  }
+}
+/* Вопрос выезжает так же, как окно: дольше и с плавным замедлением
+   (было .16s ease-out — «резко»). Кривая без перелёта. */
+@media (min-width: 576px) and (prefers-reduced-motion: no-preference) {
+  html.mac-ui .app-dialog[open] { animation: mac-win-in .32s cubic-bezier(.16, 1, .3, 1); }
+  html.mac-ui .app-dialog[open]::backdrop { animation: app-dialog-fade .24s ease-out; }
+  html.mac-ui .quick-search-container { animation: mac-win-in .32s cubic-bezier(.16, 1, .3, 1); }
+}
+@keyframes mac-win-in {
+  from { opacity: 0; transform: translate3d(0, 12px, 0) scale(.965); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* Ошибка обновления таблицы под блоком фильтров — «опасным» палитры */
+html.mac-ui .results-feedback.is-error { color: var(--mac-danger); border-color: var(--mac-sep); }
+
+/* Серый текст на стекле листа. Общий --color-text-muted на листе, сквозь
+   который светит затемнённая страница, давал по пикселям 4,19–4,42:1 в
+   светлой теме (подпись «или» в окне смены статуса); --mac-ink-2 — тот же
+   серый, что у подписей колонки. !important — у Bootstrap .text-muted с ним же. */
+html.mac-ui .modal .text-muted { color: var(--mac-ink-2) !important; }
+
 /* 9.3 Шапка и подвал — часть того же листа: без полос заливки, тонкая линия */
 html.mac-ui .modal-header,
 html.mac-ui .modal-footer {
@@ -2004,6 +2171,15 @@ html.mac-ui .offcanvas {
   border-color: transparent;
   box-shadow: 0 0 0 .5px var(--mac-win-edge), -28px 0 70px -30px var(--mac-win-sh);
 }
+/* Стекло, как у окон (раздел 9.2а); здесь, а не там — это правило выше
+   иначе перебило бы его порядком. */
+@media (min-width: 576px) {
+  html.mac-ui .offcanvas {
+    background: var(--mac-glass-sheen), var(--mac-win-glass);
+    -webkit-backdrop-filter: var(--mac-blur);
+    backdrop-filter: var(--mac-blur);
+  }
+}
 html.mac-ui .action-journal__header { border-color: var(--mac-sep); }
 html.mac-ui .action-journal__notice.is-warning {
   background: var(--mac-fill-2);
@@ -2140,6 +2316,14 @@ html.mac-ui .find-list__group.is-warning .find-list__group-title { color: var(--
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
     background: var(--gray-50) !important;
+  }
+  html.mac-ui .modal-content::before,
+  html.mac-ui .app-dialog,
+  html.mac-ui .quick-search-container,
+  html.mac-ui .offcanvas {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: var(--mac-win) !important;
   }
   html.mac-ui .sb::after,
   html.mac-ui .sb::before,

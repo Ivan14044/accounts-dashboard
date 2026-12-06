@@ -78,7 +78,10 @@
     const region = getEl('accountsTableSection');
     const feedback = getEl('resultsFeedback');
     if (region) region.setAttribute('aria-busy', String(isLoading));
-    if (feedback) feedback.textContent = isLoading ? 'Обновляем результаты…' : 'Результаты обновлены';
+    if (feedback) {
+      feedback.textContent = isLoading ? 'Обновляем результаты…' : 'Результаты обновлены';
+      feedback.classList.remove('is-error');
+    }
     const overlay = getEl('tableLoading');
     if (overlay) overlay.style.removeProperty('display');
     if (isLoading) {
@@ -344,7 +347,10 @@
       if (refreshController === myController) {
         setTableLoadingState(false);
         const feedback = getEl('resultsFeedback');
-        if (failed && feedback) feedback.textContent = 'Не удалось обновить. Нажмите «Обновить», чтобы повторить.';
+        if (failed && feedback) {
+          feedback.textContent = 'Не удалось обновить. Нажмите «Обновить», чтобы повторить.';
+          feedback.classList.add('is-error');
+        }
         refreshController = null;
       }
       if (typeof window.updateStickyScrollbar === 'function') {
