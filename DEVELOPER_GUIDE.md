@@ -335,6 +335,10 @@ $rows = Database::getInstance()->prepare("SELECT * FROM accounts WHERE status = 
     атрибутом, а не готовым значением из PHP: `actionTone()` в
     `admin_logs.php` отдаёт `accent` / `danger` / `plain`, разметка ставит
     `data-tone`, цвет выбирает CSS.
+  - Цвет статуса — один на всю панель: `SidebarModel::colorFor()`. Страница
+    аккаунта ставит его точке статуса через `--c: var(--st-…)`, как колонка
+    главной. Свой расчёт цвета по имени статуса не заводить — разойдётся с
+    колонкой.
   - Классы страницы не должны совпадать с классами главной. `.stats-grid`,
     `.stat-card`, `.stat-icon`, `.table-wrapper` описаны в `core-base.css` и
     `core-mac.css` для карточек и таблицы главной; у журнала действий свои

@@ -20,7 +20,7 @@ require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/includes/Utils.php';
 require_once __DIR__ . '/includes/AccountsService.php';
 require_once __DIR__ . '/includes/AccountViewLayout.php';
-require_once __DIR__ . '/includes/SidebarModel.php'; // значок «Кольцо» в шапке
+require_once __DIR__ . '/includes/SidebarModel.php'; // значок «Кольцо» в шапке и цвет точки статуса
 
 requireAuth();
 checkSessionTimeout();
@@ -293,7 +293,8 @@ foreach (['left', 'right'] as $side) {
           #<?= (int)$head['id'] ?> <i class="far fa-copy" aria-hidden="true"></i>
         </button>
         <?php if ($head['status'] !== ''): ?>
-          <span class="av-status" title="Статус"><?= e($head['status']) ?></span>
+          <?php // Цвет точки — тот же, что у этого статуса в колонке главной ?>
+          <span class="av-status" title="Статус" style="--c: var(--st-<?= e(SidebarModel::colorFor($head['status'])) ?>)"><?= e($head['status']) ?></span>
         <?php endif; ?>
         <?php if ($head['created'] !== ''): ?>
           <span class="av-meta-item" title="Добавлен в базу"><i class="far fa-calendar-plus" aria-hidden="true"></i>добавлен <?= e($head['created']) ?></span>
