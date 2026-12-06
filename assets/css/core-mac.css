@@ -436,13 +436,35 @@ html.mac-ui body::after {
 
 /* ── 3. Стекло: шапка ──────────────────────────────────────────────────── */
 
+/* Стекло — на подложке ::before, а НЕ на самой шапке. backdrop-filter
+   (как и filter/transform) делает элемент «рамкой отсчёта» для
+   position: fixed потомков, а полоса разделов «Аккаунты / Избранное /
+   Корзина» на телефоне — fixed-потомок шапки (core-touch.css, раздел 5).
+   Пока стекло стояло на шапке, полоса вставала не к низу экрана, а к низу
+   шапки, сразу под ней: на 390×844 top 71 вместо 789 (замер 06.12.2026).
+   Подложка — отдельный элемент, на потомков шапки она не влияет.
+   Шапка липкая с z-index (core-base.css), то есть сама образует слой, и
+   z-index: -1 держит подложку под её содержимым, но над страницей.
+   Стережёт tests/test_mac_breakages.php. */
 html.mac-ui .workspace-header.modern-header,
 html.mac-ui[data-bs-theme="dark"] .workspace-header.modern-header {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 0;
+  border-radius: 18px;
+  box-shadow: none;
+}
+html.mac-ui .workspace-header.modern-header::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
   background: var(--mac-glass-sheen), var(--mac-glass-bg);
   -webkit-backdrop-filter: var(--mac-blur);
   backdrop-filter: var(--mac-blur);
-  border: 0;
-  border-radius: 18px;
   box-shadow:
     inset 0 1px 0 var(--mac-glass-hi),
     inset 0 0 0 1px var(--mac-glass-line),
@@ -568,6 +590,13 @@ html.mac-ui .status-marketplace-item.active { background-color: var(--mac-fill-2
 html.mac-ui .status-dropdown-menu {
   --sf-landing: var(--mac-fill);
   --sf-landing-end: transparent;
+}
+/* Выбранный статус — основным цветом и жирным, как отмеченный пункт меню
+   macOS. Общее правило красит его в --primary-600, а в тёмной теме главной
+   этот токен тёмный: #3a3a3c на #141416, 1,62:1 — статус пропадал. */
+html.mac-ui .status-checkbox-item .form-check-input:checked ~ .form-check-label {
+  color: var(--mac-ink);
+  font-weight: 600;
 }
 html.mac-ui .status-pin-btn:hover { background: var(--mac-fill); }
 html.mac-ui .copy-btn { background: var(--mac-fill-2); }
@@ -823,6 +852,14 @@ html.mac-ui[data-bs-theme="dark"] .page-nav {
 html.mac-ui .page-nav .navbar-brand { color: var(--mac-ink); }
 html.mac-ui .page-nav .navbar-brand .fa-chart-line { color: var(--mac-ink-2) !important; }
 html.mac-ui .page-nav .page-nav-user .fa-user-circle { color: var(--mac-ink-2) !important; }
+/* Имя подключения в шапке и подпись пустого состояния лежат прямо на обоях
+   (шапка шире 1200px без подложки). Серый #6f6d69 там давал по пикселям
+   2,97–3,46:1 при норме 4,5 (замер 06.12.2026, самое тёмное место обоев под
+   текстом). Даже --mac-ink-2 на тёплом пятне обоев — около 4,3, поэтому —
+   основной цвет текста, как у имени подключения на главной.
+   !important — у Bootstrap .text-muted с ним же. */
+html.mac-ui .page-nav .page-nav-user { color: var(--mac-ink) !important; }
+html.mac-ui .empty-state-desc { color: var(--mac-ink); }
 
 html.mac-ui .favorites-header,
 html.mac-ui .trash-header,
@@ -1297,11 +1334,8 @@ html.mac-ui .sb-open-i {
     margin-top: 10px;
     padding-top: 4px;
     padding-bottom: 4px;
-    background: transparent;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    box-shadow: none;
   }
+  html.mac-ui .workspace-header.modern-header::before { display: none; }
 
   /* То, что колонка уже показывает, из шапки убираем: значок и название,
      разделы, выбор таблицы, тему, корзину */
@@ -1951,6 +1985,7 @@ html.mac-ui .find-list__group.is-warning .find-list__group-title { color: var(--
   html.mac-ui .sb::after,
   html.mac-ui .sb::before,
   html.mac-ui .toolbar-row--selection::before,
+  html.mac-ui .workspace-header.modern-header::before,
   html.mac-ui body::after { display: none; }
   html.mac-ui .filters-modern,
   html.mac-ui .stats-grid .stat-card,
