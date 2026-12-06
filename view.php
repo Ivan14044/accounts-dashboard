@@ -20,6 +20,7 @@ require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/includes/Utils.php';
 require_once __DIR__ . '/includes/AccountsService.php';
 require_once __DIR__ . '/includes/AccountViewLayout.php';
+require_once __DIR__ . '/includes/AnimatedIcons.php'; // значки кнопок с движением
 require_once __DIR__ . '/includes/SidebarModel.php'; // значок «Кольцо» в шапке и цвет точки статуса
 
 requireAuth();
@@ -69,8 +70,8 @@ function av_copy_button(array $f): string
     return '<button type="button" class="av-copy" ' . $src
         . ' data-copy-label="' . e(function_exists('mb_strtolower') ? mb_strtolower($f['title'], 'UTF-8') : $f['title']) . '"'
         . ' title="' . e($label) . '" aria-label="' . e($label) . '">'
-        . '<i class="far fa-copy av-idle" aria-hidden="true"></i>'
-        . '<i class="fas fa-check av-done" aria-hidden="true"></i></button>';
+        . AnimatedIcons::html('copy', 'av-idle')
+        . AnimatedIcons::html('check', 'av-done') . '</button>';
 }
 
 /** Значение поля без кнопки копирования. */
@@ -147,7 +148,7 @@ function av_section(array $s): string
                     . '<span class="av-totp-bar" aria-hidden="true"></span>'
                     . '<span class="av-totp-left" aria-hidden="true"></span>'
                     . '<button type="button" class="av-copy" data-copy-totp data-copy-label="код 2FA" title="Копировать код" aria-label="Копировать код 2FA">'
-                    . '<i class="far fa-copy av-idle" aria-hidden="true"></i><i class="fas fa-check av-done" aria-hidden="true"></i></button>'
+                    . AnimatedIcons::html('copy', 'av-idle') . AnimatedIcons::html('check', 'av-done') . '</button>'
                     . '</div></div>';
             } else {
                 $html .= av_value($f);
@@ -244,6 +245,8 @@ foreach (['left', 'right'] as $side) {
   <!-- Каркас страниц без колонки: шапка-стекло, листы (см. шапку файла) -->
   <link href="assets/css/solo-pages.css?v=<?= ASSETS_VERSION ?>" rel="stylesheet">
   <link href="assets/css/account-view.css?v=<?= ASSETS_VERSION ?>" rel="stylesheet">
+  <!-- Значки кнопок с движением (includes/AnimatedIcons.php): до мобильного слоя, как в бандле core.css -->
+  <link href="assets/css/animated-icons.css?v=<?= ASSETS_VERSION ?>" rel="stylesheet">
   <!-- Мобильный слой: после стилей страницы (см. шапку файла) -->
   <link href="assets/css/core-touch.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
   <!-- Материал главной (обои, токены --mac-*, окна): последним, как в бандле core.css -->
@@ -261,18 +264,18 @@ foreach (['left', 'right'] as $side) {
       <i class="fas fa-user-circle me-1" aria-hidden="true"></i><?= htmlspecialchars(getCurrentUser()) ?>
     </span>
     <button type="button" id="themeToggle" class="btn btn-sm" title="Тёмная тема" aria-pressed="false" aria-label="Переключить тему">
-      <i class="fas fa-moon"></i>
+      <?= AnimatedIcons::html('theme') ?>
     </button>
     <button type="button" class="btn btn-sm" data-av-action="copy-json" title="Скопировать JSON" aria-label="Скопировать данные аккаунта в формате JSON">
-      <i class="fas fa-code"></i>
+      <?= AnimatedIcons::html('code') ?>
     </button>
     <a class="btn btn-sm d-none d-sm-inline-flex" id="downloadJsonBtn" href="#" download="account_<?= (int)$head['id'] ?>.json" title="Скачать JSON">
-      <i class="fas fa-download"></i> JSON
+      <?= AnimatedIcons::html('download') ?> JSON
     </a>
     <form method="POST" action="logout.php" style="margin:0;display:inline">
       <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(getCsrfToken(), ENT_QUOTES, 'UTF-8') ?>">
       <button type="submit" class="btn btn-sm solo-btn--danger" title="Выйти из системы" aria-label="Выйти из системы">
-        <i class="fas fa-sign-out-alt"></i>
+        <?= AnimatedIcons::html('logout') ?>
       </button>
     </form>
   </div>
@@ -281,7 +284,7 @@ foreach (['left', 'right'] as $side) {
 <main class="av-page">
   <header class="av-hero">
     <div class="av-hero-main">
-      <a class="av-back" href="index.php"><i class="fas fa-arrow-left" aria-hidden="true"></i> К таблице</a>
+      <a class="av-back" href="index.php"><?= AnimatedIcons::html('arrow-left') ?> К таблице</a>
       <div class="av-title-row">
         <h1 class="av-title"><?= e($head['name']) ?></h1>
         <button type="button" class="av-fav favorite-btn" data-account-id="<?= (int)$head['id'] ?>" title="Избранное" aria-label="Добавить в избранное">
@@ -290,7 +293,7 @@ foreach (['left', 'right'] as $side) {
       </div>
       <div class="av-meta">
         <button type="button" class="av-id-chip" data-copy-text="<?= (int)$head['id'] ?>" data-copy-label="номер аккаунта" title="Скопировать номер" aria-label="Скопировать номер аккаунта <?= (int)$head['id'] ?>">
-          #<?= (int)$head['id'] ?> <i class="far fa-copy" aria-hidden="true"></i>
+          #<?= (int)$head['id'] ?> <?= AnimatedIcons::html('copy') ?>
         </button>
         <?php if ($head['status'] !== ''): ?>
           <?php // Цвет точки — тот же, что у этого статуса в колонке главной ?>
@@ -308,13 +311,13 @@ foreach (['left', 'right'] as $side) {
       </div>
     </div>
     <div class="av-actions">
-      <a class="av-btn" href="history.php?id=<?= (int)$head['id'] ?>"><i class="fas fa-history" aria-hidden="true"></i>История</a>
-      <button type="button" class="av-btn" data-av-action="duplicate"><i class="far fa-clone" aria-hidden="true"></i>Дублировать</button>
+      <a class="av-btn" href="history.php?id=<?= (int)$head['id'] ?>"><?= AnimatedIcons::html('history') ?>История</a>
+      <button type="button" class="av-btn" data-av-action="duplicate"><?= AnimatedIcons::html('copy-plus') ?>Дублировать</button>
       <button type="button" class="av-btn" data-av-action="copy-all" title="Все заполненные поля с подписями">
-        <i class="fas fa-clipboard-list av-idle" aria-hidden="true"></i><i class="fas fa-check av-done" aria-hidden="true"></i>Копировать всё
+        <?= AnimatedIcons::html('clipboard-check', 'av-idle') ?><?= AnimatedIcons::html('check', 'av-done') ?>Копировать всё
       </button>
       <button type="button" class="av-btn av-btn--primary" data-av-action="copy-access" title="Логин, пароль, 2FA, почта, пароль почты, доп. почта">
-        <i class="fas fa-key av-idle" aria-hidden="true"></i><i class="fas fa-check av-done" aria-hidden="true"></i>Копировать доступы
+        <?= AnimatedIcons::html('key', 'av-idle') ?><?= AnimatedIcons::html('check', 'av-done') ?>Копировать доступы
       </button>
     </div>
   </header>

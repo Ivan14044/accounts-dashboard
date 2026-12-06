@@ -52,11 +52,16 @@ check(AnimatedIcons::html('нет-такого') === '', 'неизвестное
 check(strpos(AnimatedIcons::html('refresh', 'me-1'), 'class="ai ai-refresh me-1"') !== false, 'дополнительный класс дописывается');
 check(strpos(AnimatedIcons::html('refresh', '"><script>'), '<script>') === false, 'дополнительный класс экранируется');
 
-// Все вызовы в шаблонах — по существующим именам
+// Все вызовы в шаблонах и страницах — по существующим именам
 $used = array();
+$pageFiles = array();
 $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/templates'));
 foreach ($it as $f) {
-    if (substr($f->getFilename(), -4) !== '.php') continue;
+    if (substr($f->getFilename(), -4) === '.php') $pageFiles[] = $f->getPathname();
+}
+foreach (glob($root . '/*.php') as $f) $pageFiles[] = $f;
+foreach ($pageFiles as $path) {
+    $f = new SplFileInfo($path);
     $src = file_get_contents($f->getPathname());
     if (preg_match_all("/AnimatedIcons::html\\('([a-z-]+)'/", $src, $m)) {
         foreach ($m[1] as $n) {
@@ -141,6 +146,88 @@ check(strpos($ar, 'toggleBtn.innerHTML') === false, 'auto-refresh.js не пер
 $tt = file_get_contents($root . '/assets/js/theme-toggle.js');
 check(strpos($tt, "classList.contains('ai')") !== false, 'theme-toggle.js не трогает значок .ai');
 check(strpos($noComments, 'html[data-bs-theme="dark"] .ai-theme .ai-moon') !== false, 'CSS: в тёмной теме луна спрятана, видно солнце');
+
+// ── Другие страницы (с 06.12.2026) ──
+// Страница → значки, которые обязаны на ней стоять, и шрифтовые, которых на
+// кнопках больше быть не должно (по одному маркеру-кнопке на строку).
+$pages = array(
+    'templates/favorites.php' => array(
+        array('id="themeToggle"', 'theme', 'fa-moon'),
+        array('page-nav-back">', 'arrow-left', 'fa-arrow-left'),
+        array('title="Выйти из системы"', 'logout', 'fa-sign-out-alt'),
+        array('title="Сбросить поиск"', 'x', 'fa-times'),
+        array('class="btn-table-open">', 'arrow-right', 'fa-arrow-right'),
+    ),
+    'templates/trash.php' => array(
+        array('id="themeToggle"', 'theme', 'fa-moon'),
+        array('id="saveRetentionBtn">', 'check', 'fa-save'),
+        array('id="purgeOldBtn">', 'sparkles', 'fa-broom'),
+        array('id="restoreSelectedBtn" disabled>', 'undo', 'fa-undo'),
+        array('id="deletePermanentlyBtn" disabled>', 'trash', 'fa-minus-circle'),
+        array('id="emptyTrashBtn">', 'flame', 'fa-dumpster-fire'),
+        array('title="История изменений">', 'history', 'fa-clock-rotate-left'),
+        array('id="confirmDeleteOk" disabled>', 'trash', 'fa-minus-circle'),
+    ),
+    'view.php' => array(
+        array('id="themeToggle"', 'theme', 'fa-moon'),
+        array('data-av-action="copy-json"', 'code', 'fa-code'),
+        array('id="downloadJsonBtn"', 'download', 'fa-download'),
+        array('<a class="av-back"', 'arrow-left', 'fa-arrow-left'),
+        array('data-av-action="duplicate"', 'copy-plus', 'fa-clone'),
+        array('data-av-action="copy-all"', 'clipboard-check', 'fa-clipboard-list'),
+        array('data-av-action="copy-access"', 'key', 'fa-key'),
+    ),
+    'history.php' => array(array('id="themeToggle"', 'theme', 'fa-moon')),
+    'login.php' => array(array('id="themeToggle"', 'theme', 'fa-moon')),
+    'log.php' => array(
+        array('id="themeToggle"', 'theme', 'fa-moon'),
+        array('onclick="location.reload()"', 'refresh', 'fa-sync-alt'),
+        array('onclick="clearLogs()"', 'trash', 'fa-trash'),
+    ),
+    'admin_logs.php' => array(
+        array('id="themeToggle"', 'theme', 'fa-moon'),
+        array('id="autoRefreshBtn"', 'refresh', 'fa-sync-alt'),
+        array('class="action-btn view-btn"', 'eye', 'fa-eye'),
+        array('class="action-btn history-btn"', 'history', 'fa-history'),
+        array('class="action-btn filter-btn"', 'funnel', 'fa-filter'),
+    ),
+    'admin_duplicates.php' => array(array('id="themeToggle"', 'theme', 'fa-moon')),
+    'bundles.php' => array(
+        array('id="themeToggle"', 'theme', 'fa-moon'),
+        array('href="bundles.php?download=', 'download', 'fa-download'),
+    ),
+    'export_logs.php' => array(array('id="themeToggle"', 'theme', 'fa-moon')),
+);
+foreach ($pages as $rel => $buttons) {
+    $src = (string)file_get_contents($root . '/' . $rel);
+    check(strpos($src, 'includes/AnimatedIcons.php') !== false, "{$rel}: подключает AnimatedIcons.php");
+    // Стили значков: страницы колонки берут их из бандла core.css, остальные —
+    // отдельной ссылкой ДО мобильного слоя (порядок как в бандле)
+    if (strpos($src, "AssetBundles::tags('core.css')") === false) {
+        $pa = strpos($src, 'assets/css/animated-icons.css');
+        $pt = strpos($src, '<link href="assets/css/core-touch.css');
+        check($pa !== false && $pt !== false && $pa < $pt, "{$rel}: animated-icons.css подключён до core-touch.css");
+    }
+    foreach ($buttons as $b) {
+        list($marker, $icon, $old) = $b;
+        $p = strpos($src, $marker);
+        check($p !== false, "{$rel}: кнопка {$marker} найдена");
+        if ($p === false) continue;
+        $end = min(array_filter(array(strpos($src, '</button>', $p), strpos($src, '</a>', $p)), 'is_int'));
+        $body = substr($src, $p, $end - $p);
+        check(strpos($body, "AnimatedIcons::html('{$icon}'") !== false, "{$rel}: {$marker} — значок «{$icon}»");
+        check(strpos($body, $old) === false, "{$rel}: {$marker} — шрифтовой {$old} убран");
+    }
+}
+// Окно подробностей журнала рисует JS: разметку значков отдаёт PHP, своей копии нет
+$al = (string)file_get_contents($root . '/admin_logs.php');
+check(strpos($al, 'const MODAL_ICONS = <?= json_encode(') !== false, 'admin_logs.php: значки окна подробностей приходят из AnimatedIcons');
+check(strpos($al, 'fa-eye me-1') === false && strpos($al, 'fa-filter me-1') === false, 'admin_logs.php: в окне подробностей нет шрифтовых значков');
+// «Скопировано» на странице аккаунта показывается display — inline сломал бы размер SVG
+$avCss = (string)file_get_contents($root . '/assets/css/account-view.css');
+check(strpos($avCss, '.av-btn.is-copied .av-done { display: inline-block; }') !== false
+    && strpos($avCss, '.av-copy.is-copied .av-done { display: inline-block; }') !== false,
+    'account-view.css: галочка «Скопировано» — inline-block (у SVG есть размер)');
 
 echo $fails ? "\n{$fails} из {$checks} проверок упали\n" : "OK: {$checks} проверок\n";
 exit($fails ? 1 : 0);

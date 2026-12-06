@@ -16,6 +16,7 @@
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/includes/AnimatedIcons.php'; // значки кнопок с движением
 require_once __DIR__ . '/includes/AccountsService.php';
 require_once __DIR__ . '/includes/AccountFingerprint.php';
 require_once __DIR__ . '/includes/Validator.php';
@@ -344,6 +345,8 @@ $csrf = getCsrfToken();
     }
   </style>
   <!-- Мобильный слой: после стилей страницы (см. шапку файла) -->
+  <!-- Значки кнопок с движением (includes/AnimatedIcons.php): до мобильного слоя, как в бандле core.css -->
+  <link href="assets/css/animated-icons.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
   <link href="assets/css/core-touch.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
   <!-- Материал главной (обои, токены --mac-*, окна): последним, как в бандле core.css -->
   <link href="assets/css/core-mac.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
@@ -358,8 +361,8 @@ $csrf = getCsrfToken();
     <h1 class="solo-nav__title">Поиск и удаление дублей</h1>
   </div>
   <div class="solo-nav__actions">
-    <button type="button" id="themeToggle" class="btn btn-sm" title="Тёмная тема" aria-pressed="false" aria-label="Переключить тему"><i class="fas fa-moon"></i></button>
-    <a href="index.php" class="btn btn-sm"><i class="fas fa-arrow-left"></i>К дашборду</a>
+    <button type="button" id="themeToggle" class="btn btn-sm" title="Тёмная тема" aria-pressed="false" aria-label="Переключить тему"><?= AnimatedIcons::html('theme') ?></button>
+    <a href="index.php" class="btn btn-sm"><?= AnimatedIcons::html('arrow-left') ?>К дашборду</a>
   </div>
 </header>
 
@@ -392,7 +395,7 @@ $csrf = getCsrfToken();
           <button type="button" id="keepNewest" class="btn btn-sm btn-outline-secondary" title="В каждой группе оставить самый новый">Оставить новые</button>
           <button type="button" id="keepOldest" class="btn btn-sm btn-outline-secondary" title="В каждой группе оставить самый старый (дефолт)">Оставить старые</button>
           <button type="submit" class="btn btn-sm btn-danger">
-            <i class="fas fa-trash me-1"></i> Удалить помеченные
+            <?= AnimatedIcons::html('trash', 'me-1') ?> Удалить помеченные
           </button>
         </div>
       </div>

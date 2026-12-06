@@ -2,6 +2,7 @@
 // Манифест бандлов CSS/JS. Шаблон самодостаточен: не полагаемся на то, что
 // контроллер уже подключил класс.
 require_once __DIR__ . '/../includes/AssetBundles.php';
+require_once __DIR__ . '/../includes/AnimatedIcons.php'; // значки с движением
 require_once __DIR__ . '/../includes/Utils.php'; // format_count()
 
 // Таблица страницы — во все ссылки и в формы поиска. Сервер берёт таблицу
@@ -120,15 +121,15 @@ $pageTableQuery = $pageTable !== 'accounts' ? '?table=' . urlencode($pageTable) 
         </span>
         <div class="vr mx-1"></div>
         <button type="button" id="themeToggle" class="page-theme-toggle" title="Тёмная тема" aria-pressed="false" aria-label="Переключить тему">
-          <i class="fas fa-moon"></i>
+          <?= AnimatedIcons::html('theme') ?>
         </button>
         <a href="index.php<?= e($pageTableQuery) ?>" class="btn btn-sm btn-outline-primary rounded-pill page-nav-back">
-          <i class="fas fa-arrow-left me-1"></i> Назад
+          <?= AnimatedIcons::html('arrow-left', 'me-1') ?> Назад
         </a>
         <form method="POST" action="logout.php" style="margin:0;display:inline">
           <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(getCsrfToken(), ENT_QUOTES, 'UTF-8') ?>">
           <button type="submit" class="btn btn-sm btn-outline-danger rounded-circle" title="Выйти из системы" style="width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center;">
-            <i class="fas fa-sign-out-alt"></i>
+            <?= AnimatedIcons::html('logout') ?>
           </button>
         </form>
       </div>
@@ -163,7 +164,7 @@ $pageTableQuery = $pageTable !== 'accounts' ? '?table=' . urlencode($pageTable) 
       <h3 class="empty-state-title">Нет избранных аккаунтов</h3>
       <p class="empty-state-desc">У вас пока нет любимых аккаунтов. Добавьте их в избранное, нажав на звездочку в главной таблице дашборда.</p>
       <a href="index.php<?= e($pageTableQuery) ?>" class="btn btn-primary rounded-pill">
-        <i class="fas fa-arrow-left me-2"></i> Вернуться к дашборду
+        <?= AnimatedIcons::html('arrow-left', 'me-2') ?> Вернуться к дашборду
       </a>
     </div>
     <?php else: ?>
@@ -190,7 +191,7 @@ $pageTableQuery = $pageTable !== 'accounts' ? '?table=' . urlencode($pageTable) 
           </button>
           <?php if ($q !== ''): ?>
           <a href="favorites.php<?= e($pageTableQuery) ?>" class="btn btn-outline-secondary" title="Сбросить поиск" style="border-radius: var(--radius-lg);">
-            <i class="fas fa-times"></i>
+            <?= AnimatedIcons::html('x') ?>
           </a>
           <?php endif; ?>
         </form>
@@ -240,7 +241,7 @@ $pageTableQuery = $pageTable !== 'accounts' ? '?table=' . urlencode($pageTable) 
                 </td>
                 <td class="ac-cell--actions text-center">
                   <a href="view.php?id=<?= (int)$r['id'] ?>" class="btn-table-open">
-                    <i class="fas fa-arrow-right"></i> Открыть
+                    <?= AnimatedIcons::html('arrow-right') ?> Открыть
                   </a>
                 </td>
               </tr>

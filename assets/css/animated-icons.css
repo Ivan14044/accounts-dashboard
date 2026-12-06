@@ -1,5 +1,5 @@
 /* ════════════════════════════════════════════════════════════════════
-   Анимированные значки кнопок (с 06.12.2026)
+   Анимированные значки кнопок (с 06.12.2026; главная, затем остальные страницы)
 
    Разметка — includes/AnimatedIcons.php (SVG внутри <i class="ai ai-имя">),
    чертежи движений — набор Lucide Animated с 21st.dev (MIT). Там движение
@@ -54,6 +54,15 @@
 .ai-sun { transform-origin: 12px 12px; }
 html[data-bs-theme="dark"] .ai-theme .ai-moon,
 html:not([data-bs-theme="dark"]) .ai-theme .ai-sun { opacity: 0; transform: rotate(-90deg) scale(.6); }
+.ai svg rect,
+.ai svg circle,
+.ai svg polyline { transform-box: view-box; }
+.ai-eye-lid,
+.ai-eye-pupil { transform-origin: 12px 12px; }
+.ai-cp-plus { transform-origin: 15px 15px; }
+.ai-ext-arrow { transform-origin: 21px 3px; }
+.ai-key-body { transform-origin: 7.2px 16.8px; }
+.ai-funnel path { transform-origin: 12px 3px; }
 /* Значки-листы чуть растут из центра, как в оригинале file-text */
 .ai-file-text svg,
 .ai-file-sheet svg { transform-origin: 50% 50%; }
@@ -160,12 +169,103 @@ html:not([data-bs-theme="dark"]) .ai-theme .ai-sun { opacity: 0; transform: rota
   html[data-bs-theme="dark"] :is(button, a, [role="button"]):not(:disabled):is(:hover, :focus-visible) .ai-theme .ai-ray-7 { animation-delay: .3s; }
   html[data-bs-theme="dark"] :is(button, a, [role="button"]):not(:disabled):is(:hover, :focus-visible) .ai-theme .ai-ray-8 { animation-delay: .35s; }
 
+  /* ── Значки других страниц (с 06.12.2026) ── */
+
+  /* Назад / Открыть: остриё подаётся, древко на миг короче */
+  :is(button, a, [role="button"]):not(:disabled):is(:hover, :focus-visible) .ai-arrow-left .ai-al-head { animation: ai-nudge-r .4s ease-in-out; }
+  :is(button, a, [role="button"]):not(:disabled):is(:hover, :focus-visible) .ai-arrow-left .ai-al-shaft,
+  :is(button, a, [role="button"]):not(:disabled):is(:hover, :focus-visible) .ai-arrow-right .ai-ar-shaft { animation: ai-shaft .4s ease-in-out; }
+  :is(button, a, [role="button"]):not(:disabled):is(:hover, :focus-visible) .ai-arrow-right .ai-ar-head { animation: ai-nudge-l .4s ease-in-out; }
+
+  /* Поиск: лупа описывает маленький круг */
+  :is(button, a, [role="button"]):not(:disabled):is(:hover, :focus-visible) .ai-search .ai-lens { animation: ai-lens 1s ease-in-out; }
+
+  /* Скачать: стрелка опускается и ждёт, пока мышь на кнопке */
+  .ai-download .ai-dl-arrow { transition: transform .35s var(--ai-ease); }
+  :is(button, a, [role="button"]):not(:disabled):is(:hover, :focus-visible) .ai-download .ai-dl-arrow { transform: translateY(2px); }
+
+  /* Копировать: листы расходятся */
+  .ai .ai-copy-front,
+  .ai .ai-copy-back { transition: transform .35s var(--ai-ease); }
+  :is(button, a, [role="button"]):not(:disabled):is(:hover, :focus-visible) :is(.ai-copy, .ai-copy-plus) .ai-copy-front { transform: translate(-3px, -3px); }
+  :is(button, a, [role="button"]):not(:disabled):is(:hover, :focus-visible) :is(.ai-copy, .ai-copy-plus) .ai-copy-back { transform: translate(3px, 3px); }
+  .ai-copy-plus .ai-cp-plus { transition: transform .5s var(--ai-ease); }
+  :is(button, a, [role="button"]):not(:disabled):is(:hover, :focus-visible) .ai-copy-plus .ai-cp-plus { transform: rotate(90deg); }
+
+  /* Галочка и пламя рисуются заново. Галочка «Скопировано» появляется под
+     мышью сама — анимация стартует в момент появления */
+  :is(button, a, [role="button"]):not(:disabled):is(:hover, :focus-visible) :is(.ai-check, .ai-flame) .ai-draw { animation: ai-draw .45s var(--ai-ease) backwards; }
+  :is(button, a, [role="button"]):not(:disabled):is(:hover, :focus-visible) .ai-flame .ai-draw { animation-delay: .1s; }
+
+  /* Глаз моргает */
+  :is(button, a, [role="button"]):not(:disabled):is(:hover, :focus-visible) .ai-eye .ai-eye-lid { animation: ai-blink .4s ease-in-out; }
+  :is(button, a, [role="button"]):not(:disabled):is(:hover, :focus-visible) .ai-eye .ai-eye-pupil { animation: ai-pupil .4s ease-in-out; }
+
+  /* Внешняя ссылка: стрелка выпрыгивает из рамки */
+  :is(button, a, [role="button"]):not(:disabled):is(:hover, :focus-visible) .ai-external-link .ai-ext-arrow { animation: ai-ext .5s ease-in-out; }
+
+  /* Ключ поворачивается в замке и остаётся повёрнутым */
+  .ai-key .ai-key-body { transition: transform .5s ease-in-out; }
+  :is(button, a, [role="button"]):not(:disabled):is(:hover, :focus-visible) .ai-key .ai-key-body { transform: rotate(-28deg); }
+
+  /* Очистить старое: звезда наливается цветом, искорки мигают */
+  .ai-sparkles .ai-spark-main { transition: fill .4s ease; }
+  :is(button, a, [role="button"]):not(:disabled):is(:hover, :focus-visible) .ai-sparkles .ai-spark-main { fill: currentColor; animation: ai-hop 1s ease-in-out; }
+  :is(button, a, [role="button"]):not(:disabled):is(:hover, :focus-visible) .ai-sparkles .ai-spark-dots { animation: ai-twinkle 1.6s ease-in-out; }
+
+  /* Системные логи: блоки меняются местами и возвращаются */
+  :is(button, a, [role="button"]):not(:disabled):is(:hover, :focus-visible) .ai-server .ai-srv-top { animation: ai-srv-down .9s ease-in-out; }
+  :is(button, a, [role="button"]):not(:disabled):is(:hover, :focus-visible) .ai-server .ai-srv-bot { animation: ai-srv-up .9s ease-in-out; }
+
+  /* Выйти: стрелка выходит за дверь */
+  .ai-logout .ai-out-arrow { transition: transform .35s var(--ai-ease); }
+  :is(button, a, [role="button"]):not(:disabled):is(:hover, :focus-visible) .ai-logout .ai-out-arrow { transform: translateX(2px); }
+
+  /* JSON: скобки расходятся */
+  .ai-code .ai-code-l,
+  .ai-code .ai-code-r { transition: transform .3s var(--ai-ease); }
+  :is(button, a, [role="button"]):not(:disabled):is(:hover, :focus-visible) .ai-code .ai-code-l { transform: translateX(-1.5px); }
+  :is(button, a, [role="button"]):not(:disabled):is(:hover, :focus-visible) .ai-code .ai-code-r { transform: translateX(1.5px); }
+
+  /* Применить фильтр: воронка коротко «процеживает» */
+  :is(button, a, [role="button"]):not(:disabled):is(:hover, :focus-visible) .ai-funnel path { animation: ai-strain .5s ease-in-out; }
+
   body.dashboard-perf-light .ai svg,
   body.dashboard-perf-light .ai svg * {
     transition: none !important;
     animation: none !important;
   }
 
+  @keyframes ai-nudge-r { 50% { transform: translateX(3px); } }
+  @keyframes ai-nudge-l { 50% { transform: translateX(-3px); } }
+  @keyframes ai-shaft {
+    from { stroke-dasharray: 1 1; }
+    50% { stroke-dasharray: .643 1; }
+    to { stroke-dasharray: 1 1; }
+  }
+  @keyframes ai-lens {
+    33% { transform: translate(0, -4px); }
+    66% { transform: translate(-3px, 0); }
+  }
+  @keyframes ai-blink {
+    50% { transform: scaleY(.1); opacity: .3; }
+  }
+  @keyframes ai-pupil {
+    50% { transform: scale(.3); opacity: .3; }
+  }
+  @keyframes ai-ext {
+    50% { transform: translate(2px, -2px) scale(.92); }
+  }
+  @keyframes ai-hop { 30% { transform: translateY(-1px); } 60% { transform: none; } }
+  @keyframes ai-twinkle {
+    0%, 100% { opacity: 1; }
+    15% { opacity: 0; }
+    30% { opacity: 1; }
+    45%, 85% { opacity: 0; }
+  }
+  @keyframes ai-srv-down { 35%, 65% { transform: translateY(12px); } }
+  @keyframes ai-srv-up { 35%, 65% { transform: translateY(-12px); } }
+  @keyframes ai-strain { 40% { transform: scale(.88, 1.06); } }
   @keyframes ai-draw {
     from { stroke-dasharray: 1 1; stroke-dashoffset: 1; opacity: 0; }
     25% { opacity: 1; }
