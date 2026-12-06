@@ -116,9 +116,16 @@ $template = src('templates/dashboard.php');
 check('колонка подключена в главной', strpos($template, "partials/dashboard/sidebar.php") !== false);
 check('материал включён на главной (html.mac-ui)', preg_match('/<html[^>]*class="mac-ui"/', $template) === 1);
 // Избранное и корзина переехали 05.12.2026 — их стережёт
-// tests/test_sidebar_other_pages.php. Остальные страницы пока прежние.
+// tests/test_sidebar_other_pages.php. Вход и страница аккаунта получили
+// материал 06.12.2026, но БЕЗ колонки (ей нужны запросы статистики главной):
+// у них рядом с mac-ui обязан стоять mac-solo, иначе от 1200px страница
+// сдвинется вправо на ширину колонки, которой нет. Подробно —
+// tests/test_solo_pages.php.
 foreach (['login.php', 'view.php'] as $other) {
-    check("на {$other} материала пока нет", strpos(src($other), 'mac-ui') === false);
+    $otherSrc = src($other);
+    check("на {$other} материал без колонки (mac-ui только вместе с mac-solo)",
+        preg_match('/<html[^>]*class="mac-ui mac-solo"/', $otherSrc) === 1
+        && strpos($otherSrc, 'partials/dashboard/sidebar.php') === false);
 }
 check('скрипт в <head> ставит data-theme-mode до отрисовки', strpos($template, "setAttribute('data-theme-mode'") !== false);
 check('заголовок «где я» рисует сервер тем же правилом, что JS', strpos($template, 'SidebarModel::viewTitle(') !== false

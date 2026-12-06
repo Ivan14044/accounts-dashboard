@@ -104,20 +104,27 @@
   function showToast(message, type) {
     if (typeof bootstrap === 'undefined' || !bootstrap.Toast) { announce(message); return; }
     var ok = type === 'success';
+    // Лист уведомления — как на главной: нейтральный, цвет только у значка
+    // (оформление — раздел 9.11 core-mac.css и .av-toast в account-view.css).
+    // До 06.12.2026 это была зелёная или красная плашка Bootstrap.
     var toast = document.createElement('div');
-    toast.className = 'toast align-items-center text-white border-0 position-fixed bg-' + (ok ? 'success' : 'danger');
+    toast.className = 'toast av-toast align-items-center position-fixed ' + (ok ? 'av-toast--ok' : 'av-toast--error');
     toast.style.cssText = 'top: 20px; right: 20px; z-index: 9999;';
     toast.setAttribute('role', ok ? 'status' : 'alert');
     var wrap = document.createElement('div');
-    wrap.className = 'd-flex';
+    wrap.className = 'd-flex align-items-center';
+    var icon = document.createElement('i');
+    icon.className = 'av-toast-icon fas ' + (ok ? 'fa-check' : 'fa-exclamation-circle');
+    icon.setAttribute('aria-hidden', 'true');
     var body = document.createElement('div');
     body.className = 'toast-body';
     body.textContent = message;
     var close = document.createElement('button');
     close.type = 'button';
-    close.className = 'btn-close btn-close-white me-2 m-auto';
+    close.className = 'btn-close me-2 m-auto';
     close.setAttribute('data-bs-dismiss', 'toast');
     close.setAttribute('aria-label', 'Закрыть');
+    wrap.appendChild(icon);
     wrap.appendChild(body);
     wrap.appendChild(close);
     toast.appendChild(wrap);
@@ -222,8 +229,32 @@
     }
   }
 
+  /**
+   * Спросить «да/нет» своим окном (modules/dialogs.js подключён в view.php до
+   * этого файла; запасной путь для старых браузеров — внутри самого модуля).
+   * Если модуль не загрузился, отвечаем «нет»: без вопроса копию не создаём.
+   * @param {{title:string, message?:string, confirmText?:string}} opts
+   * @returns {Promise<boolean>}
+   */
+  function ask(opts) {
+    if (window.DashboardDialogs && typeof window.DashboardDialogs.confirm === 'function') {
+      return window.DashboardDialogs.confirm(opts);
+    }
+    showToast('Не удалось показать вопрос — обновите страницу', 'error');
+    return Promise.resolve(false);
+  }
+
   function duplicate(btn) {
-    if (!confirm('Создать копию этого аккаунта?')) return;
+    ask({
+      title: 'Создать копию этого аккаунта?',
+      message: 'Появится новый аккаунт с теми же данными. Этот останется без изменений.',
+      confirmText: 'Создать копию'
+    }).then(function (yes) {
+      if (yes) runDuplicate(btn);
+    });
+  }
+
+  function runDuplicate(btn) {
     btn.disabled = true;
     fetch('duplicate.php', {
       method: 'POST',

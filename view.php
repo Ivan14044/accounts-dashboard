@@ -20,6 +20,7 @@ require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/includes/Utils.php';
 require_once __DIR__ . '/includes/AccountsService.php';
 require_once __DIR__ . '/includes/AccountViewLayout.php';
+require_once __DIR__ . '/includes/SidebarModel.php'; // значок «Кольцо» в шапке
 
 requireAuth();
 checkSessionTimeout();
@@ -215,7 +216,7 @@ foreach (['left', 'right'] as $side) {
 }
 
 ?><!doctype html>
-<html lang="ru" data-bs-theme="auto">
+<html lang="ru" data-bs-theme="auto" class="mac-ui mac-solo">
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -236,45 +237,42 @@ foreach (['left', 'right'] as $side) {
   <link href="assets/css/core-mobile.css?v=<?= ASSETS_VERSION ?>" rel="stylesheet">
   <link href="assets/css/core-design-v2.css?v=<?= ASSETS_VERSION ?>" rel="stylesheet">
   <link href="assets/css/core-dark.css?v=<?= ASSETS_VERSION ?>" rel="stylesheet">
+  <!-- Каркас страниц без колонки: шапка-стекло, листы (см. шапку файла) -->
+  <link href="assets/css/solo-pages.css?v=<?= ASSETS_VERSION ?>" rel="stylesheet">
   <link href="assets/css/account-view.css?v=<?= ASSETS_VERSION ?>" rel="stylesheet">
-  <style>
-    body { background: var(--bg-body, var(--page-bg)); min-height: 100vh; min-height: 100dvh; }
-  </style>
-  <!-- Мобильный слой: подключается последним, после стилей страницы (см. шапку файла) -->
+  <!-- Мобильный слой: после стилей страницы (см. шапку файла) -->
   <link href="assets/css/core-touch.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
+  <!-- Материал главной (обои, токены --mac-*, окна): последним, как в бандле core.css -->
+  <link href="assets/css/core-mac.css?v=<?= ASSETS_VERSION ?>" rel="stylesheet">
 </head>
 <body>
-<nav class="navbar navbar-expand bg-white border-bottom shadow-sm" style="height: 64px;">
-  <div class="container-fluid px-4">
-    <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="index.php">
-      <i class="fas fa-chart-line text-primary"></i>
-      Dashboard
+<!-- Шапка — матовое стекло, как у главной (каркас: assets/css/solo-pages.css) -->
+<header class="solo-nav">
+  <a class="solo-nav__brand" href="index.php" title="К таблице аккаунтов">
+    <span class="solo-nav__mark"><?= SidebarModel::brandMarkSvg('avLogo') ?></span>
+    <span>Dashboard</span>
+  </a>
+  <div class="solo-nav__actions">
+    <span class="solo-nav__user" title="Вы вошли как">
+      <i class="fas fa-user-circle me-1" aria-hidden="true"></i><?= htmlspecialchars(getCurrentUser()) ?>
+    </span>
+    <button type="button" id="themeToggle" class="btn btn-sm" title="Тёмная тема" aria-pressed="false" aria-label="Переключить тему">
+      <i class="fas fa-moon"></i>
+    </button>
+    <button type="button" class="btn btn-sm" data-av-action="copy-json" title="Скопировать JSON" aria-label="Скопировать данные аккаунта в формате JSON">
+      <i class="fas fa-code"></i>
+    </button>
+    <a class="btn btn-sm d-none d-sm-inline-flex" id="downloadJsonBtn" href="#" download="account_<?= (int)$head['id'] ?>.json" title="Скачать JSON">
+      <i class="fas fa-download"></i> JSON
     </a>
-    <div class="ms-auto d-flex gap-2 gap-md-3 align-items-center">
-      <span class="text-muted small fw-medium d-none d-md-inline-block">
-        <i class="fas fa-user-circle me-1 text-primary"></i>
-        <?= htmlspecialchars(getCurrentUser()) ?>
-      </span>
-      <div class="vr mx-1 d-none d-md-block"></div>
-      <button type="button" id="themeToggle" class="btn btn-sm btn-outline-secondary rounded-pill" title="Тёмная тема" aria-pressed="false" aria-label="Переключить тему">
-        <i class="fas fa-moon"></i>
+    <form method="POST" action="logout.php" style="margin:0;display:inline">
+      <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(getCsrfToken(), ENT_QUOTES, 'UTF-8') ?>">
+      <button type="submit" class="btn btn-sm solo-btn--danger" title="Выйти из системы" aria-label="Выйти из системы">
+        <i class="fas fa-sign-out-alt"></i>
       </button>
-      <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill" data-av-action="copy-json" title="Скопировать JSON" aria-label="Скопировать данные аккаунта в формате JSON">
-        <i class="fas fa-code"></i>
-      </button>
-      <a class="btn btn-sm btn-outline-secondary rounded-pill d-none d-sm-inline-flex align-items-center gap-1" id="downloadJsonBtn" href="#" download="account_<?= (int)$head['id'] ?>.json" title="Скачать JSON">
-        <i class="fas fa-download"></i> JSON
-      </a>
-      <div class="vr mx-1"></div>
-      <form method="POST" action="logout.php" style="margin:0;display:inline">
-        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(getCsrfToken(), ENT_QUOTES, 'UTF-8') ?>">
-        <button type="submit" class="btn btn-sm btn-outline-danger rounded-circle" title="Выйти из системы" aria-label="Выйти из системы" style="width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center;">
-          <i class="fas fa-sign-out-alt"></i>
-        </button>
-      </form>
-    </div>
+    </form>
   </div>
-</nav>
+</header>
 
 <main class="av-page">
   <header class="av-hero">
@@ -341,6 +339,8 @@ foreach (['left', 'right'] as $side) {
 
 <script type="application/json" id="accountViewData"><?= $pagePayload ?></script>
 <script src="assets/vendor/bootstrap/bootstrap.bundle.min.js"></script>
+<!-- Свои окна вопросов вместо системных: до скрипта страницы, он их зовёт -->
+<script src="assets/js/modules/dialogs.js?v=<?= ASSETS_VERSION ?>"></script>
 <script src="assets/js/account-view.js?v=<?= ASSETS_VERSION ?>"></script>
 <script>DashboardAccountView.init();</script>
 <script src="assets/js/favorites.js?v=<?= ASSETS_VERSION ?>"></script>

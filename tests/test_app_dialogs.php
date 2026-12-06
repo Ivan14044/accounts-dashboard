@@ -140,7 +140,13 @@ check('клавиши не уходят из окна на страницу (г�
 $bundles = read_file($ROOT, 'includes/AssetBundles.php');
 check('модуль в общей сборке главной', strpos($bundles, "'assets/js/modules/dialogs.js'") !== false);
 
-foreach (array('templates/trash.php' => 'assets/js/trash.js', 'templates/favorites.php' => 'assets/js/favorites.js') as $tpl => $user) {
+// Страницы вне общей сборки подключают модуль сами — и раньше своего скрипта.
+// view.php — страница аккаунта (вопрос «Создать копию?», с 06.12.2026).
+foreach (array(
+    'templates/trash.php'     => 'assets/js/trash.js',
+    'templates/favorites.php' => 'assets/js/favorites.js',
+    'view.php'                => 'assets/js/account-view.js',
+) as $tpl => $user) {
     $html = read_file($ROOT, $tpl);
     $posDialogs = strpos($html, 'assets/js/modules/dialogs.js');
     $posUser    = strpos($html, $user);
@@ -159,6 +165,7 @@ $scripts = array(
     'assets/js/modules/dashboard-validate.js',
     'assets/js/modules/dashboard-upload.js',
     'assets/js/modules/dashboard-export.js',
+    'assets/js/account-view.js',
 );
 foreach ($scripts as $rel) {
     $js = read_file($ROOT, $rel);

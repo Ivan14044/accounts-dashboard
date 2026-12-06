@@ -1,0 +1,499 @@
+/* ==========================================================================
+   SOLO-PAGES.CSS — общий каркас страниц без колонки (с 06.12.2026)
+
+   Главная, избранное и корзина живут в раскладке «колонка + лист» (слой
+   core-mac.css). Остальные страницы панели — вход, страница аккаунта, история
+   изменений, журналы, дубли, связки — колонки не имеют: это отдельные листы
+   на тех же обоях. Здесь их общий каркас: шапка-стекло, лист, заголовки,
+   плашки, «было → стало», тихая таблица.
+
+   Чего здесь НЕТ:
+     • токенов — они в core-mac.css (--mac-*), этот файл их только читает;
+     • правил для окон, меню, уведомлений, кнопок .btn-primary/-danger —
+       это раздел 9 core-mac.css, он общий для всех страниц с html.mac-ui;
+     • разметки конкретной страницы — она в <style> самой страницы.
+
+   Порядок подключения на странице (стережёт tests/test_solo_pages.php):
+     bootstrap → общие слои core-* → solo-pages.css → <style> страницы →
+     core-touch.css → core-mac.css.
+   Телефонный слой обязан идти после стилей страницы, а слой главной —
+   последним, как в бандле core.css. Файл в бандл не входит: главной он не
+   нужен.
+
+   Готовых цветов здесь нет вообще — только токены. Синий, зелёный и розовый
+   на этих страницах запрещены в обеих темах (tests/test_solo_pages.php).
+   ========================================================================== */
+
+
+/* ── 1. Страница ───────────────────────────────────────────────────────── */
+
+html.mac-solo body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  color: var(--mac-ink);
+}
+.solo-main {
+  width: 100%;
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 0 16px 56px;
+}
+.solo-main--narrow { max-width: 1100px; }
+.solo-main--wide { max-width: 1680px; }
+
+
+/* ── 2. Шапка — то же матовое стекло, что у шапки главной ─────────────── */
+
+.solo-nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  min-height: 54px;
+  margin: 10px 10px 18px;
+  padding: 9px 14px;
+  border-radius: 18px;
+  background: var(--mac-glass-sheen), var(--mac-glass-bg);
+  -webkit-backdrop-filter: var(--mac-blur);
+  backdrop-filter: var(--mac-blur);
+  box-shadow:
+    inset 0 1px 0 var(--mac-glass-hi),
+    inset 0 0 0 1px var(--mac-glass-line),
+    0 0 0 .5px var(--mac-glass-edge),
+    0 18px 40px -18px var(--mac-sh),
+    0 2px 6px var(--mac-sh-2);
+}
+.solo-nav__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: var(--mac-ink);
+  font-weight: 700;
+  letter-spacing: -.015em;
+  text-decoration: none;
+}
+.solo-nav__brand:hover { color: var(--mac-ink); }
+.solo-nav__brand:focus-visible {
+  outline: 2px solid var(--mac-accent);
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+/* Значок «Кольцо» — тот же, что в шапке главной */
+.solo-nav__mark {
+  display: block;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  overflow: hidden;
+  box-shadow: 0 0 0 .5px var(--mac-glass-edge), 0 2px 6px -1px var(--mac-sh);
+}
+.solo-nav__mark svg { display: block; width: 100%; height: 100%; }
+.solo-nav__titles { min-width: 0; }
+.solo-nav__title {
+  margin: 0;
+  color: var(--mac-ink);
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  line-height: 1.25;
+}
+.solo-nav__sub {
+  margin: 0;
+  color: var(--mac-ink-2);
+  font-size: .75rem;
+  line-height: 1.3;
+}
+.solo-nav__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+.solo-nav__user {
+  color: var(--mac-ink-2);
+  font-size: .8125rem;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 320px;
+}
+
+/* Кнопки на стекле — нейтральные «таблетки», как кнопки шапки главной.
+   Класс .btn остаётся в разметке: по нему телефонный слой даёт цель под
+   палец. */
+.solo-btn,
+html.mac-solo .solo-nav .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--mac-ctl);
+  color: var(--mac-ink);
+  font-weight: 500;
+  box-shadow: 0 0 0 .5px var(--mac-glass-edge), 0 1px 2px var(--mac-sh-2);
+  transition: background-color .15s ease, box-shadow .15s ease, transform .15s var(--mac-ease, ease);
+}
+.solo-btn:hover,
+html.mac-solo .solo-nav .btn:hover {
+  background: var(--mac-hl);
+  color: var(--mac-ink);
+  box-shadow: 0 0 0 .5px var(--mac-glass-edge), 0 2px 6px var(--mac-sh-2);
+}
+.solo-btn:active,
+html.mac-solo .solo-nav .btn:active { transform: scale(.97); }
+.solo-btn:focus-visible,
+html.mac-solo .solo-nav .btn:focus-visible {
+  outline: 2px solid var(--mac-accent);
+  outline-offset: 2px;
+}
+.solo-btn i,
+html.mac-solo .solo-nav .btn i { color: var(--mac-ink-2); }
+/* Включённая кнопка-переключатель (автообновление журнала) */
+.solo-btn.is-on,
+html.mac-solo .solo-nav .btn.is-on {
+  background: var(--mac-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--mac-accent-line);
+}
+.solo-btn.is-on i,
+html.mac-solo .solo-nav .btn.is-on i { color: var(--mac-accent); }
+/* «Выйти» — тихая опасная: красным только значок */
+html.mac-solo .solo-nav .btn.solo-btn--danger i { color: var(--mac-danger); }
+
+
+/* ── 3. Лист ───────────────────────────────────────────────────────────── */
+
+.solo-sheet {
+  background: var(--mac-surface);
+  border: 0;
+  border-radius: 16px;
+  box-shadow: 0 0 0 .5px var(--mac-glass-edge), 0 14px 34px -22px var(--mac-sh), 0 1px 3px var(--mac-sh-2);
+}
+/* Матовый лист: обои просвечивают, размытия нет (как блок фильтров главной) */
+.solo-sheet--glass { background: var(--mac-glass-sheen), var(--mac-sheet); }
+.solo-sheet__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--mac-sep);
+}
+.solo-sheet__title {
+  margin: 0;
+  color: var(--mac-ink);
+  font-size: .9375rem;
+  font-weight: 700;
+  letter-spacing: -.01em;
+}
+.solo-sheet__title i { color: var(--mac-ink-2); }
+.solo-sheet__body { padding: 16px 18px; }
+
+.solo-lead {
+  margin: 0 4px 14px;
+  color: var(--mac-ink-2);
+  font-size: .8125rem;
+}
+.solo-muted { color: var(--mac-ink-2); }
+.solo-faint { color: var(--mac-ink-3); }
+
+.solo-empty {
+  padding: 56px 20px;
+  text-align: center;
+  color: var(--mac-ink-2);
+}
+.solo-empty i { color: var(--mac-ink-3); }
+.solo-empty p { margin-bottom: 4px; }
+
+
+/* ── 4. Плашки ─────────────────────────────────────────────────────────── */
+
+.solo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--mac-fill-2);
+  color: var(--mac-ink-2);
+  font-size: .75rem;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.solo-pill--accent {
+  background: var(--mac-accent-soft);
+  color: var(--mac-ink);
+  box-shadow: inset 0 0 0 1px var(--mac-accent-line);
+}
+.solo-pill--accent i { color: var(--mac-accent); }
+.solo-pill--danger {
+  background: var(--mac-danger-soft);
+  color: var(--mac-ink);
+  box-shadow: inset 0 0 0 1px var(--mac-danger-line);
+}
+.solo-pill--danger i { color: var(--mac-danger); }
+.solo-pill--warn {
+  background: var(--mac-fill-2);
+  color: var(--mac-ink);
+  box-shadow: inset 0 0 0 1px var(--mac-sep-2);
+}
+.solo-pill--warn i { color: var(--mac-warn); }
+
+/* «Было → стало»: старое значение — тихое и зачёркнуто по смыслу (серая
+   подложка), новое — мягкий акцент. До 06.12.2026 это были жёлтая и зелёная
+   плашки Bootstrap. */
+.solo-old,
+.solo-new {
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-family: var(--font-family-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: .8125rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.solo-old {
+  background: var(--mac-fill-2);
+  color: var(--mac-ink-2);
+}
+.solo-new {
+  background: var(--mac-accent-soft);
+  color: var(--mac-ink);
+  box-shadow: inset 2px 0 0 var(--mac-accent);
+}
+.solo-old__label,
+.solo-new__label {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--mac-ink-2);
+  font-family: var(--font-family-base, inherit);
+  font-size: .6875rem;
+  font-weight: 600;
+  letter-spacing: .02em;
+}
+
+
+/* ── 5. Части Bootstrap вне окон ─────────────────────────────────────────
+   Окна, меню и уведомления оформляет раздел 9 core-mac.css. Здесь — то, что
+   на этих страницах лежит прямо на листе: таблицы, вкладки, страницы,
+   счётчики. У Bootstrap всё это синее (ссылки страниц, активная вкладка) или
+   холодное в тёмной теме (#212529 у ячеек таблицы). */
+
+html.mac-solo .table {
+  --bs-table-bg: transparent;
+  --bs-table-color: var(--mac-ink);
+  --bs-table-border-color: var(--mac-sep);
+  --bs-table-striped-bg: var(--mac-fill-2);
+  --bs-table-striped-color: var(--mac-ink);
+  --bs-table-hover-bg: var(--mac-fill);
+  --bs-table-hover-color: var(--mac-ink);
+  color: var(--mac-ink);
+  border-color: var(--mac-sep);
+}
+html.mac-solo .table > thead th {
+  background: transparent;
+  color: var(--mac-ink-2);
+  font-size: .75rem;
+  font-weight: 600;
+  letter-spacing: .01em;
+  border-bottom-color: var(--mac-sep-2);
+}
+html.mac-solo .table > tbody td { color: var(--mac-ink); }
+
+html.mac-solo .nav-tabs {
+  --bs-nav-tabs-border-color: transparent;
+  --bs-nav-tabs-link-hover-border-color: transparent;
+  --bs-nav-tabs-link-active-bg: var(--mac-surface);
+  --bs-nav-tabs-link-active-color: var(--mac-ink);
+  --bs-nav-tabs-link-active-border-color: transparent;
+  gap: 4px;
+  border-bottom: 0;
+}
+html.mac-solo .nav-tabs .nav-link {
+  border: 0;
+  border-radius: 999px;
+  color: var(--mac-ink-2);
+  font-weight: 500;
+  background: transparent;
+}
+html.mac-solo .nav-tabs .nav-link:hover {
+  color: var(--mac-ink);
+  background: var(--mac-fill-2);
+}
+html.mac-solo .nav-tabs .nav-link.active {
+  color: var(--mac-ink);
+  font-weight: 600;
+  background: var(--mac-surface);
+  box-shadow: 0 0 0 .5px var(--mac-glass-edge), 0 1px 3px var(--mac-sh-2);
+}
+html.mac-solo .nav-tabs .nav-link i { color: var(--mac-ink-2); }
+
+html.mac-solo .pagination {
+  --bs-pagination-bg: transparent;
+  --bs-pagination-color: var(--mac-ink);
+  --bs-pagination-border-color: transparent;
+  --bs-pagination-hover-bg: var(--mac-fill);
+  --bs-pagination-hover-color: var(--mac-ink);
+  --bs-pagination-hover-border-color: transparent;
+  --bs-pagination-focus-bg: var(--mac-fill);
+  --bs-pagination-focus-color: var(--mac-ink);
+  --bs-pagination-focus-box-shadow: 0 0 0 2px var(--mac-accent-line);
+  --bs-pagination-active-bg: var(--mac-accent);
+  --bs-pagination-active-color: var(--mac-accent-ink);
+  --bs-pagination-active-border-color: var(--mac-accent);
+  --bs-pagination-disabled-bg: transparent;
+  --bs-pagination-disabled-color: var(--mac-ink-3);
+  --bs-pagination-disabled-border-color: transparent;
+  gap: 4px;
+}
+html.mac-solo .pagination .page-link {
+  border-radius: 8px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--mac-ink);
+}
+html.mac-solo .pagination .page-link:hover { background: var(--mac-fill); color: var(--mac-ink); }
+html.mac-solo .pagination .page-item.active .page-link {
+  background: var(--mac-accent);
+  border-color: var(--mac-accent);
+  color: var(--mac-accent-ink);
+}
+html.mac-solo .pagination .page-item.disabled .page-link {
+  background: transparent;
+  color: var(--mac-ink-3);
+}
+
+/* Подписи и поля фильтров на листе */
+html.mac-solo .form-label {
+  color: var(--mac-ink-2);
+  font-size: .75rem;
+  font-weight: 600;
+  letter-spacing: .01em;
+}
+html.mac-solo .form-control,
+html.mac-solo .form-select {
+  background-color: var(--mac-fill-2);
+  border-color: var(--mac-sep);
+  color: var(--mac-ink);
+}
+html.mac-solo .form-control::placeholder { color: var(--mac-ink-2); opacity: 1; }
+html.mac-solo .form-control:focus,
+html.mac-solo .form-select:focus {
+  background-color: var(--mac-surface);
+  border-color: var(--mac-accent);
+  box-shadow: 0 0 0 3px var(--mac-accent-soft);
+  color: var(--mac-ink);
+}
+
+/* Серый текст Bootstrap: в тёмной теме его готовый цвет давал слабый контраст */
+html.mac-solo .text-muted,
+html.mac-solo .text-secondary { color: var(--mac-ink-2) !important; }
+html.mac-solo .text-primary,
+html.mac-solo .text-success,
+html.mac-solo .text-info { color: var(--mac-ink) !important; }
+
+/* Второстепенные кнопки на листе: тонкая рамка, без синего */
+html.mac-solo .btn-outline-primary,
+html.mac-solo .btn-outline-secondary,
+html.mac-solo .btn-outline-info,
+html.mac-solo .btn-outline-success,
+html.mac-solo .btn-outline-warning,
+html.mac-solo .btn-outline-dark,
+html.mac-solo .btn-outline-light,
+html.mac-solo .btn-secondary,
+html.mac-solo .btn-light {
+  --bs-btn-color: var(--mac-ink);
+  --bs-btn-bg: transparent;
+  --bs-btn-border-color: var(--mac-sep-2);
+  --bs-btn-hover-color: var(--mac-ink);
+  --bs-btn-hover-bg: var(--mac-fill);
+  --bs-btn-hover-border-color: var(--mac-sep-2);
+  --bs-btn-active-color: var(--mac-ink);
+  --bs-btn-active-bg: var(--mac-fill);
+  --bs-btn-active-border-color: var(--mac-sep-2);
+  --bs-btn-disabled-color: var(--mac-ink-3);
+  --bs-btn-disabled-border-color: var(--mac-sep);
+  background: transparent !important;
+  border-color: var(--mac-sep-2) !important;
+  color: var(--mac-ink) !important;
+}
+html.mac-solo .btn-outline-primary:hover:not(:disabled),
+html.mac-solo .btn-outline-secondary:hover:not(:disabled),
+html.mac-solo .btn-outline-info:hover:not(:disabled),
+html.mac-solo .btn-outline-success:hover:not(:disabled),
+html.mac-solo .btn-outline-warning:hover:not(:disabled),
+html.mac-solo .btn-outline-dark:hover:not(:disabled),
+html.mac-solo .btn-outline-light:hover:not(:disabled),
+html.mac-solo .btn-secondary:hover:not(:disabled),
+html.mac-solo .btn-light:hover:not(:disabled) {
+  background: var(--mac-fill) !important;
+  border-color: var(--mac-sep-2) !important;
+  color: var(--mac-ink) !important;
+}
+html.mac-solo .btn-outline-primary i,
+html.mac-solo .btn-outline-secondary i,
+html.mac-solo .btn-outline-info i,
+html.mac-solo .btn-outline-success i,
+html.mac-solo .btn-outline-warning i,
+html.mac-solo .btn-secondary i { color: var(--mac-ink-2); }
+
+/* Счётчики-значки: нейтральная плашка; «опасный» — мягкий красный палитры */
+html.mac-solo .badge {
+  background: var(--mac-fill) !important;
+  color: var(--mac-ink) !important;
+  font-weight: 600;
+}
+html.mac-solo .badge.bg-danger,
+html.mac-solo .badge.text-bg-danger {
+  background: var(--mac-danger-soft) !important;
+  color: var(--mac-ink) !important;
+  box-shadow: inset 0 0 0 1px var(--mac-danger-line);
+}
+
+html.mac-solo a { color: var(--mac-ink); }
+html.mac-solo a:hover { color: var(--mac-ink); }
+html.mac-solo hr { border-color: var(--mac-sep-2); opacity: 1; }
+
+
+/* ── 6. Узкие экраны ──────────────────────────────────────────────────── */
+
+@media (max-width: 767.98px) {
+  .solo-nav { margin: 8px 8px 14px; padding: 8px 10px; }
+  .solo-main { padding: 0 10px 40px; }
+  .solo-nav__sub { display: none; }
+  .solo-nav__user { display: none; }
+  .solo-sheet__head { padding: 12px 14px; }
+  .solo-sheet__body { padding: 12px 14px; }
+}
+
+
+/* Палец: ссылка-значок в шапке — полноценная цель (в прежней шапке её давал
+   телефонный слой по классу .navbar-brand; замер 06.12.2026: 28px → 44px). */
+@media (pointer: coarse) {
+  .solo-nav__brand { min-height: 44px; }
+}
+
+
+/* ── 7. Доступность ───────────────────────────────────────────────────── */
+
+@media (prefers-reduced-transparency: reduce) {
+  .solo-nav {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--mac-surface);
+  }
+  .solo-sheet--glass { background: var(--mac-surface); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .solo-btn,
+  html.mac-solo .solo-nav .btn { transition: none; }
+  .solo-btn:active,
+  html.mac-solo .solo-nav .btn:active { transform: none; }
+}

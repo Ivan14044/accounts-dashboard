@@ -398,5 +398,18 @@ check('размытие под окном выключается при «уме
     (bool)preg_match('~@media \(prefers-reduced-transparency: reduce\)\s*\{.*?\.modal-backdrop[^{]*\{[^}]*backdrop-filter\s*:\s*none~s',
         preg_replace('~/\*.*?\*/~s', '', $macCss)));
 
+// Страница аккаунта (view.php, с 06.12.2026 в том же материале): её
+// уведомление собирает account-view.js. Раньше это была зелёная или красная
+// плашка Bootstrap с белым текстом — теперь тот же лист, что уведомления
+// главной (раздел 9.11), цвет только у значка.
+echo "── Страница аккаунта: уведомление\n";
+$avJs  = src('assets/js/account-view.js');
+$avCss = src('assets/css/account-view.css');
+check('уведомление страницы аккаунта — лист окна, а не цветная плашка Bootstrap',
+    strpos($avJs, "'toast av-toast ") !== false
+    && !preg_match('~\b(bg-success|bg-danger|text-white|btn-close-white)\b~', $avJs));
+check('значок уведомления об ошибке — «опасный» палитры',
+    (bool)preg_match('~\.av-toast--error \.av-toast-icon\s*\{[^}]*color\s*:\s*var\(--mac-danger\)~', $avCss));
+
 echo "\n" . ($failures === 0 ? "ВСЁ ОК" : "ПРОВАЛОВ: $failures") . " (пройдено: $passed)\n";
 exit($failures === 0 ? 0 : 1);
