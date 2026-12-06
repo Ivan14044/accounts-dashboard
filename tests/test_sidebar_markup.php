@@ -187,6 +187,59 @@ check('карточка на папку: счёт и щелчок по теку�
     strpos($cc, 'filters.status_folder = {') !== false && strpos($cc, 'cardStatusList(filters)') !== false
     && strpos(src('assets/js/modules/touch-gestures.js'), 'DashboardStatusFolders.cardStatuses(filters)') !== false);
 
+echo "── Значок и цвет папки (с 06.12.2026)\n";
+require_once $ROOT . '/includes/StatusFolders.php';
+$_COOKIE = [];
+$lData = $data;
+$lData['statusFolders'] = ['version' => 4, 'folders' => [
+    ['id' => 'p', 'name' => 'Телефоны', 'statuses' => ['sold'], 'icon' => 'phone', 'color' => 'red'],
+    ['id' => 'q', 'name' => 'Обычная', 'statuses' => ['active']],
+    ['id' => 'r', 'name' => 'Кривая', 'statuses' => [], 'icon' => '"><script>', 'color' => 'green'],
+]];
+$html = renderSidebar($lData);
+$x = domOf($html);
+$useOf = function (string $fid) use ($x) {
+    $u = $x->query('//ul[@id="sbStatuses"]/li[@data-folder="' . $fid . '"]/button//*[contains(@class,"sb-fold-i")]/*[local-name()="use"]')->item(0);
+    return $u ? $u->getAttribute('href') : null;
+};
+check('папка со значком — его знак', $useOf('p') === '#sb-fi-phone', (string)$useOf('p'));
+check('папка с цветом — метка цвета на папке (её читает core-mac.css)',
+    $x->query('//ul[@id="sbStatuses"]/li[@data-folder="p"][@data-fcolor="red"]')->length === 1);
+check('обычная папка — прежний знак и без метки цвета', $useOf('q') === '#sb-i-folder'
+    && $x->query('//li[@data-folder="q"][@data-fcolor]')->length === 0);
+check('кривые значок и цвет — обычная папка, в разметку не попали', $useOf('r') === '#sb-i-folder'
+    && $x->query('//li[@data-folder="r"][@data-fcolor]')->length === 0 && strpos($html, '"><script>') === false);
+check('у «Мелких» — свой знак, без цвета', $useOf('__small__') === null || $useOf('__small__') === '#sb-i-small');
+$missing = [];
+foreach (array_keys(StatusFolders::ICONS) as $k) {
+    $href = StatusFolders::iconHref($k);
+    if ($x->query('//symbol[@id="' . substr($href, 1) . '"]')->length !== 1) { $missing[] = $k; }
+}
+check('у каждого значка из списка есть рисунок в колонке', $missing === [], implode(', ', $missing));
+$json = $x->query('//script[@id="sbFoldersData"]')->item(0);
+$decoded = $json ? json_decode($json->textContent, true) : null;
+$iconsJs = is_array($decoded) && isset($decoded['icons']) ? $decoded['icons'] : null;
+$colorsJs = is_array($decoded) && isset($decoded['colors']) ? $decoded['colors'] : null;
+$pairs = function (array $map) { $o = []; foreach ($map as $k => $v) { $o[] = [$k, $v]; } return $o; };
+check('списки значков и цветов для окна — с сервера, один источник', $iconsJs === $pairs(StatusFolders::ICONS)
+    && $colorsJs === $pairs(StatusFolders::COLORS));
+check('оформление папки — в данных для браузера', $decoded['folders'][0]['icon'] === 'phone' && $decoded['folders'][0]['color'] === 'red'
+    && !isset($decoded['folders'][2]['icon']) && !isset($decoded['folders'][2]['color']));
+$mac = src('assets/css/core-mac.css');
+$noRule = [];
+foreach (array_keys(StatusFolders::COLORS) as $k) {
+    $rule = preg_match('~\[data-fcolor="' . $k . '"\]\s*\{\s*--fc:\s*var\(--st-' . $k . '\)~', $mac) === 1;
+    $tokens = preg_match_all('~--st-' . $k . ':\s*#[0-9a-f]{6};~i', $mac);
+    if (!$rule || $tokens < 2) { $noRule[] = $k; }
+}
+check('у каждого цвета — правило в core-mac.css и цвет палитры в светлой и тёмной теме', $noRule === [], implode(', ', $noRule));
+check('цвета папок — только из палитры, без готовых значений',
+    preg_match_all('~\[data-fcolor="[a-z]+"\]\s*\{\s*--fc:\s*+(?!var\(--st-)~', $mac) === 0);
+$sf = src('assets/js/modules/sidebar-folders.js');
+check('в меню папки — «Значок и цвет…»', strpos($sf, "'Значок и цвет…'") !== false);
+check('окно оформления — радиокнопки: стрелки и Tab работают сами',
+    substr_count($sf, "type = 'radio'") >= 1 && strpos($sf, 'setLook(') !== false);
+
 echo "── Без данных партиал не падает\n";
 $html = renderSidebar([]);
 $x = domOf($html);

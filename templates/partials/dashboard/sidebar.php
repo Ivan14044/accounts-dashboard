@@ -20,9 +20,11 @@
  * в корзине status[] — фильтр самой корзины, а не выбор в колонке.
  *
  * Папки статусов (с 06.12.2026): общие для всех в панели, лежат на сервере
- * (StatusFoldersStore). Раскладку считает SidebarModel::folderLayout(), какие
- * папки раскрыты — cookie этого браузера sbOpen_<таблица> (поэтому список не
- * прыгает после загрузки), «Мелкие» выключаются cookie sbSmall=0. Строки
+ * (StatusFoldersStore). У папки может быть свой значок (<symbol id="sb-fi-*">
+ * ниже) и цвет (метка data-fcolor, цвет даёт core-mac.css из палитры --st-*).
+ * Раскладку считает SidebarModel::folderLayout(), какие папки раскрыты —
+ * cookie этого браузера sbOpen_<таблица> (поэтому список не прыгает после
+ * загрузки), «Мелкие» выключаются cookie sbSmall=0. Строки
  * статусов те же, что без папок, — просто лежат во вложенных списках внутри
  * #sbStatuses: числа, закреплённые и поиск находят их как раньше. Правку
  * папок, меню и перетаскивание ведёт modules/sidebar-folders.js, данные —
@@ -118,11 +120,14 @@ $sbRenderFolder = function (array $sbF) use ($sbRenderRow, $sbSelected, $sbEmpty
         }
     }
     $sbCls = 'sb-item sb-fold' . (!$sbWhole && $sbHolds && !$sbF['open'] ? ' has-current' : '');
+    // Цвет — только из списка: метку читает core-mac.css ([data-fcolor] → --st-*)
+    $sbColor = !$sbIsSmall && isset($sbF['color']) && is_string($sbF['color']) && isset(StatusFolders::COLORS[$sbF['color']])
+        ? $sbF['color'] : null;
     ?>
-        <li class="sb-folder<?= $sbIsSmall ? ' sb-folder--small' : '' ?>" data-folder="<?= e($sbFid) ?>">
+        <li class="sb-folder<?= $sbIsSmall ? ' sb-folder--small' : '' ?>" data-folder="<?= e($sbFid) ?>"<?= $sbColor !== null ? ' data-fcolor="' . e($sbColor) . '"' : '' ?>>
           <button type="button" class="<?= $sbCls ?>" data-folder="<?= e($sbFid) ?>" aria-expanded="<?= $sbF['open'] ? 'true' : 'false' ?>" aria-controls="sbFold-<?= e($sbFid) ?>"<?= $sbWhole ? ' aria-current="true"' : '' ?> title="<?= e($sbIsSmall ? 'Статусы, где 1–2 аккаунта' : $sbF['name']) ?>">
             <span class="sb-fold-chev" aria-hidden="true"><svg class="sb-i"><use href="#sb-i-chev"/></svg></span>
-            <svg class="sb-i sb-fold-i" aria-hidden="true"><use href="#<?= $sbIsSmall ? 'sb-i-small' : 'sb-i-folder' ?>"/></svg>
+            <svg class="sb-i sb-fold-i" aria-hidden="true"><use href="<?= $sbIsSmall ? '#sb-i-small' : e(StatusFolders::iconHref(isset($sbF['icon']) ? $sbF['icon'] : null)) ?>"/></svg>
             <span class="sb-name"><?= e($sbF['name']) ?></span>
             <span class="sb-count sb-fold-count"><?= format_count($sbF['count']) ?></span>
           </button>
@@ -147,6 +152,35 @@ $sbRenderFolder = function (array $sbF) use ($sbRenderRow, $sbSelected, $sbEmpty
       <symbol id="sb-i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="2.8"/><path d="M5 6v12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8V6M5 12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8"/></symbol>
       <symbol id="sb-i-chev" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></symbol>
       <symbol id="sb-i-folder" viewBox="0 0 24 24"><path d="M3.5 7.2a2 2 0 0 1 2-2h3.8l2 2.2h7.2a2 2 0 0 1 2 2v8.4a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></symbol>
+      <?php /* Значки папок (StatusFolders::ICONS). Внутренние линии — fill="none":
+               у цветной папки значок слегка залит её цветом (core-mac.css), и
+               незамкнутая линия иначе залилась бы треугольником. */ ?>
+      <symbol id="sb-fi-star" viewBox="0 0 24 24"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></symbol>
+      <symbol id="sb-fi-flag" viewBox="0 0 24 24"><path d="M5.5 4.5h11.7l-2.4 4.3 2.4 4.3H5.5z"/><path d="M5.5 3.5v17" fill="none"/></symbol>
+      <symbol id="sb-fi-tag" viewBox="0 0 24 24"><path d="M3.8 11.9V5.3a1.5 1.5 0 0 1 1.5-1.5h6.6l8.1 8.1a1.5 1.5 0 0 1 0 2.1l-6.6 6.6a1.5 1.5 0 0 1-2.1 0z"/><circle cx="8.3" cy="8.3" r="1.4" fill="none"/></symbol>
+      <symbol id="sb-fi-crown" viewBox="0 0 24 24"><path d="M4 8l4.3 3.8L12 5.5l3.7 6.3L20 8l-1.7 10.5H5.7z"/></symbol>
+      <symbol id="sb-fi-briefcase" viewBox="0 0 24 24"><path d="M3.5 9a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M3.5 12.8h17" fill="none"/></symbol>
+      <symbol id="sb-fi-diamond" viewBox="0 0 24 24"><path d="M7 4.5h10l3.5 5L12 20 3.5 9.5z"/><path d="M3.5 9.5h17M10 4.5l-2 5 4 10.5 4-10.5-2-5" fill="none"/></symbol>
+      <symbol id="sb-fi-gift" viewBox="0 0 24 24"><path d="M4.5 11.5h15v8a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1zM3.5 8h17v3.5h-17z"/><path d="M12 8v12.5M12 8c-1.2-2.6-4.8-3.4-4.8-1.3C7.2 8 9.5 8 12 8zM12 8c1.2-2.6 4.8-3.4 4.8-1.3C16.8 8 14.5 8 12 8z" fill="none"/></symbol>
+      <symbol id="sb-fi-cart" viewBox="0 0 24 24"><path d="M6.4 8.5h13.6l-1.6 6.4a1.5 1.5 0 0 1-1.4 1.1H9.1a1.5 1.5 0 0 1-1.5-1.2z"/><path d="M3 4.5h2.3l1.1 4" fill="none"/><circle cx="9.5" cy="19.5" r="1.3"/><circle cx="17" cy="19.5" r="1.3"/></symbol>
+      <symbol id="sb-fi-box" viewBox="0 0 24 24"><path d="M4 7.5l8-4 8 4v9l-8 4-8-4z"/><path d="M4 7.5l8 4 8-4M12 11.5v9" fill="none"/></symbol>
+      <symbol id="sb-fi-sprout" viewBox="0 0 24 24"><path d="M12 13.5c-4.6 0-7-2.4-7-6.6 4.6 0 7 2.4 7 6.6zM12 11.2c0-3.8 2.3-6.1 6.6-6.1 0 3.8-2.3 6.1-6.6 6.1z"/><path d="M12 20.5v-9.3" fill="none"/></symbol>
+      <symbol id="sb-fi-flame" viewBox="0 0 24 24"><path d="M12 3c.7 3.3 5.6 5.3 5.6 10.1a5.6 5.6 0 0 1-11.2 0c0-2.4 1.2-4.1 2.7-5.3.2 1.9 1 3 2.2 3.4-.4-2.8-.3-5.5.7-8.2z"/></symbol>
+      <symbol id="sb-fi-bolt" viewBox="0 0 24 24"><path d="M13.5 3L5.5 13.5h6L10.5 21l8-10.5h-6z"/></symbol>
+      <symbol id="sb-fi-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2" fill="none"/></symbol>
+      <symbol id="sb-fi-calendar" viewBox="0 0 24 24"><path d="M4 6.5A1.5 1.5 0 0 1 5.5 5h13A1.5 1.5 0 0 1 20 6.5v12a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5z"/><path d="M4 10h16M8.5 3.5v3M15.5 3.5v3" fill="none"/></symbol>
+      <symbol id="sb-fi-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.3 12.3l2.6 2.6 4.9-5.2" fill="none"/></symbol>
+      <symbol id="sb-fi-shield" viewBox="0 0 24 24"><path d="M12 3.5l7 2.6v5.4c0 4.4-2.9 7.6-7 9-4.1-1.4-7-4.6-7-9V6.1z"/></symbol>
+      <symbol id="sb-fi-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12" fill="none"/></symbol>
+      <symbol id="sb-fi-warning" viewBox="0 0 24 24"><path d="M10.7 4.8a1.5 1.5 0 0 1 2.6 0l7.6 13.2a1.5 1.5 0 0 1-1.3 2.2H4.4a1.5 1.5 0 0 1-1.3-2.2z"/><path d="M12 9.5v4M12 16.9v.1" fill="none"/></symbol>
+      <symbol id="sb-fi-key" viewBox="0 0 24 24"><circle cx="8" cy="15.5" r="4"/><path d="M10.9 12.6L19.5 4M16.5 7l2.5 2.5M14 9.5l2 2" fill="none"/></symbol>
+      <symbol id="sb-fi-lock" viewBox="0 0 24 24"><path d="M5.5 11A1.5 1.5 0 0 1 7 9.5h10a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19z"/><path d="M8.5 9.5V7a3.5 3.5 0 0 1 7 0v2.5" fill="none"/></symbol>
+      <symbol id="sb-fi-cookie" viewBox="0 0 24 24"><path d="M20.4 12.6a8.5 8.5 0 1 1-9-9 3 3 0 0 0 3.9 3.7 3 3 0 0 0 5.1 5.3z"/><path d="M8.5 10.5v.01M11 15.2v.01M15.5 14.5v.01" fill="none"/></symbol>
+      <symbol id="sb-fi-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.4 3.6 5.2 3.6 8.5s-1.2 6.1-3.6 8.5c-2.4-2.4-3.6-5.2-3.6-8.5s1.2-6.1 3.6-8.5z" fill="none"/></symbol>
+      <symbol id="sb-fi-phone" viewBox="0 0 24 24"><path d="M7 4.5A1.5 1.5 0 0 1 8.5 3h7A1.5 1.5 0 0 1 17 4.5v15a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 19.5z"/><path d="M11 17.5h2" fill="none"/></symbol>
+      <symbol id="sb-fi-mail" viewBox="0 0 24 24"><path d="M3.5 7A1.5 1.5 0 0 1 5 5.5h14A1.5 1.5 0 0 1 20.5 7v10a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 17z"/><path d="M4 7l8 6 8-6" fill="none"/></symbol>
+      <symbol id="sb-fi-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.6"/><path d="M5 20a7 7 0 0 1 14 0z"/></symbol>
+      <symbol id="sb-fi-users" viewBox="0 0 24 24"><circle cx="9.5" cy="9" r="3.2"/><path d="M3.5 19.5a6 6 0 0 1 12 0z"/><path d="M15.5 5.9a3.2 3.2 0 0 1 0 6.2M17.6 13.7a6 6 0 0 1 2.9 5.8" fill="none"/></symbol>
       <symbol id="sb-i-small" viewBox="0 0 24 24"><circle cx="7" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="17" cy="12" r="1.6"/></symbol>
       <symbol id="sb-i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6L6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></symbol>
       <symbol id="sb-i-moon" viewBox="0 0 24 24"><path d="M19.5 14.6A7.8 7.8 0 0 1 9.4 4.5a7.8 7.8 0 1 0 10.1 10.1z"/></symbol>
@@ -225,7 +259,15 @@ $sbRenderFolder = function (array $sbF) use ($sbRenderRow, $sbSelected, $sbEmpty
                после правки (та же разметка, что выше). */ ?>
       <template id="sbFolderTpl"><?php $sbRenderFolder(array('id' => 'tpl', 'name' => '', 'statuses' => array(), 'rows' => array(), 'count' => 0, 'open' => false)); ?></template>
       <script type="application/json" id="sbFoldersData"><?= json_encode(
-          array('version' => $sbFoldersVersion, 'folders' => $sbFolders),
+          array(
+              'version' => $sbFoldersVersion,
+              'folders' => $sbFolders,
+              // Списки для окна «Значок и цвет» (sidebar-folders.js): один
+              // источник — StatusFolders, парами [ключ, подпись], чтобы порядок
+              // не зависел от того, как браузер обходит ключи объекта
+              'icons' => array_map(null, array_keys(StatusFolders::ICONS), array_values(StatusFolders::ICONS)),
+              'colors' => array_map(null, array_keys(StatusFolders::COLORS), array_values(StatusFolders::COLORS)),
+          ),
           JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE
       ) ?></script>
     </section>

@@ -139,6 +139,16 @@ foreach ($fx['layout'] as $c) {
     ];
     check('раскладка: ' . $c['name'], $plain === $c['want'], json_encode($plain, JSON_UNESCAPED_UNICODE));
 }
+foreach (isset($fx['looks']) ? $fx['looks'] : [] as $c) {
+    $rows = [];
+    foreach ($c['rows'] as $r) { $rows[] = ['name' => (string)$r[0], 'count' => (int)$r[1]]; }
+    $got = SidebarModel::folderLayout($rows, $c['folders'], [], false);
+    $plain = array_map(function ($f) {
+        return ['id' => $f['id'], 'icon' => $f['icon'], 'color' => $f['color']];
+    }, $got['folders']);
+    check('оформление в раскладке: ' . $c['name'], $plain === $c['want'], json_encode($plain, JSON_UNESCAPED_UNICODE));
+}
+check('общие случаи оформления есть', !empty($fx['looks']));
 $tg = $fx['title'];
 foreach ($tg['cases'] as $c) {
     $got = SidebarModel::viewTitle($c[0], $c[1], $tg['byStatus'], $tg['total'], $tg['groups']);

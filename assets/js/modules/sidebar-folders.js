@@ -9,6 +9,9 @@
  *     папки, «Мелкие» вкл/выкл, свернуть все;
  *   - перетаскивание мышью: статус на папку — в неё, на заголовок «Статусы»
  *     или в общий список — вынуть из папки;
+ *   - окно «Значок и цвет» (с 06.12.2026): значок и цвет папки, чтобы её
+ *     было легче узнать глазами; выбор — радиокнопки, папка в окне
+ *     показана так, как встанет в колонку;
  *   - окно «Предложить раскладку»: сервер группирует статусы по началу имени
  *     (StatusFolders::suggest), владелец снимает лишние галочки, правит
  *     имена и сохраняет;
@@ -37,6 +40,10 @@
   var dragged = null;      // статус, который тащат
   var dropEl = null;
   var suppressClick = false;
+  var lookOpen = false;
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+  /** Сколько держится класс «вспышки» значка (анимация в core-mac.css — 0,38 с). */
+  var POP_MS = 450;
 
   function folders() { return window.DashboardStatusFolders || null; }
   function logic() { var f = folders(); return f ? f.logic : null; }
@@ -49,6 +56,24 @@
     if (className) el.className = className;
     if (text !== undefined && text !== null) el.textContent = String(text);
     return el;
+  }
+
+  /**
+   * Значок для меню и окна: <svg class="sb-i …"><use href="…"></svg>.
+   * @param {string} href адрес рисунка (#sb-fi-… / #sb-i-folder)
+   * @param {(string|null)} color ключ цвета — метка data-fcolor для core-mac.css
+   * @param {string} [cls]
+   */
+  function svgIcon(href, color, cls) {
+    var svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('class', 'sb-i' + (cls ? ' ' + cls : ''));
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    if (color) svg.setAttribute('data-fcolor', color);
+    var use = document.createElementNS(SVG_NS, 'use');
+    use.setAttribute('href', href);
+    svg.appendChild(use);
+    return svg;
   }
 
   function formatCount(n) {
@@ -129,7 +154,8 @@
   /**
    * Привести строку папки к раскладке и сложить в неё строки статусов.
    * @param {Element} li
-   * @param {{id: string, name: string, count: number, rows: string[], open: boolean}} f
+   * @param {{id: string, name: string, count: number, rows: string[], open: boolean,
+   *          icon: (string|null), color: (string|null)}} f
    * @param {Object<string, Element>} rowByName
    */
   function fillFolder(li, f, rowByName) {
@@ -137,14 +163,29 @@
     var small = f.id === L.SMALL_ID;
     var btn = li.querySelector('.sb-fold');
     var body = li.querySelector('.sb-fold-body');
+    var looks = folders().looks();
+    // Та же папка, что была (а не новая из заготовки) — тогда смена значка
+    // или цвета заметна глазу «вспышкой» значка
+    var same = li.getAttribute('data-folder') === f.id;
+    var color = small ? null : L.colorOf(f.color, looks);
+    var href = small ? '#sb-i-small' : L.iconHref(f.icon, looks);
+    var icon = btn.querySelector('.sb-fold-i');
+    var use = icon ? icon.querySelector('use') : null;
+    var restyled = same && ((li.getAttribute('data-fcolor') || null) !== color || (use && use.getAttribute('href') !== href));
     li.setAttribute('data-folder', f.id);
+    if (color) li.setAttribute('data-fcolor', color); else li.removeAttribute('data-fcolor');
+    if (use) use.setAttribute('href', href);
+    if (restyled && icon) {
+      icon.classList.remove('is-restyled');
+      void icon.getBoundingClientRect(); // перезапуск анимации при быстрой повторной смене
+      icon.classList.add('is-restyled');
+      setTimeout(function () { icon.classList.remove('is-restyled'); }, POP_MS);
+    }
     li.classList.toggle('sb-folder--small', small);
     btn.setAttribute('data-folder', f.id);
     btn.setAttribute('aria-controls', 'sbFold-' + f.id);
     btn.setAttribute('aria-expanded', f.open ? 'true' : 'false');
     btn.title = small ? 'Статусы, где 1–2 аккаунта' : f.name;
-    var use = btn.querySelector('.sb-fold-i use');
-    if (use) use.setAttribute('href', small ? '#sb-i-small' : '#sb-i-folder');
     var name = btn.querySelector('.sb-name');
     if (name && name.textContent !== f.name) name.textContent = f.name;
     var count = btn.querySelector('.sb-fold-count');
@@ -347,7 +388,8 @@
   /**
    * Наполнить меню пунктами.
    * @param {Array<{label?: string, run?: function, sub?: function, disabled?: boolean,
-   *         danger?: boolean, checked?: boolean, sep?: boolean}>} items
+   *         danger?: boolean, checked?: boolean, sep?: boolean,
+   *         icon?: {href: string, color: (string|null)}}>} items
    */
   function fillMenu(items) {
     while (menuEl.firstChild) menuEl.removeChild(menuEl.firstChild);
@@ -363,6 +405,7 @@
       } else {
         b.setAttribute('role', 'menuitem');
       }
+      if (it.icon) b.appendChild(svgIcon(it.icon.href, it.icon.color, 'sb-menu-i'));
       b.appendChild(node('span', 'sb-menu-label', it.label));
       if (it.sub) b.setAttribute('aria-haspopup', 'menu');
       if (it.disabled) b.disabled = true;
@@ -427,8 +470,14 @@
   /** Пункты «куда переложить статус». */
   function moveChoices(status, back) {
     var cur = folders().folderOf(status);
+    var L = logic();
+    var looks = folders().looks();
     var items = folders().get().folders.filter(function (f) { return f.id !== cur; }).map(function (f) {
-      return { label: f.name, run: function () { moveStatus(status, f.id); } };
+      return {
+        label: f.name,
+        icon: { href: L.iconHref(f.icon, looks), color: L.colorOf(f.color, looks) },
+        run: function () { moveStatus(status, f.id); }
+      };
     });
     if (items.length) items.push({ sep: true });
     items.push({ label: 'Новая папка…', run: function () { newFolder([status]); } });
@@ -477,6 +526,7 @@
       return [
         { label: open ? 'Свернуть' : 'Раскрыть', run: function () { var sb = sidebar(); if (sb) sb.setFolderOpen(id, !open); } },
         { label: 'Переименовать…', run: function () { renameFolder(id); } },
+        { label: 'Значок и цвет…', run: function () { openLook(id); } },
         { label: 'Выше', disabled: idx === 0, run: function () { run(function (f) { return L.moveFolder(f, id, -1); }); } },
         { label: 'Ниже', disabled: idx === all.length - 1, run: function () { run(function (f) { return L.moveFolder(f, id, 1); }); } },
         { sep: true },
@@ -778,6 +828,147 @@
     firstName.focus();
   }
 
+  // ── Окно «Значок и цвет» ───────────────────────────────────────────────
+
+  /**
+   * Группа радиокнопок окна оформления.
+   * @param {string} legend подпись группы
+   * @param {string} name имя группы радиокнопок
+   * @param {Array<{key: string, label: string}>} options
+   * @param {string} checked ключ отмеченной
+   * @param {function({key: string, label: string}): Element} face что нарисовать в кнопке
+   * @param {string} listClass класс ряда кнопок
+   */
+  function lookSet(legend, name, options, checked, face, listClass) {
+    var set = node('fieldset', 'sb-look-set');
+    set.appendChild(node('legend', '', legend));
+    var box = node('div', listClass);
+    options.forEach(function (o, i) {
+      var input = node('input', 'sb-look-in');
+      input.type = 'radio';
+      input.name = name;
+      input.value = o.key;
+      input.id = name + '-' + i;
+      input.checked = o.key === checked;
+      var label = node('label', 'sb-look-opt');
+      label.htmlFor = input.id;
+      label.title = o.label;
+      label.appendChild(face(o));
+      label.appendChild(node('span', 'visually-hidden', o.label));
+      box.appendChild(input);
+      box.appendChild(label);
+    });
+    set.appendChild(box);
+    return { el: set, box: box };
+  }
+
+  /**
+   * Окно выбора значка и цвета папки. Сохраняется только по «Сохранить»;
+   * ничего не поменяли — окно просто закрывается, без запроса.
+   * @param {string} id папка
+   */
+  function openLook(id) {
+    var api = folders();
+    var L = logic();
+    var f = api ? folderById(id) : null;
+    if (!f || !L || lookOpen || typeof window.HTMLDialogElement !== 'function') return;
+    var looks = api.looks();
+    if (!looks.icons.length && !looks.colors.length) return;
+    lookOpen = true;
+    var back = document.activeElement;
+    var curIcon = f.icon && L.iconHref(f.icon, looks) !== '#sb-i-folder' ? f.icon : 'folder';
+    var curColor = L.colorOf(f.color, looks) || '';
+    var li = null;
+    folderLis().forEach(function (x) { if (x.getAttribute('data-folder') === id) li = x; });
+    var countEl = li ? li.querySelector('.sb-fold-count') : null;
+
+    var dlg = node('dialog', 'app-dialog sb-look');
+    var form = node('form', 'app-dialog__sheet');
+    form.noValidate = true;
+    var title = node('h2', 'app-dialog__title', 'Значок и цвет');
+    title.id = 'sbLookTitle';
+    dlg.setAttribute('aria-labelledby', title.id);
+    form.appendChild(title);
+    form.appendChild(node('p', 'app-dialog__message', 'Папки общие: значок и цвет увидят все, кто открывает панель.'));
+
+    var preview = node('div', 'sb-look-preview');
+    preview.setAttribute('aria-hidden', 'true');
+    var pIcon = svgIcon(L.iconHref(curIcon, looks), curColor || null, 'sb-look-pi');
+    preview.appendChild(pIcon);
+    preview.appendChild(node('span', 'sb-name', f.name));
+    if (countEl) preview.appendChild(node('span', 'sb-count', countEl.textContent));
+    form.appendChild(preview);
+
+    var colorOpts = [{ key: '', label: 'Без цвета' }].concat(looks.colors);
+    var colors = lookSet('Цвет', 'sbLookColor', colorOpts, curColor, function (o) {
+      var sw = node('span', 'sb-look-sw' + (o.key ? '' : ' sb-look-sw--none'));
+      if (o.key) sw.setAttribute('data-fcolor', o.key);
+      return sw;
+    }, 'sb-look-colors');
+    var icons = lookSet('Значок', 'sbLookIcon', looks.icons, curIcon, function (o) {
+      return svgIcon(L.iconHref(o.key, looks), null);
+    }, 'sb-look-icons');
+    if (looks.colors.length) form.appendChild(colors.el);
+    if (looks.icons.length) form.appendChild(icons.el);
+
+    var actions = node('div', 'app-dialog__actions');
+    var cancel = node('button', 'btn btn-outline-secondary', 'Отмена');
+    cancel.type = 'button';
+    var ok = node('button', 'btn btn-primary', 'Сохранить');
+    ok.type = 'submit';
+    actions.appendChild(cancel);
+    actions.appendChild(ok);
+    form.appendChild(actions);
+    dlg.appendChild(form);
+
+    function picked(name, fallback) {
+      var el = form.querySelector('input[name="' + name + '"]:checked');
+      return el ? el.value : fallback;
+    }
+
+    /** Папка в окне и значки в сетке — выбранным цветом. */
+    function paint() {
+      var color = picked('sbLookColor', curColor);
+      var icon = picked('sbLookIcon', curIcon);
+      if (color) {
+        pIcon.setAttribute('data-fcolor', color);
+        icons.box.setAttribute('data-fcolor', color);
+      } else {
+        pIcon.removeAttribute('data-fcolor');
+        icons.box.removeAttribute('data-fcolor');
+      }
+      pIcon.querySelector('use').setAttribute('href', L.iconHref(icon, looks));
+    }
+    paint();
+    form.addEventListener('change', paint);
+
+    function finish() {
+      lookOpen = false;
+      if (dlg.open) dlg.close();
+      dlg.remove();
+      if (back && document.contains(back) && typeof back.focus === 'function') back.focus({ preventScroll: true });
+    }
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var color = picked('sbLookColor', curColor);
+      var icon = picked('sbLookIcon', curIcon);
+      finish();
+      if (color === curColor && icon === curIcon) return;
+      run(function (list2) { return L.setLook(list2, id, { icon: icon, color: color }); });
+    });
+    cancel.addEventListener('click', finish);
+    dlg.addEventListener('cancel', function (e) { e.preventDefault(); finish(); });
+    // Горячие клавиши страницы (быстрый поиск и т. п.) под окном не срабатывают
+    ['keydown', 'keyup', 'keypress'].forEach(function (type) {
+      dlg.addEventListener(type, function (e) { e.stopPropagation(); });
+    });
+    document.body.appendChild(dlg);
+    dlg.showModal();
+    var first = form.querySelector('input[name="' + (looks.colors.length ? 'sbLookColor' : 'sbLookIcon') + '"]:checked');
+    if (first) first.focus();
+  }
+
   // ── Запуск ─────────────────────────────────────────────────────────────
 
   /**
@@ -821,5 +1012,10 @@
     markDraggable();
   }
 
-  window.DashboardSidebarFolders = { init: init, relayout: function () { relayout(folders().get().folders); } };
+  window.DashboardSidebarFolders = {
+    init: init,
+    relayout: function () { relayout(folders().get().folders); },
+    /** Окно «Значок и цвет» папки id (то же, что пункт меню папки). */
+    openLook: openLook
+  };
 })();

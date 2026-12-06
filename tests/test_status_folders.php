@@ -181,5 +181,48 @@ check('новой группе нужно два', StatusFolders::suggest(['zzz_
 check('пустой вход — пусто', StatusFolders::suggest([], []) === []);
 check('не строки во входе пропускаются', StatusFolders::suggest([null, ['x'], 'a_1', 'a_2'], [])[0]['statuses'] === ['a_1', 'a_2']);
 
+echo "── Значок и цвет папки (с 06.12.2026)\n";
+// Владелец: «чтобы можно было какие-то им давать иконки, также чтобы цвета
+// можно было менять этих папок». Значок и цвет — ключи из списков
+// StatusFolders::ICONS / COLORS; всё прочее не должно лечь в базу, но и не
+// должно ронять сохранение папок: кривой значок — просто папка без значка.
+$looks = StatusFolders::normalize([
+    ['id' => 'a', 'name' => 'A', 'statuses' => ['x'], 'icon' => 'phone', 'color' => 'red'],
+    ['id' => 'b', 'name' => 'B', 'statuses' => [], 'icon' => 'folder', 'color' => ''],
+    ['id' => 'c', 'name' => 'C', 'statuses' => [], 'icon' => 'unicorn', 'color' => '#00ff00'],
+    ['id' => 'd', 'name' => 'D', 'statuses' => [], 'icon' => ['star'], 'color' => 5],
+    ['id' => 'e', 'name' => 'E', 'statuses' => []],
+]);
+check('значок и цвет из списков сохраняются', isset($looks[0]['icon'], $looks[0]['color']) && $looks[0]['icon'] === 'phone' && $looks[0]['color'] === 'red', json_encode($looks[0], JSON_UNESCAPED_UNICODE));
+check('значок «папка» и «без цвета» не пишутся — это и есть обычная папка', array_keys($looks[1]) === ['id', 'name', 'statuses'], json_encode($looks[1], JSON_UNESCAPED_UNICODE));
+check('незнакомый значок и цвет (в том числе зелёный) отбрасываются, папка цела', array_keys($looks[2]) === ['id', 'name', 'statuses'] && $looks[2]['name'] === 'C', json_encode($looks[2], JSON_UNESCAPED_UNICODE));
+check('значок-не-строка не роняет строгую проверку', array_keys($looks[3]) === ['id', 'name', 'statuses']);
+check('папка без оформления — прежний вид', array_keys($looks[4]) === ['id', 'name', 'statuses']);
+check('регистр важен: «Red» — не цвет', !isset(StatusFolders::normalize([['id' => 'a', 'name' => 'A', 'color' => 'Red']])[0]['color']));
+$round = StatusFolders::decode(StatusFolders::encode(3, $looks));
+check('сохранили → прочитали: значок и цвет на месте', $round['folders'][0]['icon'] === 'phone' && $round['folders'][0]['color'] === 'red' && $round['version'] === 3);
+$old = StatusFolders::decode('{"version":2,"folders":[{"id":"f1","name":"Регистрация телефоны","statuses":["a","b"]}]}');
+check('старая запись без оформления читается как раньше', $old['folders'] === [['id' => 'f1', 'name' => 'Регистрация телефоны', 'statuses' => ['a', 'b']]], json_encode($old, JSON_UNESCAPED_UNICODE));
+$bad = StatusFolders::decode('{"version":1,"folders":[{"id":"f1","name":"F","statuses":[],"icon":"<svg>","color":"red"}]}');
+check('битый значок в базе: папка и цвет остаются, значка нет', !isset($bad['folders'][0]['icon']) && $bad['folders'][0]['color'] === 'red');
+
+$keyRe = '~^[a-z]{1,16}$~';
+$iconsOk = count(StatusFolders::ICONS) >= 12;
+foreach (StatusFolders::ICONS as $k => $label) {
+    $iconsOk = $iconsOk && preg_match($keyRe, (string)$k) === 1 && is_string($label) && $label !== '';
+}
+check('список значков: ключи [a-z] (их пропускает браузер), у каждого подпись', $iconsOk);
+check('первый значок — «папка», он же обычный', array_keys(StatusFolders::ICONS)[0] === 'folder');
+$colorsOk = count(StatusFolders::COLORS) >= 6;
+foreach (StatusFolders::COLORS as $k => $label) {
+    $colorsOk = $colorsOk && preg_match($keyRe, (string)$k) === 1 && is_string($label) && $label !== '';
+}
+check('список цветов: ключи [a-z], у каждого подпись', $colorsOk);
+check('зелёного, синего и фиолетового нет (палитра главной)',
+    !array_intersect(array_keys(StatusFolders::COLORS), ['green', 'blue', 'purple', 'violet', 'teal', 'cyan', 'mint']));
+check('адрес значка: обычная папка — прежний знак колонки', StatusFolders::iconHref(null) === '#sb-i-folder' && StatusFolders::iconHref('folder') === '#sb-i-folder');
+check('адрес значка: из списка — свой знак', StatusFolders::iconHref('phone') === '#sb-fi-phone');
+check('адрес значка: незнакомый — обычная папка', StatusFolders::iconHref('unicorn') === '#sb-i-folder' && StatusFolders::iconHref('"><x') === '#sb-i-folder');
+
 echo "\n" . ($failures === 0 ? "OK" : "FAIL") . ": {$passed} прошло, {$failures} упало\n";
 exit($failures === 0 ? 0 : 1);

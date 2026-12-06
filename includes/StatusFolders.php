@@ -9,11 +9,18 @@
  * всё, что приходит снаружи, проходит через normalize(): кривая папка не
  * должна лечь в базу и сломать колонку у всех сразу.
  *
- * Папка: ['id' => 'a1b2…', 'name' => 'Фермы', 'statuses' => ['farm_1', …]].
+ * Папка: ['id' => 'a1b2…', 'name' => 'Фермы', 'statuses' => ['farm_1', …]]
+ * и, если владелец выбрал, 'icon' => 'phone', 'color' => 'red' (с 06.12.2026:
+ * «чтобы можно было какие-то им давать иконки, также чтобы цвета можно было
+ * менять этих папок»). Обычная папка — без этих ключей: так старые записи и
+ * новые выглядят одинаково, и откат кода ничего не ломает (старый разбор
+ * лишние ключи просто не видит).
  * Порядок папок — порядок в списке (его задаёт владелец). Статусы хранятся
  * как есть, с регистром и пробелами: это точные значения из базы.
  *
  * Чего здесь осознанно НЕТ:
+ *   - своих цветов и картинок: только значки и цвета из списков ниже —
+ *     готовый цвет мимо палитры главной сломал бы тёмную тему;
  *   - проверки, что статус существует в таблице: статус может опустеть и
  *     вернуться, а папка о нём помнить должна;
  *   - вложенных папок — одна ступень.
@@ -27,6 +34,37 @@ class StatusFolders
     const FOLDERS_MAX = 200;
     /** Колонка setting_value — TEXT (65 535 байт); оставляем запас на версию. */
     const JSON_MAX_BYTES = 60000;
+
+    /**
+     * Значки папок: ключ → подпись для читалки и подсказки. Первый — обычная
+     * папка (его не храним). Рисунки — <symbol id="sb-fi-<ключ>"> в
+     * templates/partials/dashboard/sidebar.php (стережёт
+     * tests/test_sidebar_markup.php); ключи только [a-z] — их же пропускает
+     * браузер (status-folders.js). Набор подобран под статусы панели:
+     * телефоны, почта, куки, БМ (портфель), кинги (корона), фермы (росток),
+     * гео (глобус), продажа (тележка). Их 27 — ровно три ряда по девять в
+     * окне выбора, по тем же столбцам, что девять кнопок цвета над ними.
+     */
+    const ICONS = [
+        'folder' => 'Папка', 'star' => 'Звезда', 'flag' => 'Флажок', 'tag' => 'Ярлык',
+        'crown' => 'Корона', 'briefcase' => 'Портфель', 'diamond' => 'Бриллиант', 'gift' => 'Подарок',
+        'cart' => 'Тележка', 'box' => 'Коробка', 'sprout' => 'Росток', 'flame' => 'Огонь',
+        'bolt' => 'Молния', 'clock' => 'Часы', 'calendar' => 'Календарь', 'check' => 'Галочка',
+        'shield' => 'Щит', 'ban' => 'Запрет', 'warning' => 'Внимание', 'key' => 'Ключ',
+        'lock' => 'Замок', 'cookie' => 'Печенье', 'globe' => 'Глобус', 'phone' => 'Телефон',
+        'mail' => 'Почта', 'user' => 'Человек', 'users' => 'Люди',
+    ];
+
+    /**
+     * Цвета папок: ключ → подпись. Значение — токен палитры главной
+     * --st-<ключ> (assets/css/core-mac.css, своя пара для светлой и тёмной
+     * темы), поэтому зелёного, синего и фиолетового нет: их владелец убрал
+     * из главной (05.12.2026). Порядок — как в окне выбора.
+     */
+    const COLORS = [
+        'red' => 'Красный', 'rose' => 'Розовый', 'copper' => 'Оранжевый', 'amber' => 'Жёлтый',
+        'sand' => 'Песочный', 'umber' => 'Коричневый', 'stone' => 'Серый', 'ink' => 'Графит',
+    ];
 
     /**
      * Проверить и почистить список папок из браузера.
@@ -111,7 +149,19 @@ class StatusFolders
             // Занятыми статусы становятся только у принятой папки: иначе битая
             // папка (в lenient) отняла бы их у следующих
             $taken += $local;
-            $out[] = ['id' => $id, 'name' => $name, 'statuses' => $statuses];
+            $folder = ['id' => $id, 'name' => $name, 'statuses' => $statuses];
+            // Значок и цвет — только из списков. Чужое не ложится в базу, но и
+            // папку не роняет даже в strict: кривой значок — это обычная папка,
+            // а не повод потерять перестановку статусов, ради которой сохраняли
+            $icon = self::lookKey($raw, 'icon', self::ICONS);
+            if ($icon !== null && $icon !== 'folder') {
+                $folder['icon'] = $icon;
+            }
+            $color = self::lookKey($raw, 'color', self::COLORS);
+            if ($color !== null) {
+                $folder['color'] = $color;
+            }
+            $out[] = $folder;
             if (count($out) > self::FOLDERS_MAX) {
                 if ($strict) {
                     throw new InvalidArgumentException('Папок больше ' . self::FOLDERS_MAX);
@@ -146,6 +196,22 @@ class StatusFolders
         $version = isset($val['version']) && is_numeric($val['version']) ? max(0, (int)$val['version']) : 0;
         $folders = self::normalize(isset($val['folders']) ? $val['folders'] : [], false);
         return ['version' => $version, 'folders' => $folders];
+    }
+
+    /**
+     * Адрес рисунка значка для <use href>. Обычная папка и незнакомый ключ —
+     * прежний знак колонки (#sb-i-folder), чтобы кривые данные не давали
+     * пустое место вместо значка.
+     *
+     * @param string|null $icon ключ из ICONS
+     * @return string
+     */
+    public static function iconHref($icon): string
+    {
+        if (!is_string($icon) || $icon === 'folder' || !isset(self::ICONS[$icon])) {
+            return '#sb-i-folder';
+        }
+        return '#sb-fi-' . $icon;
     }
 
     /** {version, folders} → строка для user_settings. */
@@ -268,6 +334,22 @@ class StatusFolders
             return $trimmed;
         }
         return $first;
+    }
+
+    /**
+     * Ключ оформления из присланной папки, если он есть в списке.
+     *
+     * @param array $raw  папка как пришла
+     * @param string $field 'icon' | 'color'
+     * @param array $allowed ICONS | COLORS
+     * @return string|null
+     */
+    private static function lookKey(array $raw, string $field, array $allowed)
+    {
+        if (!isset($raw[$field]) || !is_string($raw[$field])) {
+            return null;
+        }
+        return isset($allowed[$raw[$field]]) ? $raw[$field] : null;
     }
 
     /** Имя папки: без управляющих символов, без пробелов по краям, пробельные подряд — один. */

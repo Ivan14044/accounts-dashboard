@@ -27,8 +27,12 @@
  *     (StatusFolders::normalize), здесь — только чтобы не слать заведомо
  *     отвергнутое.
  *
+ * Значок и цвет папки (с 06.12.2026): необязательные icon / color у папки —
+ * ключи из StatusFolders::ICONS / COLORS; списки с подписями сервер кладёт в
+ * тот же script#sbFoldersData (looks()). Обычная папка — без этих ключей.
+ *
  * Наружу: window.DashboardStatusFolders = { get, change, suggest, folderOf,
- *   cardStatuses, logic }.
+ *   cardStatuses, looks, logic }.
  * logic.* — чистые функции без DOM и сети, их гоняет tests/status-folders.test.cjs.
  */
 (function () {
@@ -42,6 +46,9 @@
   /** Как StatusFolders::NAME_MAX. */
   var NAME_MAX = 40;
   var ID_RE = /^[a-z0-9_-]{1,32}$/;
+  /** Вид ключа значка и цвета — как SidebarModel::lookKey(); есть ли он в списке, решает сервер. */
+  var LOOK_RE = /^[a-z]{1,16}$/;
+  var DEFAULT_ICON = 'folder';
   var EVENT = 'dashboard:status-folders-changed';
 
   // ── Чистая логика ────────────────────────────────────────────────────────
@@ -50,18 +57,31 @@
     return v === null || v === undefined ? '' : String(v);
   }
 
-  /** Глубокая копия списка папок; мусор отбрасывается. */
+  function lookKey(v) {
+    return typeof v === 'string' && LOOK_RE.test(v) ? v : null;
+  }
+
+  /**
+   * Глубокая копия списка папок; мусор отбрасывается. Значок и цвет (с
+   * 06.12.2026) едут вместе с папкой, только правильного вида, и только если
+   * есть: у обычной папки этих ключей нет — как в базе (StatusFolders).
+   */
   function copy(folders) {
     var out = [];
     (Array.isArray(folders) ? folders : []).forEach(function (f) {
       if (!f || typeof f !== 'object' || typeof f.id !== 'string' || typeof f.name !== 'string') return;
-      out.push({
+      var c = {
         id: f.id,
         name: f.name,
         statuses: (Array.isArray(f.statuses) ? f.statuses : []).filter(function (s) {
           return typeof s === 'string' || typeof s === 'number';
         }).map(str)
-      });
+      };
+      var icon = lookKey(f.icon);
+      var color = lookKey(f.color);
+      if (icon && icon !== DEFAULT_ICON) c.icon = icon;
+      if (color) c.color = color;
+      out.push(c);
     });
     return out;
   }
@@ -73,7 +93,7 @@
    * @param {Array} folders
    * @param {string[]} openIds раскрытые папки, SMALL_ID — «Мелкие»
    * @param {boolean} small собирать ли «Мелкие»
-   * @return {{folders: Array<{id, name, statuses, rows: string[], count, open}>, loose: string[],
+   * @return {{folders: Array<{id, name, statuses, rows: string[], count, open, icon, color}>, loose: string[],
    *           small: ({id, name, rows: string[], count, open}|null)}}
    */
   function layout(rows, folders, openIds, small) {
@@ -88,7 +108,10 @@
         owner[st] = out.length;
         stored.push(st);
       });
-      out.push({ id: f.id, name: f.name, statuses: stored, rows: [], count: 0, open: !!open[f.id] });
+      out.push({
+        id: f.id, name: f.name, statuses: stored, rows: [], count: 0, open: !!open[f.id],
+        icon: f.icon || null, color: f.color || null
+      });
     });
     var loose = [];
     var tiny = [];
@@ -193,6 +216,64 @@
       if (f.id === id) f.name = cleanName(name);
       return f;
     });
+  }
+
+  /**
+   * Задать папке значок и/или цвет. Не названное в look не меняется;
+   * значок «папка» и пустой цвет снимают оформление (ключ пропадает).
+   * @param {Array} folders
+   * @param {string} id
+   * @param {{icon?: (string|null), color?: (string|null)}} look
+   */
+  function setLook(folders, id, look) {
+    var l = look && typeof look === 'object' ? look : {};
+    return copy(folders).map(function (f) {
+      if (f.id !== id) return f;
+      if (Object.prototype.hasOwnProperty.call(l, 'icon')) {
+        var icon = lookKey(l.icon);
+        if (icon && icon !== DEFAULT_ICON) f.icon = icon; else delete f.icon;
+      }
+      if (Object.prototype.hasOwnProperty.call(l, 'color')) {
+        var color = lookKey(l.color);
+        if (color) f.color = color; else delete f.color;
+      }
+      return f;
+    });
+  }
+
+  /**
+   * Списки значков и цветов из данных страницы (sidebar.php кладёт их парами
+   * [ключ, подпись] из StatusFolders::ICONS / COLORS). Кривые пары пропускаются.
+   * @param {*} data
+   * @return {{icons: Array<{key: string, label: string}>, colors: Array<{key: string, label: string}>}}
+   */
+  function looksFrom(data) {
+    function pairs(list) {
+      return (Array.isArray(list) ? list : []).filter(function (p) {
+        return Array.isArray(p) && lookKey(p[0]) && typeof p[1] === 'string' && p[1] !== '';
+      }).map(function (p) { return { key: p[0], label: p[1] }; });
+    }
+    var d = data && typeof data === 'object' ? data : {};
+    return { icons: pairs(d.icons), colors: pairs(d.colors) };
+  }
+
+  function inList(key, list) {
+    return !!key && list.some(function (x) { return x.key === key; });
+  }
+
+  /**
+   * Адрес рисунка значка для <use href> — как StatusFolders::iconHref(): обычная
+   * папка и незнакомый значок — прежний знак колонки.
+   */
+  function iconHref(icon, looks) {
+    var icons = looks && Array.isArray(looks.icons) ? looks.icons : [];
+    return icon && icon !== DEFAULT_ICON && inList(icon, icons) ? '#sb-fi-' + icon : '#sb-i-folder';
+  }
+
+  /** Цвет папки, если он есть в списке страницы, иначе null. */
+  function colorOf(color, looks) {
+    var colors = looks && Array.isArray(looks.colors) ? looks.colors : [];
+    return inList(color, colors) ? color : null;
   }
 
   /** Удалить папку: её статусы возвращаются в общий список. */
@@ -325,17 +406,29 @@
   // ── Данные на странице ───────────────────────────────────────────────────
 
   var state = null;     // { version, folders } — подтверждённое сервером
+  var looksCache = null;
   var queue = Promise.resolve();
 
-  function readInitial() {
+  function pageData() {
     var el = typeof document !== 'undefined' ? document.getElementById('sbFoldersData') : null;
-    if (!el) return { version: 0, folders: [] };
+    if (!el) return null;
     try {
-      var data = JSON.parse(el.textContent || '{}');
-      return { version: Math.max(0, Math.floor(Number(data.version)) || 0), folders: copy(data.folders) };
+      return JSON.parse(el.textContent || '{}');
     } catch (e) {
-      return { version: 0, folders: [] };
+      return null;
     }
+  }
+
+  function readInitial() {
+    var data = pageData();
+    if (!data) return { version: 0, folders: [] };
+    return { version: Math.max(0, Math.floor(Number(data.version)) || 0), folders: copy(data.folders) };
+  }
+
+  /** Значки и цвета, из которых можно выбирать (см. looksFrom). */
+  function looks() {
+    if (!looksCache) looksCache = looksFrom(pageData());
+    return looksCache;
   }
 
   /** Текущие папки (копия). */
@@ -456,6 +549,8 @@
     folderOf: function (status) { return folderOf(get().folders, status); },
     /** Статусы своей карточки с учётом её папки (см. logic.cardStatuses). */
     cardStatuses: function (filters) { return cardStatuses(filters, get().folders); },
+    /** Значки и цвета папок со страницы: {icons, colors} — [{key, label}]. */
+    looks: looks,
     EVENT: EVENT,
     SMALL_ID: SMALL_ID,
     logic: {
@@ -469,6 +564,10 @@
       renameFolder: renameFolder,
       removeFolder: removeFolder,
       moveFolder: moveFolder,
+      setLook: setLook,
+      looksFrom: looksFrom,
+      iconHref: iconHref,
+      colorOf: colorOf,
       applySuggestion: applySuggestion,
       pickerGroups: pickerGroups,
       cardStatuses: cardStatuses,
