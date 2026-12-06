@@ -770,7 +770,7 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
 
 <!-- Модальное окно создания/редактирования кастомной карточки -->
 <div class="modal fade" id="customCardModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-xl">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
     <div class="modal-content">
       <div class="modal-header">
         <h5 class="modal-title">
@@ -1435,7 +1435,7 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
 <!-- Модалка переноса аккаунтов -->
 <!-- Модальное окно: Массовый перенос аккаунтов (V3.0) -->
 <div class="modal fade" id="transferAccountsModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-lg">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
     <div class="modal-content">
       <div class="modal-header">
         <h5 class="modal-title">
