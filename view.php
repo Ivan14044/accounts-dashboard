@@ -228,6 +228,10 @@ foreach (['left', 'right'] as $side) {
       try{if(localStorage.getItem('account_view_show_empty_v1')==='1'){document.documentElement.classList.add('av-show-empty');}}catch(e){}})();
   </script>
   <title>#<?= (int)$head['id'] ?> <?= e($head['name']) ?> — Dashboard</title>
+  <?php /* Значок вкладки: без него браузер сам просит /favicon.ico, а его на сайте нет
+           (на проде 06.12.2026 страница давала из-за этого неудачный запрос). */ ?>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="alternate icon" href="assets/favicon.svg">
   <link href="assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
   <link href="assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
   <link href="assets/css/core-base.css?v=<?= ASSETS_VERSION ?>" rel="stylesheet">
