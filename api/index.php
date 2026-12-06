@@ -13,6 +13,7 @@
  *   - /favorites             → routes/favorites.php
  *   - /settings              → routes/settings.php
  *   - /filters               → routes/filters.php
+ *   - /status-folders        → routes/status-folders.php
  */
 
 // Загружаем config.php с обработкой ошибок подключения к БД
@@ -52,6 +53,7 @@ require __DIR__ . '/routes/status.php';
 require __DIR__ . '/routes/favorites.php';
 require __DIR__ . '/routes/settings.php';
 require __DIR__ . '/routes/filters.php';
+require __DIR__ . '/routes/status-folders.php';
 require __DIR__ . '/routes/check-fb.php';
 
 // Обработка запроса
