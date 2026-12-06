@@ -668,6 +668,19 @@ MIT): там это React-компоненты с библиотекой motion,
   подробностей журнала действий рисует JS: разметку значков ему отдаёт PHP
   (`MODAL_ICONS` в `admin_logs.php`), своей копии SVG в скрипте нет.
 
+### Кольцо загрузки (`assets/css/ring-loader.css`, с 06.12.2026)
+
+- Разметка одна: `<span class="ring-loader" aria-hidden="true"><i></i><i></i><i></i><i></i></span>`
+  (ровно четыре дуги — CSS красит их по `:nth-child`). Размеры —
+  `ring-loader--sm` (44px), обычный (56px), `ring-loader--lg` (104px) или
+  своя `--rl-size`. Цвет — `currentColor`, по умолчанию акцент главной.
+- Экран загрузки страницы: `showPageLoader()` / `hidePageLoader()`;
+  `showPageLoader({ backdrop: true })` — только матовый фон, когда своё
+  окно ожидания рисует кольцо само (массовый перенос).
+- Плашку таблицы по высоте ставит `placeLoadingCard()` в
+  `dashboard-refresh.js` — sticky там не работает (см. шапку CSS).
+- Стережёт `tests/test_ring_loader.php`.
+
 ### Ключевые модули
 
 | Модуль | Назначение |

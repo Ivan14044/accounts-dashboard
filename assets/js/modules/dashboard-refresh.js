@@ -72,6 +72,28 @@
     }
   }
 
+  /**
+   * Ставит плашку «Загружаем данные…» в середину ВИДИМОЙ части таблицы.
+   * Таблица бывает выше экрана (телефон: ~3 400px), и по центру всей таблицы
+   * плашка оказывалась за краем. Меряется в момент показа: вуаль уже
+   * разложена (opacity 0, но не display: none), поэтому размеры честные.
+   * position: sticky не годится — см. шапку assets/css/ring-loader.css.
+   * @param {HTMLElement|null} overlay #tableLoading
+   */
+  function placeLoadingCard(overlay) {
+    const card = overlay && overlay.querySelector('.table-loading-card');
+    if (!card) return;
+    const box = overlay.getBoundingClientRect();
+    const viewH = window.innerHeight || document.documentElement.clientHeight;
+    const top = Math.max(box.top, 0);
+    const bottom = Math.min(box.bottom, viewH);
+    if (bottom <= top) return; // таблица целиком вне экрана — оставляем запасной отступ
+    const h = card.offsetHeight;
+    const mid = (top + bottom) / 2 - box.top;
+    const y = Math.min(mid - h / 2, box.height - h - 16);
+    card.style.marginTop = Math.max(16, Math.round(y)) + 'px';
+  }
+
   /** Показать/скрыть прелоадер таблицы и карточек. Скрытие при полном refresh делается после обновления DOM (счётчики + таблица). */
   function setTableLoadingState(isLoading) {
     clearTimeout(loadingTimer);
@@ -86,7 +108,10 @@
     if (overlay) overlay.style.removeProperty('display');
     if (isLoading) {
       loadingTimer = setTimeout(() => {
-        if (overlay) overlay.classList.add('show');
+        if (overlay) {
+          placeLoadingCard(overlay);
+          overlay.classList.add('show');
+        }
       }, 180);
     } else if (overlay) overlay.classList.remove('show');
   }

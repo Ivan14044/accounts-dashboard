@@ -367,9 +367,13 @@ require_once __DIR__ . '/../includes/AnimatedIcons.php'; // значки кно�
   <?php /* Боковая колонка «как Почта на Маке» — видна только от 1200px (core-mac.css) */ ?>
   <?php include __DIR__ . '/partials/dashboard/sidebar.php'; ?>
   <!-- Прелоадер страницы -->
-  <div class="page-loader" id="pageLoader">
+  <div class="page-loader" id="pageLoader" role="status" aria-live="polite">
     <div class="middle">
-      <span class="loader loader-primary"></span>
+      <span class="ring-loader ring-loader--lg" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <span class="ring-loader-text">
+        <span class="ring-loader-title">Открываем панель</span>
+        <span class="ring-loader-sub">Загружаем аккаунты и счётчики</span>
+      </span>
     </div>
   </div>
   <!-- Современный хедер -->
