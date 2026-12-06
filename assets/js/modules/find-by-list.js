@@ -89,6 +89,36 @@
     resultEl.hidden = true;
     resultEl.textContent = '';
     selectBtn.hidden = true;
+    syncPrimary();
+  }
+
+  /**
+   * «Найти» на время поиска становится disabled и роняет фокус на <body>:
+   * окно переставало закрываться по Esc (Bootstrap слушает его на самом
+   * окне), Tab начинал с начала. Так было и до 06.12.2026 — проверено на
+   * прежней версии. После поиска фокус встаёт на следующее действие:
+   * «Отметить найденные», если есть что отмечать, иначе снова «Найти».
+   * Если фокус в окне на живом элементе (человек уже печатает) — не трогаем.
+   */
+  function keepFocus() {
+    var modal = document.getElementById('findByListModal');
+    if (!modal || !modal.classList.contains('show')) return;
+    var a = document.activeElement;
+    if (a && a !== document.body && modal.contains(a) && !a.disabled) return;
+    var target = !selectBtn.hidden ? selectBtn : submitBtn;
+    try { target.focus({ preventScroll: true }); } catch (e) { target.focus(); }
+  }
+
+  /**
+   * Главная (оранжевая) кнопка в окне одна. Пока искать нечего или ничего не
+   * нашлось — это «Найти»; когда найденные есть, главной становится
+   * «Отметить найденные», а «Найти» — второстепенной. До 06.12.2026 «Найти»
+   * всегда была с обводкой, и у окна до первого поиска главной кнопки не было.
+   */
+  function syncPrimary() {
+    var selecting = !selectBtn.hidden;
+    submitBtn.classList.toggle('btn-primary', !selecting);
+    submitBtn.classList.toggle('btn-outline-secondary', selecting);
   }
 
   /**
@@ -189,6 +219,7 @@
     }
 
     selectBtn.hidden = found === 0;
+    syncPrimary();
     var label = selectBtn.querySelector('span');
     if (label) label.textContent = 'Отметить найденные (' + formatNumber(found) + ')';
   }
@@ -205,6 +236,7 @@
     busy = true;
     submitBtn.disabled = true;
     selectBtn.hidden = true;
+    syncPrimary();
     var snapshot = text.split('\n');
     showMessage('Ищем…', 'info');
     resultEl.setAttribute('aria-busy', 'true');
@@ -229,6 +261,7 @@
       busy = false;
       submitBtn.disabled = false;
       resultEl.removeAttribute('aria-busy');
+      keepFocus();
     }
   }
 

@@ -171,3 +171,17 @@ test('статус с нулём не выкидывается из списка
   const l = load();
   assert.deepEqual(Array.from(l.mergeStatuses(['king', 'used'], { king: 5 })), ['king', 'used']);
 });
+
+// ── Запись недавних ─────────────────────────────────────────────────────
+
+test('без scope ключ недавних прежний, со scope — свой', () => {
+  const { storageKey } = load(false);
+  // Прежний ключ не менять: в нём недавние статусы невалидных, накопленные до 06.12.2026
+  assert.equal(storageKey('accounts'), 'dashboard_status_applied_v1:accounts');
+  assert.equal(storageKey('accounts', ''), 'dashboard_status_applied_v1:accounts');
+  assert.equal(storageKey('accounts_2'), 'dashboard_status_applied_v1:accounts_2');
+  assert.equal(storageKey('', ''), 'dashboard_status_applied_v1:accounts', 'без таблицы — основная');
+  // Валидные помнят своё отдельно: иначе в поле валидных подставлялся бы статус невалидных
+  assert.equal(storageKey('accounts', 'valid'), 'dashboard_status_applied_v1:accounts:valid');
+  assert.notEqual(storageKey('accounts', 'valid'), storageKey('accounts'));
+});

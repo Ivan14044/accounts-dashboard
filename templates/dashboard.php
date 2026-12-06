@@ -99,22 +99,46 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
       background: var(--card-color);
     }
 
-    /* ── Custom card modal select ── */
-    #customCardStatuses {
-      border: 1px solid var(--gray-200);
-      border-radius: 0.375rem;
+    /* ── Окно своей карточки: статусы галочками (с 06.12.2026) ──
+       Раньше здесь был <select multiple> на пять строк: выбрать несколько
+       статусов можно было только Ctrl/Cmd-щелчком, а выбранные Хром красил
+       системным синим. Логика — initStatusChecklist() в custom-cards.js. */
+    #customCardModal .cc-statuses { border: 0; margin: 0; padding: 0; min-width: 0; }
+    #customCardModal .cc-statuses__list {
+      max-height: 232px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      margin-top: 6px;
+      padding: 4px;
+      border: 1px solid var(--mac-sep, var(--gray-200));
+      border-radius: 10px;
     }
-    #customCardStatuses option { padding: 0.5rem; border-bottom: 1px solid var(--gray-100); }
-    /* Выбранная строка — акцент палитры. Хром красит выбранную строку списка
-       системным синим и одну заливку игнорирует — перебивается только
-       градиентом; цвет текста у строки в фокусе он тоже подменяет, поэтому
-       -webkit-text-fill-color. До 05.12.2026 здесь стояла одна заливка, и
-       выбранные статусы в окне своей карточки были голубыми в обеих темах. */
-    #customCardStatuses option:checked {
-      background: var(--mac-accent, var(--primary-600)) linear-gradient(0deg, var(--mac-accent, var(--primary-600)), var(--mac-accent, var(--primary-600)));
-      color: var(--mac-accent-ink, #fff);
-      -webkit-text-fill-color: var(--mac-accent-ink, #fff);
-      font-weight: 600;
+    #customCardModal .cc-statuses__item {
+      display: flex; align-items: center; gap: 10px;
+      margin: 0; padding: 6px 8px; border-radius: 6px;
+      font-size: 0.875rem; cursor: pointer;
+    }
+    #customCardModal .cc-statuses__item[hidden] { display: none; }
+    #customCardModal .cc-statuses__item:hover { background: var(--mac-fill-2, var(--gray-50)); }
+    #customCardModal .cc-statuses__item .form-check-input { flex: 0 0 auto; margin: 0; }
+    #customCardModal .cc-statuses__name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+    #customCardModal .cc-statuses__count { color: var(--mac-ink-2, var(--gray-500)); font-variant-numeric: tabular-nums; }
+    #customCardModal .cc-statuses__empty { margin: 6px 8px; font-size: 0.8125rem; color: var(--mac-ink-2, var(--gray-500)); }
+    #customCardModal .cc-statuses__foot {
+      display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+      margin-top: 6px; font-size: 0.8125rem; color: var(--mac-ink-2, var(--gray-500));
+    }
+    /* Не .btn: тёмная тема даёт любой .btn фон и рамку (core-dark.css), а
+       телефонный слой — рамку и высоту 44px; здесь нужна тихая ссылка. */
+    #customCardModal .cc-statuses__clear {
+      padding: 0; border: 0; background: none; font: inherit; cursor: pointer;
+      color: var(--mac-ink, inherit); text-decoration: underline; text-underline-offset: 2px;
+    }
+    #customCardModal .cc-statuses__clear[hidden] { display: none; }
+    #customCardModal .cc-statuses__clear:focus-visible { outline: 2px solid var(--mac-accent, currentColor); outline-offset: 2px; border-radius: 4px; }
+    @media (pointer: coarse) {
+      #customCardModal .cc-statuses__item { min-height: 44px; }
+      #customCardModal .cc-statuses__clear { min-height: 44px; padding: 0 4px; }
     }
 
     /* ── Dropdown checkbox items (status, currency, geo, etc.) ── */
@@ -563,61 +587,45 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
 </div>
 
 <!-- Модальное окно добавления аккаунта -->
-<div class="modal fade" id="addAccountModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="addAccountModal" tabindex="-1" aria-labelledby="addAccountTitle" aria-hidden="true">
+  <?php /* Порядок (с 06.12.2026): сначала файл, потом что делать с дублями,
+           инструкция — свёрнутой в конце. До этого окно открывалось
+           инструкцией на весь первый экран телефона, выбор файла был ниже,
+           оранжевой была вспомогательная «Скачать шаблон», а системный выбор
+           файла писал по-английски «Choose File / No file chosen» (так его
+           рисует браузер на английском). Теперь само поле выбора спрятано, а
+           нажимается подпись-кнопка «Выбрать файл»; имя файла пишет
+           dashboard-upload.js в #accountsFileName (и стирает при сбросе
+           формы). Поле #accountsFile осталось тем же — на нём держится
+           загрузка (tests/test_upload_dom_contract.php, test_lazy_upload.js). */ ?>
+  <style>
+    #addAccountModal .add-acc-file__row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+    #addAccountModal .add-acc-file__pick { margin: 0; cursor: pointer; }
+    #addAccountModal .add-acc-file__input:focus-visible + .add-acc-file__pick { box-shadow: var(--shadow-focus); }
+    #addAccountModal .add-acc-file__name { min-width: 0; flex: 1 1 160px; overflow-wrap: anywhere; font-weight: 600; color: var(--mac-ink, inherit); }
+    #addAccountModal .add-acc-file__name.is-empty { font-weight: 400; color: var(--mac-ink-2, inherit); }
+    #addAccountModal .add-acc-file__tpl { margin-left: auto; }
+    #addAccountModal .add-acc-help { margin-top: 4px; padding: 10px 14px; border-radius: 10px; background: var(--mac-fill-2, transparent); }
+    #addAccountModal .add-acc-help > summary { cursor: pointer; font-weight: 600; }
+    #addAccountModal .add-acc-help[open] > summary { margin-bottom: 8px; }
+    #addAccountModal .add-acc-help ol { margin: 0; padding-left: 1.25rem; }
+    #addAccountModal .add-acc-help__tip { margin: 8px 0 0; font-size: 13px; color: var(--mac-ink-2, inherit); }
+    @media (max-width: 575.98px) {
+      #addAccountModal .add-acc-file__tpl { margin-left: 0; }
+    }
+  </style>
   <div class="modal-dialog modal-lg modal-dialog-scrollable">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title">
-          <i class="fas fa-plus-circle me-2"></i>Добавить новый аккаунт
+        <h5 class="modal-title" id="addAccountTitle">
+          <i class="fas fa-plus-circle me-2" aria-hidden="true"></i>Добавить аккаунты из файла
         </h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
       </div>
       <div class="modal-body">
         <div id="addAccountErrors" class="alert alert-danger d-none" role="alert"></div>
         <div id="addAccountSuccess" class="alert alert-success d-none" role="alert"></div>
-        
-        <!-- Инструкция -->
-        <div class="alert alert-info mb-4">
-          <i class="fas fa-info-circle me-2"></i>
-          <strong>Как использовать:</strong>
-          <ol class="mb-0 mt-2">
-            <li>Нажмите кнопку <strong>"Скачать шаблон CSV"</strong> ниже</li>
-            <li>Откройте скачанный файл в Excel, Google Sheets или текстовом редакторе</li>
-            <li>Заполните данные аккаунтов:
-              <ul>
-                <li><span class="text-danger">*</span> <strong>login</strong> и <strong>status</strong> — обязательные поля</li>
-                <li>Остальные поля заполняйте по необходимости</li>
-              </ul>
-            </li>
-            <li>Выберите действие при обнаружении дубликатов:
-              <ul>
-                <li><strong>Пропустить</strong> — не добавлять аккаунты с существующим логином (рекомендуется)</li>
-                <li><strong>Обновить</strong> — заменить данные существующих аккаунтов</li>
-                <li><strong>Ошибка</strong> — показать ошибку для дубликатов</li>
-              </ul>
-            </li>
-            <li>Сохраните файл в формате CSV и загрузите через форму ниже</li>
-          </ol>
-          <div class="mt-2">
-            <small class="text-muted">
-              <i class="fas fa-lightbulb me-1"></i>
-              <strong>Совет:</strong> Для больших файлов (>500 строк) импорт может занять несколько минут. 
-              Дождитесь завершения процесса.
-            </small>
-          </div>
-        </div>
-        
-        <!-- Кнопка скачивания шаблона -->
-        <div class="text-center mb-4">
-          <a href="download_account_template.php" class="btn btn-primary btn-lg" id="downloadTemplateBtn">
-            <i class="fas fa-download me-2"></i>
-            Скачать шаблон CSV
-          </a>
-        </div>
-        
-        <hr>
-        
-        <!-- Форма загрузки файла -->
+
         <form id="uploadAccountsForm" method="POST" enctype="multipart/form-data" action="import_accounts.php" onsubmit="return false;">
           <?php 
           require_once __DIR__ . '/../auth.php';
@@ -625,22 +633,30 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
           ?>
           <input type="hidden" name="csrf" value="<?= e($csrfToken) ?>">
           <input type="hidden" name="format" value="csv">
-          
-          <div class="mb-3">
-            <label for="accountsFile" class="form-label">
-              <i class="fas fa-file-csv me-2"></i>
-              <strong>Выберите заполненный CSV файл:</strong>
-            </label>
-            <input 
-              type="file" 
-              class="form-control" 
-              id="accountsFile" 
-              name="import_file" 
-              accept=".csv,.txt"
-              required
-            >
-            <div class="form-text">
-              Поддерживаются файлы CSV. Максимальный размер: 20 MB
+
+          <div class="mb-4 add-acc-file">
+            <div class="form-label fw-semibold" id="accountsFileLabel">Файл с аккаунтами</div>
+            <div class="add-acc-file__row">
+              <input
+                type="file"
+                class="visually-hidden add-acc-file__input"
+                id="accountsFile"
+                name="import_file"
+                accept=".csv,.txt"
+                aria-labelledby="accountsFileLabel accountsFileName"
+                aria-describedby="accountsFileHelp"
+                required
+              >
+              <label for="accountsFile" class="btn btn-outline-secondary add-acc-file__pick">
+                <i class="fas fa-file-csv me-2" aria-hidden="true"></i>Выбрать файл
+              </label>
+              <span class="add-acc-file__name is-empty" id="accountsFileName" aria-live="polite">Файл не выбран</span>
+              <a href="download_account_template.php" class="btn btn-sm btn-outline-secondary add-acc-file__tpl" id="downloadTemplateBtn">
+                <i class="fas fa-download me-1" aria-hidden="true"></i>Скачать шаблон CSV
+              </a>
+            </div>
+            <div class="form-text" id="accountsFileHelp">
+              CSV или TXT, до 20 МБ. Обязательные колонки — <strong>login</strong> и <strong>status</strong>.
             </div>
           </div>
 
@@ -700,6 +716,22 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
               он не попадает в журнал отмены.
             </div>
           </div>
+
+          <details class="add-acc-help mb-3">
+            <summary>Как подготовить файл</summary>
+            <ol>
+              <li>Скачайте шаблон — кнопка «Скачать шаблон CSV» выше.</li>
+              <li>Откройте его в Excel, Google Sheets или текстовом редакторе.</li>
+              <li>Заполните аккаунты: <strong>login</strong> и <strong>status</strong> обязательны,
+                остальные колонки — по необходимости.</li>
+              <li>Выберите, что делать с аккаунтами, которые уже есть в базе.</li>
+              <li>Сохраните файл в формате CSV и выберите его выше.</li>
+            </ol>
+            <p class="add-acc-help__tip">
+              <i class="fas fa-lightbulb me-1" aria-hidden="true"></i>
+              Большой файл (больше 500 строк) может загружаться несколько минут — дождитесь конца.
+            </p>
+          </details>
 
           <?php
           /*
@@ -769,14 +801,17 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
 <!-- Модалка предварительного просмотра отключена -->
 
 <!-- Модальное окно создания/редактирования кастомной карточки -->
-<div class="modal fade" id="customCardModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-xl modal-dialog-scrollable">
+<?php /* Ширина — modal-lg (до 06.12.2026 было modal-xl: на широком экране
+         окно растягивалось на 1140px, и поля «от/до» стояли далеко друг от
+         друга). */ ?>
+<div class="modal fade" id="customCardModal" tabindex="-1" aria-labelledby="customCardTitle" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title">
-          <i class="fas fa-magic me-2"></i>Создать кастомную карточку статистики
+        <h5 class="modal-title" id="customCardTitle">
+          <i class="fas fa-magic me-2" aria-hidden="true"></i>Своя карточка статистики
         </h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
       </div>
       <div class="modal-body">
         <form id="customCardForm">
@@ -796,19 +831,29 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
             <div class="row mb-2">
               <!-- Статусы (множественный выбор) -->
               <div class="col-md-6 mb-2">
-                <label class="form-label small">Статусы</label>
-                <select class="form-select form-select-sm" id="customCardStatuses" multiple size="5" style="font-size: 0.875rem;">
-                  <?php foreach ($statuses as $st): 
-                    $statusCount = isset($byStatus[$st]) ? (int)$byStatus[$st] : 0;
-                  ?>
-                  <option value="<?= e($st) ?>">
-                    <?= e($st) ?> (<?= number_format($statusCount) ?>)
-                  </option>
-                  <?php endforeach; ?>
-                </select>
-                <small class="text-muted" style="font-size: 0.7rem;">
-                  Ctrl/Cmd+Click для множественного выбора
-                </small>
+                <fieldset class="cc-statuses">
+                  <legend class="form-label small mb-1" id="customCardStatusesTitle">Статусы</legend>
+                  <input type="search" class="form-control form-control-sm" id="customCardStatusSearch"
+                         placeholder="Найти статус" autocomplete="off" spellcheck="false"
+                         aria-label="Найти статус" aria-controls="customCardStatuses">
+                  <div class="cc-statuses__list" id="customCardStatuses" role="group"
+                       aria-labelledby="customCardStatusesTitle" aria-describedby="customCardStatusesCount">
+                    <?php foreach ($statuses as $st):
+                      $statusCount = isset($byStatus[$st]) ? (int)$byStatus[$st] : 0;
+                    ?>
+                    <label class="cc-statuses__item">
+                      <input class="form-check-input" type="checkbox" value="<?= e($st) ?>">
+                      <span class="cc-statuses__name"><?= e($st) ?></span>
+                      <span class="cc-statuses__count"><?= format_count($statusCount) ?></span>
+                    </label>
+                    <?php endforeach; ?>
+                    <p class="cc-statuses__empty" hidden>Такого статуса нет</p>
+                  </div>
+                  <div class="cc-statuses__foot">
+                    <span id="customCardStatusesCount" aria-live="polite">Ни один не отмечен — статус не важен</span>
+                    <button type="button" class="cc-statuses__clear" id="customCardStatusesClear" hidden>Снять все</button>
+                  </div>
+                </fieldset>
               </div>
               
               <!-- Булевы фильтры -->
@@ -928,7 +973,7 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
                   <option value="">— Не выбрано —</option>
                   <?php if (!empty($statusesMarketplace) && is_array($statusesMarketplace)): ?>
                     <?php foreach ($statusesMarketplace as $st => $count): ?>
-                    <option value="<?= e($st) ?>"><?= e($st) ?> (<?= number_format((int)$count) ?>)</option>
+                    <option value="<?= e($st) ?>"><?= e($st) ?> (<?= format_count((int)$count) ?>)</option>
                     <?php endforeach; ?>
                   <?php endif; ?>
                 </select>
@@ -942,7 +987,7 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
                   <option value="">— Не выбрано —</option>
                   <?php if (!empty($statusRkList)): ?>
                     <?php foreach ($statusRkList as $st => $count): ?>
-                    <option value="<?= e($st) ?>"><?= e($st) ?> (<?= number_format((int)$count) ?>)</option>
+                    <option value="<?= e($st) ?>"><?= e($st) ?> (<?= format_count((int)$count) ?>)</option>
                     <?php endforeach; ?>
                   <?php endif; ?>
                 </select>
@@ -956,7 +1001,7 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
                   <option value="">— Не выбрано —</option>
                   <?php if (!empty($currenciesList)): ?>
                     <?php foreach ($currenciesList as $code => $count): ?>
-                    <option value="<?= e($code) ?>"><?= e($code) ?> (<?= number_format((int)$count) ?>)</option>
+                    <option value="<?= e($code) ?>"><?= e($code) ?> (<?= format_count((int)$count) ?>)</option>
                     <?php endforeach; ?>
                   <?php endif; ?>
                 </select>
@@ -970,7 +1015,7 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
                   <option value="">— Не выбрано —</option>
                   <?php if (!empty($geosList)): ?>
                     <?php foreach ($geosList as $geo => $count): ?>
-                    <option value="<?= e($geo) ?>"><?= e($geo) ?> (<?= number_format((int)$count) ?>)</option>
+                    <option value="<?= e($geo) ?>"><?= e($geo) ?> (<?= format_count((int)$count) ?>)</option>
                     <?php endforeach; ?>
                   <?php endif; ?>
                 </select>
@@ -1089,7 +1134,7 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
 </div>
 
 <!-- Модалка проверки аккаунтов на валидность -->
-<div class="modal fade" id="validateAccountsModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="validateAccountsModal" tabindex="-1" aria-labelledby="validateAccountsTitle" aria-hidden="true">
   <style>
     /* ─── Окно «Проверка на валидность» ───
        Цвета — только через палитру главной (--mac-*, assets/css/core-mac.css):
@@ -1182,55 +1227,65 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
        невалидные — спокойный «опасный»: единственный цвет в окне. */
     .vld-ratio-valid { background: var(--mac-ink-2); border-radius: 8px 0 0 8px; }
     .vld-ratio-invalid { background: var(--mac-danger); border-radius: 0 8px 8px 0; }
-    /* Плитки итога — одинаковые нейтральные; цвет только у числа и значка
-       «Невалидные». */
-    .vld-summary-card {
+    .vld-res-ratio-track .vld-ratio-seg {
+      transition: width .6s cubic-bezier(.4, 0, .2, 1);
+    }
+    .vld-res-ratio-track {
+      height: 12px; border-radius: 12px; background: var(--mac-fill); overflow: hidden; display: flex;
+    }
+    /* ── Группы итога: число и действия в одной плашке ── */
+    .vld-groups { display: flex; flex-direction: column; gap: 12px; }
+    .vld-group {
       border-radius: 12px;
-      padding: 20px 24px;
-      display: flex;
-      align-items: center;
-      gap: 16px;
-      border: none;
+      padding: 14px 18px;
       background: var(--mac-fill-2);
       color: var(--mac-ink);
       box-shadow: inset 0 0 0 1px var(--mac-sep);
     }
-    .vld-summary-card .vld-icon {
-      width: 48px; height: 48px; border-radius: 12px;
+    .vld-group__sum { display: flex; align-items: center; gap: 14px; }
+    .vld-group .vld-icon {
+      width: 40px; height: 40px; border-radius: 10px;
       display: flex; align-items: center; justify-content: center;
-      font-size: 20px; flex-shrink: 0;
+      font-size: 18px; flex-shrink: 0;
       background: var(--mac-fill);
       color: var(--mac-ink-2);
     }
-    .vld-summary-card .vld-num {
-      font-size: 28px; font-weight: 700; line-height: 1;
+    .vld-group .vld-num {
+      font-size: 26px; font-weight: 700; line-height: 1;
       font-variant-numeric: tabular-nums;
     }
-    .vld-summary-card .vld-label { font-size: 13px; color: var(--mac-ink-2); margin-top: 2px; }
-    .vld-res-ratio-track .vld-ratio-seg {
-      transition: width .6s cubic-bezier(.4, 0, .2, 1);
-    }
-    .vld-card-invalid .vld-icon { background: var(--mac-danger-soft); color: var(--mac-danger); }
-    .vld-card-invalid .vld-num { color: var(--mac-danger); }
-    .vld-res-ratio-track {
-      height: 12px; border-radius: 12px; background: var(--mac-fill); overflow: hidden; display: flex;
-    }
-    .vld-actions-panel {
-      background: var(--mac-fill-2); border: 1px solid var(--mac-sep); border-radius: 12px; padding: 16px 20px;
-    }
+    .vld-group .vld-label { font-size: 13px; color: var(--mac-ink-2); margin-top: 3px; }
+    /* Плашки групп одинаковые нейтральные; цвет только у числа и значка
+       «Невалидные» — единственный цвет в окне. */
+    .vld-group.vld-card-invalid .vld-icon { background: var(--mac-danger-soft); color: var(--mac-danger); }
+    .vld-group.vld-card-invalid .vld-num { color: var(--mac-danger); }
+    .vld-group__act { margin-top: 12px; }
+    .vld-group__row { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+    .vld-group__row .status-picker { flex: 1 1 220px; min-width: 0; max-width: none; }
+    .vld-group__row .btn { display: inline-flex; align-items: center; white-space: nowrap; }
+    .vld-group__note { margin: 8px 0 0; font-size: 12.5px; color: var(--mac-ink-2); }
+    .vld-plan { margin-top: 8px; font-size: 13px; line-height: 1.45; color: var(--mac-ink); }
+    .vld-plan.is-loading { color: var(--mac-ink-2); }
+    .vld-plan__head { font-weight: 600; }
+    .vld-plan__from, .vld-plan__meta { color: var(--mac-ink-2); font-size: 12.5px; }
+    .vld-plan__alert { margin-top: 6px; padding: 6px 10px; border-radius: 8px; font-size: 12.5px; }
+    .vld-plan__alert.is-warning { background: var(--mac-fill); color: var(--mac-ink); }
+    .vld-plan__alert.is-error { background: var(--mac-danger-soft); color: var(--mac-ink); }
+    #validateAccountsModal .vld-action-result.is-warning { background: var(--mac-fill); color: var(--mac-ink); }
   </style>
-  <div class="modal-dialog modal-lg modal-dialog-centered">
-    <div class="modal-content border-0 shadow">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
 
-      <!-- Header: заголовок и крестик закрытия -->
-      <div class="modal-header border-0 px-4 pt-4 pb-0">
-        <h5 class="modal-title fw-bold" style="font-size: 1.15rem;">
-          <i class="fas fa-shield-alt me-2 text-primary"></i>Проверка на валидность
+      <?php /* Шапка, тело и подвал — те же, что у остальных окон (до 06.12.2026
+               здесь были свои отступы, жирный крупный заголовок и синий значок). */ ?>
+      <div class="modal-header">
+        <h5 class="modal-title" id="validateAccountsTitle">
+          <i class="fas fa-shield-alt me-2" aria-hidden="true"></i>Проверка на валидность
         </h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
       </div>
 
-      <div class="modal-body px-4 pb-4 pt-3">
+      <div class="modal-body">
 
         <!-- Шаг 1: Выбор scope -->
         <div id="vldScopePane">
@@ -1301,91 +1356,118 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
         <!-- ═══ Шаг 3: Результаты ═══ -->
         <div id="vldResultPane" class="d-none">
 
-          <!-- Summary cards -->
-          <div class="d-flex flex-column flex-sm-row flex-wrap gap-3 mb-4">
-            <div class="flex-fill flex-grow-1" style="flex-basis: 30%;">
-              <div class="vld-summary-card vld-card-valid h-100">
-                <div class="vld-icon"><i class="fas fa-check-circle"></i></div>
+          <?php
+            /*
+             * Результат — три группы, у каждой свои действия (06.12.2026).
+             * Раньше переносить можно было только невалидные: валидные были
+             * числом на экране, и всё. Теперь у «Валидных» и «Невалидных» своё
+             * поле статуса и своя кнопка, на которой написано, сколько и каких
+             * аккаунтов уедет («Перенести 1 234 валидных»), — общий переключатель
+             * «кого переносим» легко не заметить и перенести не ту группу.
+             * Перед переносом окно считает, что изменится (status_update.php,
+             * preview), и применяет с отпечатком расчёта (expect): если за время
+             * проверки внешняя программа успела сдвинуть аккаунты, сервер
+             * ответит 409, и окно покажет новое число, ничего не меняя.
+             * «Не проверены» не трогаются никогда: сбой сервиса проверки — не
+             * повод менять статус. Логика — assets/js/modules/dashboard-validate.js,
+             * стережёт tests/test_validate_move_markup.php.
+             *
+             * Статусы для поля «выбери или впиши свой» (modules/status-picker.js).
+             * Пустой статус выбирать нечего — он не «статус», а его отсутствие.
+             * Рядом с каждым статусом — сколько в нём аккаунтов: $byStatus, те же
+             * числа (вся таблица, без фильтра), что в списке фильтра статусов.
+             * Объект, а не массив: json_encode пустого массива даёт «[]».
+             */
+            $vldStatuses = array();
+            $vldCounts = new stdClass();
+            $vldByStatus = isset($byStatus) && is_array($byStatus) ? $byStatus : array();
+            foreach ((isset($statuses) && is_array($statuses) ? $statuses : array()) as $st) {
+                $st = (string)$st;
+                if ($st === '') continue;
+                $vldStatuses[] = $st;
+                $vldCounts->{$st} = isset($vldByStatus[$st]) ? (int)$vldByStatus[$st] : 0;
+            }
+            $vldJsonFlags = JSON_UNESCAPED_UNICODE | (defined('JSON_INVALID_UTF8_SUBSTITUTE') ? JSON_INVALID_UTF8_SUBSTITUTE : 0);
+            $vldStatusesAttr = e((string)json_encode($vldStatuses, $vldJsonFlags));
+            $vldCountsAttr = e((string)json_encode($vldCounts, $vldJsonFlags));
+          ?>
+          <div class="vld-res-ratio-track mb-3" aria-hidden="true">
+            <div id="vldResRatioValid" class="vld-ratio-seg vld-ratio-valid" style="width: 0%;"></div>
+            <div id="vldResRatioInvalid" class="vld-ratio-seg vld-ratio-invalid" style="width: 0%;"></div>
+          </div>
+
+          <div class="vld-groups">
+            <section class="vld-group vld-card-valid" id="vldGroupValid" aria-labelledby="vldGroupValidTitle">
+              <div class="vld-group__sum">
+                <div class="vld-icon" aria-hidden="true"><i class="fas fa-check-circle"></i></div>
                 <div>
                   <div class="vld-num" id="vldResValidNum">0</div>
-                  <div class="vld-label">Валидные <span id="vldResValidPct" class="fw-bold"></span></div>
+                  <div class="vld-label" id="vldGroupValidTitle">Валидные <span id="vldResValidPct" class="fw-bold"></span></div>
                 </div>
               </div>
-            </div>
-            <div class="flex-fill flex-grow-1" style="flex-basis: 30%;">
-              <div class="vld-summary-card vld-card-invalid h-100">
-                <div class="vld-icon"><i class="fas fa-times-circle"></i></div>
+              <div class="vld-group__act d-none" id="vldValidActions">
+                <div class="vld-group__row">
+                  <label class="visually-hidden" for="vldValidStatusInput">Статус для валидных</label>
+                  <input type="text" class="form-control form-control-sm vld-status-input" id="vldValidStatusInput"
+                         placeholder="Статус: выберите или впишите"
+                         data-statuses="<?= $vldStatusesAttr ?>"
+                         data-status-counts="<?= $vldCountsAttr ?>"
+                         aria-describedby="vldValidStatusHint vldValidPlan">
+                  <button type="button" class="btn btn-sm btn-primary" id="vldValidApplyBtn">
+                    <i class="fas fa-tag me-1" aria-hidden="true"></i><span>Перенести валидные</span>
+                  </button>
+                </div>
+                <div class="status-picker-hint is-muted" id="vldValidStatusHint" aria-live="polite"></div>
+                <div class="vld-plan" id="vldValidPlan" aria-live="polite" hidden></div>
+                <div class="vld-action-result d-none" id="vldValidResult" role="status"></div>
+              </div>
+            </section>
+
+            <section class="vld-group vld-card-invalid" id="vldGroupInvalid" aria-labelledby="vldGroupInvalidTitle">
+              <div class="vld-group__sum">
+                <div class="vld-icon" aria-hidden="true"><i class="fas fa-times-circle"></i></div>
                 <div>
                   <div class="vld-num" id="vldResInvalidNum">0</div>
-                  <div class="vld-label">Невалидные <span id="vldResInvalidPct" class="fw-bold"></span></div>
+                  <div class="vld-label" id="vldGroupInvalidTitle">Невалидные <span id="vldResInvalidPct" class="fw-bold"></span></div>
                 </div>
               </div>
-            </div>
-            <div class="flex-fill flex-grow-1 d-none" id="vldResSkippedCard" style="flex-basis: 30%;">
-              <div class="vld-summary-card vld-card-skipped h-100">
-                <div class="vld-icon"><i class="fas fa-minus-circle"></i></div>
+              <div class="vld-group__act d-none" id="vldActionsBlock">
+                <div class="vld-group__row">
+                  <label class="visually-hidden" for="vldActionStatusInput">Статус для невалидных</label>
+                  <input type="text" class="form-control form-control-sm vld-status-input" id="vldActionStatusInput"
+                         placeholder="Статус: выберите или впишите"
+                         data-statuses="<?= $vldStatusesAttr ?>"
+                         data-status-counts="<?= $vldCountsAttr ?>"
+                         aria-describedby="vldActionStatusHint vldInvalidPlan">
+                  <button type="button" class="btn btn-sm btn-primary" id="vldActionSetStatusBtn">
+                    <i class="fas fa-tag me-1" aria-hidden="true"></i><span>Перенести невалидные</span>
+                  </button>
+                  <button type="button" class="btn btn-sm btn-outline-danger" id="vldActionDeleteBtn">
+                    <i class="fas fa-trash-alt me-1" aria-hidden="true"></i>В корзину
+                  </button>
+                </div>
+                <div class="status-picker-hint is-muted" id="vldActionStatusHint" aria-live="polite"></div>
+                <div class="vld-plan" id="vldInvalidPlan" aria-live="polite" hidden></div>
+                <div class="vld-action-result d-none" id="vldActionResult" role="status"></div>
+              </div>
+            </section>
+
+            <section class="vld-group vld-card-skipped d-none" id="vldResSkippedCard" aria-labelledby="vldResSkippedLabel">
+              <div class="vld-group__sum">
+                <div class="vld-icon" aria-hidden="true"><i class="fas fa-minus-circle"></i></div>
                 <div>
                   <div class="vld-num" id="vldResSkippedNum">0</div>
-                  <div class="vld-label" id="vldResSkippedLabel">Пропущено (нет FB ID)</div>
+                  <div class="vld-label" id="vldResSkippedLabel">Пропущено: нет номера профиля</div>
                 </div>
               </div>
-            </div>
-          </div>
-
-          <!-- Ratio bar -->
-          <div class="mb-4">
-            <div class="vld-res-ratio-track">
-              <div id="vldResRatioValid" class="vld-ratio-seg vld-ratio-valid" style="width: 0%;"></div>
-              <div id="vldResRatioInvalid" class="vld-ratio-seg vld-ratio-invalid" style="width: 0%;"></div>
-            </div>
-          </div>
-
-          <!-- Действия с невалидными -->
-          <div id="vldActionsBlock" class="vld-actions-panel d-none">
-            <div class="fw-semibold mb-2" style="font-size: .95rem;">
-              <i class="fas fa-exclamation-triangle text-danger me-1"></i>
-              Действия с невалидными аккаунтами
-            </div>
-            <?php
-              // Статусы для поля «выбери или впиши свой» (modules/status-picker.js).
-              // Пустой статус выбирать нечего — он не «статус», а его отсутствие.
-              // Рядом с каждым статусом — сколько в нём аккаунтов: $byStatus, те же
-              // числа (вся таблица, без фильтра), что в списке фильтра статусов.
-              // Объект, а не массив: json_encode пустого массива даёт «[]».
-              $vldStatuses = array();
-              $vldCounts = new stdClass();
-              $vldByStatus = isset($byStatus) && is_array($byStatus) ? $byStatus : array();
-              foreach ((isset($statuses) && is_array($statuses) ? $statuses : array()) as $st) {
-                  $st = (string)$st;
-                  if ($st === '') continue;
-                  $vldStatuses[] = $st;
-                  $vldCounts->{$st} = isset($vldByStatus[$st]) ? (int)$vldByStatus[$st] : 0;
-              }
-              $vldJsonFlags = JSON_UNESCAPED_UNICODE | (defined('JSON_INVALID_UTF8_SUBSTITUTE') ? JSON_INVALID_UTF8_SUBSTITUTE : 0);
-            ?>
-            <div class="d-flex flex-wrap gap-2 align-items-center">
-              <label class="visually-hidden" for="vldActionStatusInput">Статус для невалидных</label>
-              <input type="text" class="form-control form-control-sm vld-status-input" id="vldActionStatusInput"
-                     placeholder="Статус: выберите или впишите"
-                     data-statuses="<?= e((string)json_encode($vldStatuses, $vldJsonFlags)) ?>"
-                     data-status-counts="<?= e((string)json_encode($vldCounts, $vldJsonFlags)) ?>"
-                     aria-describedby="vldActionStatusHint">
-              <button type="button" class="btn btn-sm btn-primary" id="vldActionSetStatusBtn">
-                <i class="fas fa-tag me-1"></i>Применить
-              </button>
-              <button type="button" class="btn btn-sm btn-outline-danger" id="vldActionDeleteBtn">
-                <i class="fas fa-trash-alt me-1"></i>Удалить в корзину
-              </button>
-            </div>
-            <div class="status-picker-hint is-muted" id="vldActionStatusHint" aria-live="polite"></div>
-            <div class="vld-action-result d-none" id="vldActionResult" role="status"></div>
+              <p class="vld-group__note">Их не трогаем: без ответа сервиса проверки статус не меняется.</p>
+            </section>
           </div>
 
         </div>
       </div>
 
-      <!-- Footer -->
-      <div class="modal-footer border-0 pt-0">
+      <div class="modal-footer">
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Закрыть</button>
       </div>
 
@@ -1421,7 +1503,7 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Закрыть</button>
-        <button type="button" class="btn btn-outline-primary" id="findByListSubmit">
+        <button type="button" class="btn btn-primary" id="findByListSubmit">
           <i class="fas fa-search me-1" aria-hidden="true"></i>Найти
         </button>
         <button type="button" class="btn btn-primary" id="findByListSelect" hidden>
@@ -1434,15 +1516,15 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
 
 <!-- Модалка переноса аккаунтов -->
 <!-- Модальное окно: Массовый перенос аккаунтов (V3.0) -->
-<div class="modal fade" id="transferAccountsModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="transferAccountsModal" tabindex="-1" aria-labelledby="transferAccountsTitle" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-scrollable">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title">
-          <i class="fas fa-exchange-alt me-2"></i>
+        <h5 class="modal-title" id="transferAccountsTitle">
+          <i class="fas fa-exchange-alt me-2" aria-hidden="true"></i>
           Массовый перенос аккаунтов
         </h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
       </div>
       <div class="modal-body">
         
@@ -1450,9 +1532,9 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
         <div class="alert alert-info small mb-3">
           <i class="fas fa-info-circle me-2"></i>
           <strong>Рекомендации:</strong><br>
-          • Оптимально: <strong>1,000-2,000 строк</strong> за один запрос (обработка ~5-15 сек)<br>
-          • Максимум: 50,000 строк или 20MB текста<br>
-          • Для больших объёмов (10,000+) разбейте данные на части по 1,000-2,000 строк
+          • Оптимально: <strong>1&nbsp;000–2&nbsp;000 строк</strong> за один запрос (обработка ~5–15 сек)<br>
+          • Максимум: 50&nbsp;000 строк или 20&nbsp;МБ текста<br>
+          • Для больших объёмов (от 10&nbsp;000) разбейте данные на части по 1&nbsp;000–2&nbsp;000 строк
         </div>
         
         <!-- Поле для ввода текста с ID -->
@@ -1471,7 +1553,8 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
             <strong>Поддерживаемые форматы:</strong><br>
             • <strong>ID аккаунтов:</strong> Начинаются с <code>10</code> или <code>61</code>, затем 10-23 символа (буквы/цифры)<br>
             • <strong>Примеры:</strong> <code>61582480965170</code>, <code>61560904628043</code>, <code>10abc123def456789</code><br>
-            • <strong>Числовые ID:</strong> Чистые числа будут искаться по полю <code>id</code><br>
+            • <strong>Длинные числа</strong> (от 11 цифр) и ссылки на профиль: ищутся по номеру профиля, затем по логину<br>
+            • Короткий номер строки из таблицы (например, <code>701</code>) не распознаётся — для него есть «Найти по списку»<br>
             • Система автоматически извлечет все валидные ID из любого текста (даже из строк с разделителями)
           </small>
         </div>
@@ -1517,7 +1600,7 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
             <label class="form-check-label" for="transferEnableLike">
               Использовать расширенный поиск (LIKE) по <code>social_url</code> и <code>cookies</code>
               <small class="text-muted d-block">
-                <strong><i class="fas fa-exclamation-triangle text-warning me-1" aria-hidden="true"></i>Медленно!</strong> Если точное совпадение по <code>id_soc_account</code> не найдено, 
+                <strong>Медленно.</strong> Если точное совпадение по <code>id_soc_account</code> не найдено, 
                 искать вхождение ID в полях <code>social_url</code> и <code>cookies</code>. 
                 Может значительно замедлить обработку больших объёмов.
               </small>
@@ -1528,7 +1611,8 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
         <!-- Предупреждение -->
         <div class="alert alert-warning small mb-0">
           <i class="fas fa-exclamation-triangle me-2"></i>
-          <strong>Внимание:</strong> Операция необратима. Статусы всех найденных аккаунтов будут изменены.
+          <strong>Внимание:</strong> статус всех найденных аккаунтов поменяется сразу, без
+          отдельного подтверждения. Отменить перенос можно в «Журнале» над таблицей.
         </div>
         
       </div>

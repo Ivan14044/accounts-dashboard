@@ -353,12 +353,14 @@ check('окно проверки: процент хода — в подписи,
     (bool)preg_match('~#vldProgressBar\s*\{[^}]*font-size\s*:\s*0~', $vldStyle)
     && substr_count(src('assets/js/modules/dashboard-validate.js'), "' · ' + pct + '%'") >= 2);
 // Хром красит выбранную строку <select multiple> системным синим, одну заливку
-// игнорирует. Правило с номером-идентификатором в шаблоне сильнее слоя главной,
-// поэтому градиент должен стоять именно в нём (стенд 05.12.2026: выбранные
-// статусы в окне своей карточки были rgb(153, 200, 255)).
-check('окно своей карточки: выбранные статусы — акцент палитры, а не системный синий',
-    (bool)preg_match('~#customCardStatuses option:checked\s*\{[^}]*linear-gradient\([^;]*--mac-accent[^}]*-webkit-text-fill-color\s*:\s*var\(--mac-accent-ink~s',
-        src('templates/dashboard.php')));
+// игнорирует (стенд 05.12.2026: выбранные статусы в окне своей карточки были
+// rgb(153, 200, 255)). С 06.12.2026 статусы там — галочки: системного списка
+// с выбором Ctrl-щелчком больше нет, и синему взяться неоткуда.
+$ccTpl = src('templates/dashboard.php');
+check('окно своей карточки: статусы — галочки, а не список с Ctrl-щелчком',
+    preg_match('~<select[^>]*id="customCardStatuses"~', $ccTpl) === 0
+    && (bool)preg_match('~id="customCardStatuses".*?<input class="form-check-input" type="checkbox"~s', $ccTpl)
+    && strpos($ccTpl, 'Ctrl/Cmd+Click') === false);
 // Таблицы внутри окон (предпросмотр загружаемого файла, история в корзине).
 // Bootstrap даёт ячейкам свой фон и рамки (холодный #212529 и #495057 в тёмной
 // теме), а строке с ошибкой — готовый розовый #f8d7da: в тёмной теме светлый

@@ -55,6 +55,17 @@ foreach (['findByListModal', 'findByListText', 'findByListResult', 'findByListSu
     check("в шаблоне есть #{$id}", substr_count($template, 'id="' . $id . '"') === 1);
     check("модуль ищет #{$id}", strpos($module, "getElementById('" . $id . "')") !== false);
 }
+// Главная кнопка у окна одна и есть сразу: «Найти», а после поиска с
+// найденными — «Отметить найденные» (до 06.12.2026 главной не было вовсе)
+check('«Найти» — главная кнопка до первого поиска',
+    preg_match('~class="btn btn-primary" id="findByListSubmit"~', $template) === 1);
+check('после поиска главной становится «Отметить найденные»',
+    preg_match("~function syncPrimary\(\)[^}]*toggle\('btn-primary', !selecting\)[^}]*toggle\('btn-outline-secondary', selecting\)~s", $module) === 1
+    && substr_count($module, 'syncPrimary();') >= 3);
+// «Найти» на время поиска disabled — фокус падал на <body>, Esc переставал
+// закрывать окно (так было и до 06.12.2026)
+check('после поиска фокус возвращается в окно',
+    preg_match('~finally\s*\{[^}]*keepFocus\(\);~', $module) === 1);
 check('кнопка открывает окно', preg_match('/id="findByListBtn"[^>]*data-bs-target="#findByListModal"/s', $template) === 1);
 check('у окна есть заголовок для чтения с экрана', strpos($template, 'aria-labelledby="findByListTitle"') !== false
     && strpos($template, 'id="findByListTitle"') !== false);

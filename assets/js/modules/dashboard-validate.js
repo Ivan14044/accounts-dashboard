@@ -12,6 +12,14 @@
  * живых замеров: API принимает крупные партии и не троттлит ⇒ меньше round-trip'ов.
  * Streaming прогресс: после каждого sub-batch сервер пишет в JobProgress,
  * фронт читает через polling /progress — UI движется внутри батча.
+ *
+ * После проверки (с 06.12.2026) переносить можно и валидные, и невалидные:
+ * у каждой группы своё поле статуса и своя кнопка с числом и названием
+ * группы. Перенос — всегда «сначала расчёт, потом применение» (status_update.php
+ * с preview и expect), как в окне «Изменить статус»: проверка идёт долго, и
+ * внешняя программа за это время успевает двигать аккаунты. «Не проверены»
+ * не трогаются никогда. Чистая логика переноса — window.DashboardValidate.logic,
+ * её гоняет tests/validate-move.test.cjs.
  */
 (function () {
   'use strict';
@@ -29,8 +37,8 @@
   // ─── DOM ───────────────────────────────────────────────
   var $ = function (id) { return document.getElementById(id); };
 
-  // Поле статуса для невалидных; создаётся в init(), см. initPicker().
-  var picker = null;
+  // Перенос групп «Валидные» и «Невалидные»; создаются в init(), см. createMover().
+  var movers = { valid: null, invalid: null };
 
   // ─── Состояние ─────────────────────────────────────────
   var state = {
@@ -148,8 +156,9 @@
     setWidth('vldResRatioInvalid', '0%');
     addClass('vldResSkippedCard', 'd-none');
     addClass('vldActionsBlock', 'd-none');
-    if (picker) picker.clear();
-    showActionResult('', null);
+    addClass('vldValidActions', 'd-none');
+    if (movers.valid) movers.valid.reset();
+    if (movers.invalid) movers.invalid.reset();
 
     // Reset stepper
     setStep('count');
@@ -167,6 +176,30 @@
   function toggle(id, c, f)  { var el = $(id); if (el) el.classList.toggle(c, f); }
 
   // ─── Панели с fade-эффектом ────────────────────────────
+  /**
+   * Не терять фокус клавиатуры внутри окна.
+   *
+   * Кнопка, которая на время работы стала disabled или ушла вместе со своим
+   * шагом («Начать проверку» прячется вместе с первым шагом), роняет фокус на
+   * <body>. Bootstrap слушает Esc на самом окне, поэтому окно после проверки
+   * переставало закрываться по Esc, а Tab начинал путь заново. Так было и до
+   * 06.12.2026 — проверено на прежней версии рядом на том же стенде.
+   * Возвращаем фокус: на preferred, если он видим и доступен, иначе на само
+   * окно (его Bootstrap и сам фокусирует при открытии). Если фокус и так в
+   * окне на живом элементе — ничего не трогаем: человек может печатать в поле.
+   *
+   * @param {HTMLElement} [preferred]
+   */
+  function keepFocusInModal(preferred) {
+    var modal = $('validateAccountsModal');
+    if (!modal || !modal.classList.contains('show')) return;
+    var a = document.activeElement;
+    if (a && a !== document.body && a !== modal && modal.contains(a) && a.offsetParent !== null && !a.disabled) return;
+    if (a === modal && !preferred) return;
+    var target = (preferred && preferred.offsetParent !== null && !preferred.disabled) ? preferred : modal;
+    try { target.focus({ preventScroll: true }); } catch (e) { target.focus(); }
+  }
+
   function showPane(id) {
     ['vldScopePane', 'vldProgressPane', 'vldResultPane'].forEach(function (p) {
       var el = $(p);
@@ -187,6 +220,7 @@
         el.style.transition = '';
       }
     });
+    keepFocusInModal();
   }
 
   // ─── CSRF ──────────────────────────────────────────────
@@ -623,20 +657,24 @@
       setWidth('vldResRatioInvalid', pi + '%');
     }, 100);
 
+    toggle('vldValidActions', 'd-none', v === 0);
     toggle('vldActionsBlock', 'd-none', inv === 0);
 
     var skipLabel = $('vldResSkippedLabel');
     if (skipLabel) {
       if (errs > 0 && skip > 0) {
-        skipLabel.textContent = 'Пропущено (нет FB ID) + ' + errs + ' не проверено (ошибки)';
+        skipLabel.textContent = 'Не тронуты: ' + skip + ' без номера профиля, ' + errs + ' не проверено (ошибка сервиса)';
       } else if (errs > 0) {
-        skipLabel.textContent = errs + ' не проверено (ошибки сети)';
+        skipLabel.textContent = 'Не проверено: сервис проверки не ответил';
       } else if (skip > 0) {
-        skipLabel.textContent = 'Пропущено (нет FB ID)';
+        skipLabel.textContent = 'Пропущено: нет номера профиля';
       }
     }
 
-    window.__validateInvalidIds = state.invalid.map(function (r) { return r.id; });
+    var idsOf = function (list) { return list.map(function (r) { return r.id; }); };
+    window.__validateInvalidIds = idsOf(state.invalid);
+    if (movers.valid) movers.valid.setIds(idsOf(state.valid));
+    if (movers.invalid) movers.invalid.setIds(idsOf(state.invalid));
   }
 
   function finish() {
@@ -647,117 +685,453 @@
     if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-play me-2"></i>Запустить проверку'; }
   }
 
-  // ─── Действия ──────────────────────────────────────────
-  function sendInBatches(url, ids, extraFields) {
-    var totalAffected = 0;
-    var totalAlready = 0;   // смена статуса: уже стояли в нём (сервер не трогает)
-    var totalMissing = 0;   // нет среди живых: в корзине или удалены
-    var errors = [];
-    var i = 0;
+  // ─── Перенос групп: чистая логика ──────────────────────
+  // Без DOM и сети — её гоняет tests/validate-move.test.cjs.
 
-    function nextBatch() {
-      if (i >= ids.length) return Promise.resolve();
-      var batch = ids.slice(i, i + ACTION_BATCH);
-      i += batch.length;
-
-      var body = Object.assign({}, extraFields, { ids: batch, csrf: csrf() });
-      return fetch(window.getTableAwareUrl(url), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-        body: JSON.stringify(body)
-      })
-      .then(function (r) { return r.json(); })
-      .then(function (d) {
-        if (d.success) {
-          // Считаем то, что вернул сервер. Раньше стояло `d.affected || … ||
-          // batch.length`: честный ноль превращался в «обработано всё».
-          if (d.summary) {
-            totalAlready += d.summary.already || 0;
-            totalMissing += d.summary.missing || 0;
-          }
-          if (typeof d.affected === 'number') totalAffected += d.affected;
-          else if (typeof d.deleted_count === 'number') totalAffected += d.deleted_count;
-          else totalAffected += batch.length;
-        } else {
-          errors.push(d.error || 'Ошибка');
-        }
-      })
-      .catch(function (err) { errors.push(err.message || 'Ошибка запроса'); })
-      .then(nextBatch);
-    }
-
-    return nextBatch().then(function () {
-      return { totalAffected: totalAffected, totalAlready: totalAlready, totalMissing: totalMissing, errors: errors };
-    });
+  /** Число по-русски: «1 234» (неразрывный пробел), мусор — «0». */
+  function fmt(n) {
+    var v = Math.floor(Number(n));
+    if (!isFinite(v) || v < 0) v = 0;
+    return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   }
 
   /**
-   * Перенести невалидные в статус из поля «выбери или впиши свой».
-   * Статуса нет в базе — он появляется самим переносом: отдельного
-   * справочника статусов нет, статус — значение в строке аккаунта.
+   * Разрезать список id на части не больше size: сервер принимает за раз
+   * ACTION_BATCH id (Validator::validateIds). Обычно часть одна.
+   *
+   * @param {Array} ids
+   * @param {number} size
+   * @return {Array<Array>} пустой список — пустой массив частей
    */
-  function applyStatus() {
-    var ids = window.__validateInvalidIds;
-    if (!ids || !ids.length) { toast('Нет невалидных', 'warning'); return; }
-    var res = picker ? picker.getResolution() : { kind: 'empty', value: '' };
-    if (res.kind === 'empty') {
-      toast('Выберите статус или впишите новый', 'warning');
-      if (picker) picker.focus();
-      return;
-    }
-    if (res.kind === 'invalid') {
-      toast(res.error, 'warning');
-      if (picker) picker.focus();
-      return;
-    }
-    var status = res.value;
-    var isNew = res.kind === 'new';
+  function chunkIds(ids, size) {
+    var list = Array.isArray(ids) ? ids : [];
+    var step = Math.floor(Number(size));
+    if (!isFinite(step) || step < 1) step = list.length || 1;
+    var out = [];
+    for (var i = 0; i < list.length; i += step) out.push(list.slice(i, i + step));
+    return out;
+  }
 
-    var btn = $('vldActionSetStatusBtn');
-    btnLoading(btn, true, '<i class="fas fa-spinner fa-spin me-1"></i>Переношу…');
-    showActionResult('', null);
+  /**
+   * Сложить расчёты частей в один. Откуда уходят (from) — по статусам, по
+   * убыванию числа; одинаковые статусы из разных частей складываются.
+   *
+   * @param {Array<Object>} list ответы status_update.php (summary) по частям
+   * @return {{requested: number, found: number, missing: number, already: number, change: number, from: Array}}
+   */
+  function mergeSummaries(list) {
+    var out = { requested: 0, found: 0, missing: 0, already: 0, change: 0, from: [] };
+    var byStatus = Object.create(null);
+    var order = [];
+    (Array.isArray(list) ? list : []).forEach(function (s) {
+      if (!s || typeof s !== 'object') return;
+      ['requested', 'found', 'missing', 'already', 'change'].forEach(function (k) {
+        out[k] += Math.max(0, Math.floor(Number(s[k]) || 0));
+      });
+      (Array.isArray(s.from) ? s.from : []).forEach(function (f) {
+        if (!f) return;
+        var key = f.status == null ? '' : String(f.status);
+        if (!(key in byStatus)) { byStatus[key] = 0; order.push(key); }
+        byStatus[key] += Math.max(0, Math.floor(Number(f.count) || 0));
+      });
+    });
+    out.from = order
+      .map(function (k, i) { return { status: k, count: byStatus[k], i: i }; })
+      .sort(function (a, b) { return b.count - a.count || a.i - b.i; })
+      .map(function (f) { return { status: f.status, count: f.count }; });
+    return out;
+  }
 
-    sendInBatches('status_update.php', ids, { status: status })
-      .then(function (result) {
-        var done = result.totalAffected;
-        if (result.errors.length) {
-          toast('Ошибки: ' + result.errors.join('; '), 'error');
-          showActionResult('Перенесено ' + done + ' из ' + ids.length + ' в «' + status + '». Остальные — с ошибкой: ' + result.errors.join('; '), 'error');
-        } else {
-          var why = [];
-          if (result.totalAlready) why.push('уже были в нём: ' + result.totalAlready);
-          if (result.totalMissing) why.push('не найдено (в корзине или удалены): ' + result.totalMissing);
-          var msg = (isNew ? 'Создан статус «' + status + '», перенесено: ' : 'Перенесено в «' + status + '»: ') +
-            done + (done !== ids.length ? ' из ' + ids.length : '') + (why.length ? ' (' + why.join(', ') + ')' : '');
-          toast(msg, 'success');
-          showActionResult(msg + '. Отменить можно кнопкой «Отменить последнее».', 'success');
-        }
-        if (done > 0) {
+  var GROUP_WORDS = { valid: ['валидный', 'валидных'], invalid: ['невалидный', 'невалидных'] };
+
+  /** «1 валидный», «2 валидных», «21 невалидный», «11 невалидных». */
+  function groupWord(group, n) {
+    var w = GROUP_WORDS[group] || GROUP_WORDS.invalid;
+    var v = Math.abs(Math.floor(Number(n) || 0));
+    return v % 10 === 1 && v % 100 !== 11 ? w[0] : w[1];
+  }
+
+  /**
+   * Надпись на кнопке: группа и число всегда на виду — так нельзя перенести
+   * не ту группу. n = сколько изменится по расчёту (или сколько в группе,
+   * пока расчёта нет).
+   */
+  function moveLabel(group, n) {
+    return 'Перенести ' + fmt(n) + ' ' + groupWord(group, n);
+  }
+
+  function statusName(st) { return st === '' ? '«без статуса»' : '«' + st + '»'; }
+
+  /**
+   * Что показать под полем после расчёта.
+   *
+   * @param {Object} summary сложенный расчёт (mergeSummaries)
+   * @param {string} status куда переносим
+   * @return {{head: string, from: string, meta: string, canApply: boolean}}
+   *   canApply = false, когда менять нечего (все уже там или никого не нашли)
+   */
+  function planText(summary, status) {
+    var s = summary || {};
+    var change = Math.max(0, Number(s.change) || 0);
+    var already = Math.max(0, Number(s.already) || 0);
+    var missing = Math.max(0, Number(s.missing) || 0);
+    var head;
+    if (change > 0) head = 'Переедут ' + fmt(change) + ' → ' + statusName(status);
+    else if (already > 0) head = 'Менять нечего — все найденные уже в ' + statusName(status);
+    else head = 'Менять нечего — ни одного аккаунта не нашлось (удалены или в корзине)';
+    var from = Array.isArray(s.from) ? s.from : [];
+    var parts = from.slice(0, 3).map(function (f) { return statusName(f.status) + ' — ' + fmt(f.count); });
+    var rest = from.length - parts.length;
+    var fromText = change > 0 && parts.length ? 'Сейчас: ' + parts.join(', ') + (rest > 0 ? ' и ещё ' + rest + ' стат.' : '') : '';
+    var meta = [];
+    if (already > 0 && change > 0) meta.push('уже там: ' + fmt(already) + ' (не трогаем)');
+    if (missing > 0) meta.push('не найдено: ' + fmt(missing) + ' (удалены или в корзине)');
+    return { head: head, from: fromText, meta: meta.join(' · '), canApply: change > 0 };
+  }
+
+  /**
+   * Итог переноса одной строкой — она остаётся в окне, когда сообщение в
+   * углу уже исчезло.
+   *
+   * @param {string} group 'valid' | 'invalid'
+   * @param {string} status
+   * @param {number} changed сколько изменил сервер
+   * @param {Object} summary расчёт, по которому применяли
+   * @param {boolean} created статус новый — появился этим переносом
+   */
+  function resultText(group, status, changed, summary, created) {
+    var s = summary || {};
+    var tail = [];
+    if (s.already > 0) tail.push('уже были там: ' + fmt(s.already));
+    if (s.missing > 0) tail.push('не найдено: ' + fmt(s.missing));
+    if (typeof s.change === 'number' && s.change > changed) tail.push('успели измениться без нас: ' + fmt(s.change - changed));
+    return (created ? 'Создан статус ' + statusName(status) + ', перенесено ' : 'Перенесено в ' + statusName(status) + ': ') +
+      fmt(changed) + ' ' + groupWord(group, changed) +
+      (tail.length ? ' (' + tail.join(', ') + ')' : '') +
+      '. Отменить можно в «Журнале» над таблицей.';
+  }
+
+  var logic = {
+    fmt: fmt,
+    chunkIds: chunkIds,
+    mergeSummaries: mergeSummaries,
+    groupWord: groupWord,
+    moveLabel: moveLabel,
+    planText: planText,
+    resultText: resultText
+  };
+  window.DashboardValidate = { logic: logic };
+
+  // ─── Перенос групп: окно ───────────────────────────────
+
+  /**
+   * POST в status_update.php. Сеть упала — бросает; ответ сервера с ошибкой —
+   * возвращает {status, ok:false, json}.
+   */
+  function postStatus(body) {
+    return fetch(window.getTableAwareUrl('status_update.php'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify(Object.assign({}, body, { csrf: csrf() }))
+    }).then(function (r) {
+      return r.json().catch(function () { return null; }).then(function (json) {
+        return { status: r.status, ok: r.ok, json: json };
+      });
+    });
+  }
+
+  function serverError(r) {
+    return (r && r.json && r.json.error) || ('ошибка сервера (код ' + (r ? r.status : '?') + ')');
+  }
+
+  /**
+   * Перенос одной группы: поле статуса, расчёт и кнопка.
+   *
+   * @param {Object} cfg
+   * @param {string} cfg.group 'valid' | 'invalid'
+   * @param {string} cfg.input id поля статуса
+   * @param {string} cfg.button id кнопки «Перенести N …»
+   * @param {string} cfg.hint id подсказки поля (что будет со статусом)
+   * @param {string} cfg.plan id строки расчёта
+   * @param {string} cfg.result id строки итога
+   * @param {string} [cfg.scope] своя запись «недавних» у поля: у валидных и
+   *   невалидных обычно разные статусы, и окно подставляет каждой группе
+   *   её последний. У невалидных scope нет — их прежние недавние сохраняются.
+   * @return {{setIds: function(Array), reset: function(), replan: function(), applyNow: function()}}
+   */
+  function createMover(cfg) {
+    var ids = [];
+    var picker = null;
+    var plan = null;          // {status, summary, fingerprints, parts}
+    var pending = null;       // промис текущего расчёта
+    var pendingStatus = '';
+    var seq = 0;
+    var timer = null;
+    var busy = false;
+    var btn = $(cfg.button);
+    var planEl = $(cfg.plan);
+    var resultEl = $(cfg.result);
+
+    function setLabel(n) {
+      if (!btn || busy) return;
+      var span = btn.querySelector('span');
+      if (span) span.textContent = moveLabel(cfg.group, n);
+    }
+
+    function showResult(text, kind) {
+      if (!resultEl) return;
+      resultEl.textContent = text || '';
+      resultEl.className = 'vld-action-result' + (text ? ' is-' + kind : ' d-none');
+    }
+
+    function renderPlan(p, alert) {
+      if (!planEl) return;
+      planEl.textContent = '';
+      planEl.classList.remove('is-loading');
+      if (!p && !alert) { planEl.hidden = true; return; }
+      planEl.hidden = false;
+      if (p) {
+        var t = planText(p.summary, p.status);
+        [['vld-plan__head', t.head], ['vld-plan__from', t.from], ['vld-plan__meta', t.meta]].forEach(function (row) {
+          if (!row[1]) return;
+          var d = document.createElement('div');
+          d.className = row[0];
+          d.textContent = row[1];
+          planEl.appendChild(d);
+        });
+      }
+      if (alert) {
+        var a = document.createElement('div');
+        a.className = 'vld-plan__alert is-' + alert.kind;
+        a.setAttribute('role', 'alert');
+        a.textContent = alert.text;
+        planEl.appendChild(a);
+      }
+    }
+
+    function renderLoading() {
+      if (!planEl) return;
+      planEl.hidden = false;
+      planEl.classList.add('is-loading');
+      planEl.textContent = 'Считаю, сколько аккаунтов переедет…';
+    }
+
+    function wantedStatus() {
+      var res = picker ? picker.getResolution() : { kind: 'empty', value: '' };
+      return res.kind === 'existing' || res.kind === 'case' || res.kind === 'new' ? res.value : '';
+    }
+
+    /** Посчитать перенос группы в status. Последний запрос побеждает. */
+    function requestPlan(status) {
+      var my = ++seq;
+      var parts = chunkIds(ids, ACTION_BATCH);
+      renderLoading();
+      var summaries = [];
+      var prints = [];
+      var chain = Promise.resolve();
+      parts.forEach(function (part) {
+        chain = chain.then(function () {
+          if (my !== seq) return;
+          return postStatus({ ids: part, status: status, preview: true }).then(function (r) {
+            if (!r.ok || !r.json || !r.json.success) throw new Error(serverError(r));
+            summaries.push(r.json.summary || {});
+            prints.push((r.json.summary && r.json.summary.fingerprint) || '');
+          });
+        });
+      });
+      var p = chain.then(function () {
+        if (my !== seq) return null;
+        plan = { status: status, summary: mergeSummaries(summaries), fingerprints: prints, parts: parts };
+        renderPlan(plan);
+        var can = planText(plan.summary, status).canApply;
+        // Менять нечего — на кнопке остаётся размер группы («Перенести 0 …» читалось как поломка)
+        setLabel(can ? plan.summary.change : ids.length);
+        if (btn) btn.disabled = !can;
+        keepFocusInModal(btn);
+        return plan;
+      }).catch(function (err) {
+        if (my !== seq) return null;
+        plan = null;
+        renderPlan(null, { kind: 'error', text: 'Не удалось посчитать: ' + (err && err.message ? err.message : 'нет связи с сервером') });
+        if (btn) btn.disabled = false;
+        return null;
+      });
+      pending = p;
+      pendingStatus = status;
+      return p;
+    }
+
+    function schedulePlan(delay) {
+      clearTimeout(timer);
+      plan = null;
+      seq++; // ответ прежнего расчёта уже не про это поле
+      if (btn && !busy) btn.disabled = false;
+      setLabel(ids.length);
+      var status = wantedStatus();
+      if (!status || !ids.length) { renderPlan(null); return; }
+      timer = setTimeout(function () { requestPlan(status); }, delay);
+    }
+
+    function apply() {
+      if (busy) return;
+      if (!ids.length) { toast('В этой группе нет аккаунтов', 'warning'); return; }
+      var res = picker ? picker.getResolution() : { kind: 'empty', value: '' };
+      if (res.kind === 'empty') {
+        toast('Выберите статус или впишите новый', 'warning');
+        if (picker) picker.focus();
+        return;
+      }
+      if (res.kind === 'invalid') {
+        toast(res.error, 'warning');
+        if (picker) picker.focus();
+        return;
+      }
+      var status = res.value;
+      var created = res.kind === 'new';
+      busy = true;
+      if (btn) {
+        btn.disabled = true;
+        btn.setAttribute('aria-busy', 'true');
+      }
+      var span = btn ? btn.querySelector('span') : null;
+      var label = span ? span.textContent : '';
+      if (span) span.textContent = 'Переношу…';
+      showResult('', null);
+      clearTimeout(timer);
+
+      // Расчёт ещё в пути или не делался — дождаться: вслепую не применяем
+      var ready = plan && plan.status === status
+        ? Promise.resolve(plan)
+        : (pending && pendingStatus === status ? pending : requestPlan(status));
+
+      ready.then(function (p) {
+        if (!p || p.status !== status) return null; // ошибку расчёта уже показали
+        if (!planText(p.summary, status).canApply) return null;
+        var changed = 0;
+        var stopped = null;
+        var chain = Promise.resolve();
+        p.parts.forEach(function (part, i) {
+          chain = chain.then(function () {
+            if (stopped) return;
+            var body = { ids: part, status: status };
+            if (p.fingerprints[i]) body.expect = p.fingerprints[i];
+            return postStatus(body).then(function (r) {
+              if (r.status === 409 && r.json && r.json.code === 'plan_changed') {
+                stopped = { kind: 'changed', part: i, fresh: r.json.summary || {} };
+                return;
+              }
+              if (!r.ok || !r.json || !r.json.success) {
+                stopped = { kind: 'error', text: serverError(r) };
+                return;
+              }
+              changed += typeof r.json.affected === 'number' ? r.json.affected : 0;
+            });
+          });
+        });
+        return chain.then(function () { return { p: p, changed: changed, stopped: stopped }; });
+      }).then(function (out) {
+        if (!out) return;
+        var p = out.p;
+        if (out.changed > 0) {
           if (picker) picker.applied(status);
-          if (isNew && window.DashboardStatusPicker) window.DashboardStatusPicker.addToSelects(status);
+          if (created && window.DashboardStatusPicker) window.DashboardStatusPicker.addToSelects(status);
           if (typeof window.refreshDashboardData === 'function') window.refreshDashboardData();
           if (window.DashboardSelection && typeof window.DashboardSelection.clearSelection === 'function') {
             window.DashboardSelection.clearSelection();
           }
         }
-      })
-      .finally(function () { btnLoading(btn, false, applyLabel()); });
-  }
+        if (!out.stopped) {
+          var msg = resultText(cfg.group, status, out.changed, p.summary, created);
+          toast(msg, 'success');
+          showResult(msg, 'success');
+          return 'replan';
+        }
+        if (out.stopped.kind === 'changed' && out.changed === 0 && p.parts.length === 1) {
+          // Ничего не менялось: показать новый расчёт и дать нажать ещё раз
+          var fresh = mergeSummaries([out.stopped.fresh]);
+          plan = { status: status, summary: fresh, fingerprints: [out.stopped.fresh.fingerprint || ''], parts: p.parts };
+          renderPlan(plan, {
+            kind: 'warning',
+            text: 'Пока шла проверка, аккаунты успели сдвинуть: было ' + fmt(p.summary.change) + ', стало ' +
+              fmt(fresh.change) + '. Ничего не менялось — проверьте число и нажмите ещё раз.'
+          });
+          return 'keep';
+        }
+        var head = out.changed > 0 ? 'Перенесено ' + fmt(out.changed) + ' ' + groupWord(cfg.group, out.changed) + ' в ' + statusName(status) + '. ' : '';
+        var why = out.stopped.kind === 'changed'
+          ? 'Остальные не тронуты: пока окно было открыто, набор аккаунтов изменился. Нажмите ещё раз.'
+          : 'Остальные не тронуты: ' + out.stopped.text + '.';
+        toast(head + why, out.changed > 0 ? 'warning' : 'error');
+        showResult(head + why, out.changed > 0 ? 'warning' : 'error');
+        return 'replan';
+      }).catch(function (err) {
+        var text = 'Статус не изменён: ' + (err && err.message ? err.message : 'нет связи с сервером');
+        toast(text, 'error');
+        showResult(text, 'error');
+        return 'replan';
+      }).then(function (next) {
+        busy = false;
+        if (btn) btn.removeAttribute('aria-busy');
+        if (span && span.textContent === 'Переношу…') span.textContent = label;
+        if (next === 'keep') {
+          var can = planText(plan.summary, status).canApply;
+          if (btn) btn.disabled = !can;
+          setLabel(can ? plan.summary.change : ids.length);
+        } else if (next === 'replan') {
+          // Свежий расчёт: после переноса строка честно скажет «все уже там»
+          if (wantedStatus()) requestPlan(wantedStatus()); else if (btn) btn.disabled = false;
+        } else if (btn) {
+          // Нет расчёта (ошибка сети) — кнопка доступна, чтобы попробовать снова
+          btn.disabled = plan ? !planText(plan.summary, plan.status).canApply : false;
+        }
+        keepFocusInModal(btn);
+      });
+    }
 
-  /** Надпись на кнопке: новый статус — «Создать и перенести», иначе «Применить». */
-  function applyLabel(res) {
-    res = res || (picker ? picker.getResolution() : null);
-    return res && res.kind === 'new'
-      ? '<i class="fas fa-plus me-1"></i>Создать и перенести'
-      : '<i class="fas fa-tag me-1"></i>Применить';
-  }
+    var input = $(cfg.input);
+    if (input && window.DashboardStatusPicker) {
+      var list = [];
+      var counts = null;
+      try { list = JSON.parse(input.getAttribute('data-statuses') || '[]'); } catch (e) { list = []; }
+      try { counts = JSON.parse(input.getAttribute('data-status-counts') || 'null'); } catch (e) { counts = null; }
+      picker = window.DashboardStatusPicker.attach(input, {
+        statuses: Array.isArray(list) ? list : [],
+        counts: counts && typeof counts === 'object' && !Array.isArray(counts) ? counts : null,
+        table: (window.DashboardConfig && window.DashboardConfig.currentTable) || 'accounts',
+        scope: cfg.scope || '',
+        hint: $(cfg.hint),
+        // Набор текста — расчёт с паузой, выбор из списка — сразу
+        onChange: function () { if (!busy) schedulePlan(350); }
+      });
+    }
+    if (btn) btn.addEventListener('click', apply);
 
-  /** Строка итога под действиями: тост исчезает, а итог остаётся перед глазами. */
-  function showActionResult(text, kind) {
-    var el = $('vldActionResult');
-    if (!el) return;
-    el.textContent = text;
-    el.className = 'vld-action-result' + (text ? ' is-' + kind : ' d-none');
+    return {
+      /** Новые итоги проверки: запомнить id и подставить последний статус группы. */
+      setIds: function (list) {
+        ids = Array.isArray(list) ? list.slice() : [];
+        setLabel(ids.length);
+        if (!ids.length || !picker) return;
+        var last = picker.last();
+        if (last && !picker.getResolution().value) picker.set(last); else schedulePlan(0);
+      },
+      /** Закрыли окно или запускают проверку заново. */
+      reset: function () {
+        clearTimeout(timer);
+        seq++;
+        ids = [];
+        plan = null;
+        pending = null;
+        busy = false;
+        if (picker) picker.clear();
+        renderPlan(null);
+        showResult('', null);
+        if (btn) btn.disabled = false;
+        setLabel(0);
+      },
+      /** Набор строк мог измениться (удалили в корзину) — посчитать заново. */
+      replan: function () { if (!busy) schedulePlan(0); }
+    };
   }
 
   function deleteInvalid() {
@@ -790,7 +1164,12 @@
           }
         }
       })
-      .finally(function () { btnLoading(btn, false, '<i class="fas fa-trash-alt me-1"></i>Удалить в корзину'); });
+      .finally(function () {
+        btnLoading(btn, false, '<i class="fas fa-trash-alt me-1" aria-hidden="true"></i>В корзину');
+        keepFocusInModal(btn);
+        // Ушедшие в корзину расчёт теперь покажет как «не найдено»
+        if (movers.invalid) movers.invalid.replan();
+      });
   }
 
   function btnLoading(btn, on, html) {
@@ -829,8 +1208,16 @@
         toast('Проверка отменена', 'info');
       }
     });
-    initPicker();
-    on('vldActionSetStatusBtn', 'click', applyStatus);
+    movers.valid = createMover({
+      group: 'valid', scope: 'valid',
+      input: 'vldValidStatusInput', button: 'vldValidApplyBtn',
+      hint: 'vldValidStatusHint', plan: 'vldValidPlan', result: 'vldValidResult'
+    });
+    movers.invalid = createMover({
+      group: 'invalid',
+      input: 'vldActionStatusInput', button: 'vldActionSetStatusBtn',
+      hint: 'vldActionStatusHint', plan: 'vldInvalidPlan', result: 'vldActionResult'
+    });
     on('vldActionDeleteBtn',    'click', deleteInvalid);
 
     modal.addEventListener('hidden.bs.modal', function () {
@@ -838,28 +1225,9 @@
     });
   }
 
-  /** Поле «выбери статус или впиши свой» (modules/status-picker.js). */
-  function initPicker() {
-    var input = $('vldActionStatusInput');
-    if (!input || !window.DashboardStatusPicker) return;
-    var list = [];
-    var counts = null;
-    try { list = JSON.parse(input.getAttribute('data-statuses') || '[]'); } catch (e) { list = []; }
-    try { counts = JSON.parse(input.getAttribute('data-status-counts') || 'null'); } catch (e) { counts = null; }
-    picker = window.DashboardStatusPicker.attach(input, {
-      statuses: Array.isArray(list) ? list : [],
-      counts: counts && typeof counts === 'object' && !Array.isArray(counts) ? counts : null,
-      table: (window.DashboardConfig && window.DashboardConfig.currentTable) || 'accounts',
-      hint: $('vldActionStatusHint'),
-      onChange: function (res) {
-        var btn = $('vldActionSetStatusBtn');
-        if (btn && !btn.disabled) btn.innerHTML = applyLabel(res);
-      }
-    });
-  }
-
   function on(id, ev, fn) { var el = $(id); if (el) el.addEventListener(ev, fn); }
 
+  if (typeof document === 'undefined') return; // тест грузит только логику
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();
