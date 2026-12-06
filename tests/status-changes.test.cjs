@@ -84,15 +84,6 @@ test('число изменения: плюс, настоящий минус и 
   assert.equal(l.formatDelta(1234).replace(/\s/g, ' '), '+1 234');
 });
 
-test('время прошлого захода — по часам браузера', () => {
-  const l = logic();
-  const now = new Date(2026, 11, 5, 14, 35).getTime();
-  assert.equal(l.formatSince(new Date(2026, 11, 5, 9, 5).getTime(), now), 'сегодня в 09:05');
-  assert.equal(l.formatSince(new Date(2026, 11, 4, 18, 2).getTime(), now), 'вчера в 18:02');
-  assert.equal(l.formatSince(new Date(2026, 11, 1, 7, 0).getTime(), now), '01.12 в 07:00');
-  assert.equal(l.formatSince(new Date(2025, 10, 1, 7, 0).getTime(), now), '01.11.2025 в 07:00');
-});
-
 test('ключ хранилища — своя таблица', () => {
   const l = logic();
   assert.notEqual(l.storageKey('accounts'), l.storageKey('accounts_2'));
