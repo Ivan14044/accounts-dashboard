@@ -174,6 +174,19 @@ check('мусор вместо папок — колонка без папок',
 $tpl = src('templates/dashboard.php');
 check('заголовок «где я» знает про папки', strpos($tpl, 'SidebarModel::titleGroups(') !== false);
 
+// Папки в окнах (с 06.12.2026): списки статусов раскладывает по <optgroup>
+// status-picker.js при запуске главной; своя карточка берёт статусы из папки
+check('выпадающие списки статусов раскладываются по папкам при запуске главной',
+    strpos(src('assets/js/modules/dashboard-main.js'), 'DashboardStatusPicker.initSelects()') !== false
+    && strpos(src('assets/js/modules/status-picker.js'), 'initSelects: initSelects') !== false);
+check('в окне своей карточки — «Взять статусы из папки» (скрыта, пока папок нет)',
+    (bool)preg_match('~<div class="cc-folder" id="customCardFolderRow" hidden>.*?<select[^>]*id="customCardFolder"~s', $tpl)
+    && (bool)preg_match('~id="customCardFolderRow".*?id="customCardStatusSearch"~s', $tpl));
+$cc = src('assets/js/modules/custom-cards.js');
+check('карточка на папку: счёт и щелчок по текущим статусам папки',
+    strpos($cc, 'filters.status_folder = {') !== false && strpos($cc, 'cardStatusList(filters)') !== false
+    && strpos(src('assets/js/modules/touch-gestures.js'), 'DashboardStatusFolders.cardStatuses(filters)') !== false);
+
 echo "── Без данных партиал не падает\n";
 $html = renderSidebar([]);
 $x = domOf($html);

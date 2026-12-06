@@ -159,3 +159,36 @@ test('раскрытые папки из cookie: только годные id', 
   assert.deepEqual(plain(l.openIdsFromCookie('a1,__small__,BAD,,x y,ok-2')), ['a1', '__small__', 'ok-2']);
   assert.deepEqual(plain(l.openIdsFromCookie(undefined)), []);
 });
+
+// ── Своя карточка на папку ──────────────────────────────────────────────
+// Карточка хранит папку {id, name} и снимок её статусов на момент создания.
+// Считает и фильтрует по ТЕКУЩИМ статусам папки: положили статус в папку —
+// он попал в карточку сам. Папку удалили или опустошили — снимок: пустой
+// список статусов у фильтра значит «статус не важен», и карточка вдруг
+// стала бы считать всю таблицу.
+test('карточка на папку: текущие статусы папки, иначе снимок', () => {
+  const l = logic();
+  const f = [{ id: 'farm', name: 'Фермы', statuses: ['farm_1', 'farm_2', 'farm_4'] }, { id: 'none', name: 'Пустая', statuses: [] }];
+  const snap = ['farm_1', 'farm_2'];
+  assert.deepEqual(plain(l.cardStatuses({ status: snap, status_folder: { id: 'farm', name: 'Фермы' } }, f)), ['farm_1', 'farm_2', 'farm_4']);
+  assert.deepEqual(plain(l.cardStatuses({ status: snap, status_folder: { id: 'gone', name: 'Удалённая' } }, f)), snap, 'папку удалили — снимок');
+  assert.deepEqual(plain(l.cardStatuses({ status: snap, status_folder: { id: 'none', name: 'Пустая' } }, f)), snap, 'папка пуста — снимок, а не «вся таблица»');
+  assert.deepEqual(plain(l.cardStatuses({ status: snap }, f)), snap, 'без папки — как было');
+  assert.deepEqual(plain(l.cardStatuses({ status: 'used' }, f)), ['used'], 'старая карточка со строкой');
+  assert.deepEqual(plain(l.cardStatuses({}, f)), []);
+  assert.deepEqual(plain(l.cardStatuses(null, f)), []);
+  assert.deepEqual(plain(l.cardStatuses({ status: snap, status_folder: 'farm' }, f)), snap, 'мусор в status_folder не роняет');
+});
+
+test('карточка на папку: какая папка отмечена ровно (подпись «следит за папкой»)', () => {
+  const l = logic();
+  const f = [{ id: 'farm', name: 'Фермы', statuses: ['farm_1', 'farm_2'] }, { id: 'k', name: 'Кинги', statuses: ['king'] }];
+  assert.equal(l.folderMatching(['farm_2', 'farm_1'], f), 'farm');
+  assert.equal(l.folderMatching(['farm_1'], f), null);
+  assert.equal(l.folderMatching(['farm_1', 'farm_2', 'king'], f), null);
+  assert.equal(l.folderMatching([], f), null);
+  // В списке галочек только статусы, где есть аккаунты: farm_2 сейчас пуст —
+  // отмеченный farm_1 и есть «вся папка»
+  assert.equal(l.folderMatching(['farm_1'], f, ['farm_1', 'king']), 'farm');
+  assert.equal(l.folderMatching(['farm_1'], f, ['farm_1', 'farm_2']), null);
+});

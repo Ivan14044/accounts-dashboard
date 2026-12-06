@@ -135,6 +135,11 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
       color: var(--mac-ink, inherit); text-decoration: underline; text-underline-offset: 2px;
     }
     #customCardModal .cc-statuses__clear[hidden] { display: none; }
+    /* «Взять статусы из папки» (с 06.12.2026): видно, только если папки есть */
+    #customCardModal .cc-folder { margin-bottom: 8px; }
+    #customCardModal .cc-folder[hidden] { display: none; }
+    #customCardModal .cc-folder__note { margin: 4px 0 0; font-size: 0.8125rem; color: var(--mac-ink-2, var(--gray-500)); }
+    #customCardModal .cc-folder__note[hidden] { display: none; }
     #customCardModal .cc-statuses__clear:focus-visible { outline: 2px solid var(--mac-accent, currentColor); outline-offset: 2px; border-radius: 4px; }
     @media (pointer: coarse) {
       #customCardModal .cc-statuses__item { min-height: 44px; }
@@ -835,6 +840,15 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
               <div class="col-md-6 mb-2">
                 <fieldset class="cc-statuses">
                   <legend class="form-label small mb-1" id="customCardStatusesTitle">Статусы</legend>
+                  <!-- Карточка на папку: отмечает статусы папки и дальше следит за ней
+                       (custom-cards.js, status-folders.js). Пункты — из папок колонки. -->
+                  <div class="cc-folder" id="customCardFolderRow" hidden>
+                    <label class="visually-hidden" for="customCardFolder">Взять статусы из папки</label>
+                    <select class="form-select form-select-sm" id="customCardFolder" aria-describedby="customCardFolderNote">
+                      <option value="">Взять статусы из папки…</option>
+                    </select>
+                    <p class="cc-folder__note" id="customCardFolderNote" aria-live="polite" hidden></p>
+                  </div>
                   <input type="search" class="form-control form-control-sm" id="customCardStatusSearch"
                          placeholder="Найти статус" autocomplete="off" spellcheck="false"
                          aria-label="Найти статус" aria-controls="customCardStatuses">

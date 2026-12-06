@@ -27,7 +27,8 @@
  *     (StatusFolders::normalize), здесь — только чтобы не слать заведомо
  *     отвергнутое.
  *
- * Наружу: window.DashboardStatusFolders = { get, change, suggest, folderOf, logic }.
+ * Наружу: window.DashboardStatusFolders = { get, change, suggest, folderOf,
+ *   cardStatuses, logic }.
  * logic.* — чистые функции без DOM и сети, их гоняет tests/status-folders.test.cjs.
  */
 (function () {
@@ -262,6 +263,60 @@
     return groups.concat([rest]).filter(function (g) { return g.statuses.length > 0; });
   }
 
+  /**
+   * Статусы своей карточки (custom-cards.js), привязанной к папке.
+   * Карточка хранит filters.status_folder = {id, name} и снимок статусов
+   * папки в filters.status на момент создания. Если папка есть и не пуста —
+   * берутся её ТЕКУЩИЕ статусы: положили статус в папку — он попал в
+   * карточку сам. Папку удалили или опустошили — снимок: пустой список у
+   * фильтра значит «статус не важен», и карточка вдруг считала бы всю
+   * таблицу.
+   * @param {Object} filters фильтры карточки
+   * @param {Array} folders
+   * @return {string[]}
+   */
+  function cardStatuses(filters, folders) {
+    var f = filters && typeof filters === 'object' ? filters : {};
+    var snap = Array.isArray(f.status) ? f.status.map(str).filter(Boolean)
+      : (typeof f.status === 'string' && f.status !== '' ? [f.status] : []);
+    var link = f.status_folder && typeof f.status_folder === 'object' ? str(f.status_folder.id) : '';
+    if (!link) return snap;
+    var hit = null;
+    copy(folders).some(function (x) { if (x.id === link) { hit = x; return true; } return false; });
+    return hit && hit.statuses.length ? hit.statuses : snap;
+  }
+
+  /**
+   * Какая папка отмечена галочками ровно целиком (окно своей карточки).
+   * @param {string[]} checked отмеченные статусы
+   * @param {Array} folders
+   * @param {string[]} [available] какие статусы вообще есть в списке галочек:
+   *   статус папки без аккаунтов там не показан и отмечен быть не может
+   * @return {(string|null)} id папки или null
+   */
+  function folderMatching(checked, folders, available) {
+    var set = {};
+    var n = 0;
+    (Array.isArray(checked) ? checked : []).forEach(function (s) {
+      s = str(s);
+      if (s && !set[s]) { set[s] = true; n++; }
+    });
+    if (n === 0) return null;
+    var avail = null;
+    if (Array.isArray(available)) {
+      avail = {};
+      available.forEach(function (s) { avail[str(s)] = true; });
+    }
+    var hit = null;
+    copy(folders).some(function (f) {
+      var own = avail ? f.statuses.filter(function (s) { return avail[s]; }) : f.statuses;
+      if (own.length !== n) return false;
+      if (own.every(function (s) { return set[s]; })) { hit = f.id; return true; }
+      return false;
+    });
+    return hit;
+  }
+
   /** Раскрытые папки из значения cookie («id1,id2»): только годные id. */
   function openIdsFromCookie(value) {
     return str(value).split(',').filter(function (id) { return ID_RE.test(id); });
@@ -399,6 +454,8 @@
     change: change,
     suggest: suggest,
     folderOf: function (status) { return folderOf(get().folders, status); },
+    /** Статусы своей карточки с учётом её папки (см. logic.cardStatuses). */
+    cardStatuses: function (filters) { return cardStatuses(filters, get().folders); },
     EVENT: EVENT,
     SMALL_ID: SMALL_ID,
     logic: {
@@ -414,6 +471,8 @@
       moveFolder: moveFolder,
       applySuggestion: applySuggestion,
       pickerGroups: pickerGroups,
+      cardStatuses: cardStatuses,
+      folderMatching: folderMatching,
       openIdsFromCookie: openIdsFromCookie,
       SMALL_MAX: SMALL_MAX,
       SMALL_ID: SMALL_ID,
