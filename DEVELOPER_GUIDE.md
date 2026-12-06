@@ -99,6 +99,24 @@ $rows = Database::getInstance()->prepare("SELECT * FROM accounts WHERE status = 
   «N мин назад» считается от `server_now` (пояс не важен), абсолютные часы —
   сдвигом на разницу `server_now` и часов браузера, округлённую до 15 минут
   (`formatWhen()`, тест `tests/action-journal.test.cjs`).
+- **Ход проверки на валидность** (`assets/js/modules/validate-motion.js`,
+  с 06.12.2026). Кольцо `#vldRing`, лента `#vldFeed`, итоговая галочка и
+  искры (`canvas#vldSparks`) окна `#validateAccountsModal`. Модуль только
+  рисует: что и когда показать, решает `dashboard-validate.js` (`showInFeed()`
+  после каждой пачки /check, `finaleThenResult()` в конце). В бандле стоит
+  строго ДО `dashboard-validate.js`. Правила, на которых всё держится:
+  (1) конечный вид ставится сразу, анимация (`element.animate`,
+  `fill: 'backwards'`) только доигрывает к нему — без кадров (скрытая
+  вкладка, встроенная панель) человек всё равно видит итог; (2) конца
+  анимации никто не ждёт (`onfinish`/`finished` запрещены тестом), финал
+  снимается таймером `state.finaleTimer` в `resetState()`; (3) «меньше
+  движения» модуль проверяет сам (`calm()`): правило из `core-base.css` гасит
+  только CSS-анимации, `element.animate()` его не слушается; (4) результаты
+  приходят пачками до 1000 (`BATCH_SIZE`), лента держит последние 24
+  (`FEED_CAP`). Цвета — только токены (`--mac-accent`, `--mac-danger`,
+  `--mac-ink-2`). Стерегут `tests/validate-motion.test.cjs` и
+  `tests/test_validate_motion_markup.php`; счётчики итога —
+  `countFrame()` в `tests/validate-move.test.cjs`.
 - **«Найти по списку»** (`assets/js/modules/find-by-list.js`, окно
   `#findByListModal`). `POST /api/accounts/find-by-list` `{text, csrf}` →
   `AccountsService::findByPastedList()`: `PastedListMatcher::parse()` режет
