@@ -809,45 +809,11 @@
 [data-bs-theme="dark"] .find-list__group.is-danger .find-list__group-title { color: #fca5a5; }
 [data-bs-theme="dark"] .find-list__group.is-warning .find-list__group-title { color: #fbbf24; }
 
-/* ── «Что изменилось с прошлого захода» (modules/status-changes.js) ──────
-   Строка над карточками и значок «+12 / −3» на карточке. Значок стоит в
-   одной строке с числом (.stat-value-row создаёт модуль), а не внутри него:
-   число перерисовывают через textContent, и значок стёрся бы. И не под ним:
-   тогда число в карточке со значком поднималось, и числа в ряду стояли на
-   разной высоте. */
-.status-changes {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-  margin: 0 0 12px;
-  font-size: 0.875rem;
-  line-height: 1.4;
-  color: var(--color-text-secondary);
-}
-.status-changes[hidden] { display: none; }
-.status-changes-icon { flex: none; color: var(--color-text-muted); }
-/* Основа 14rem: без неё текст переносился целиком под значок часов, и на
-   телефоне значок висел один в своей строке. */
-.status-changes-text { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
-/* Тихая ссылка, а не кнопка: рамка и фон, которые тёмная тема даёт любой
-   .btn ([data-bs-theme="dark"] .btn в core-dark.css), прилипали к тексту
-   рамкой, а на телефоне рисовали серую плашку. Отсюда селектор из трёх
-   классов — он сильнее того правила при любом порядке файлов. Цвет —
-   основной текстовый (--color-text), а не --primary-*: в тёмной теме синий
-   на тёмном фоне не читается (см. CLAUDE.md). */
-.status-changes .btn.status-changes-seen {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font-size: inherit;
-  font-weight: 500;
-  color: var(--color-text);
-  text-decoration: none;
-}
-.status-changes .btn.status-changes-seen:hover,
-.status-changes .btn.status-changes-seen:focus-visible { text-decoration: underline; }
-
+/* ── Значок «+12 / −3 с прошлого просмотра» (modules/status-changes.js) ──
+   Стоит в одной строке с числом (.stat-value-row создаёт модуль), а не внутри
+   него: число перерисовывают через textContent, и значок стёрся бы. И не под
+   ним: тогда число в карточке со значком поднималось, и числа в ряду стояли на
+   разной высоте. Строки-сводки над карточками с 06.12.2026 нет. */
 .stat-value-row {
   display: flex;
   flex-wrap: wrap; /* узкая карточка и длинное число — значок уходит вниз, а не налезает */

@@ -36,9 +36,57 @@ jobs:
           - name: panel
             host: panel.accdash.com
             server_dir: ./
+    # Список исключений FTP-выкладки — ОДИН на все три попытки (ниже они берут
+    # его как ${{ env.DEPLOY_EXCLUDE }}). Действие читает его построчно
+    # (core.getMultilineInput) и каждую строку целиком отдаёт в multimatch
+    # с { dot: true, matchBase: true }. Отсюда правила, на которых уже горели:
+    #   1. Шаблон пишется ГОЛЫМ, без «- » в начале. С марта 2026 список был
+    #      оформлен как YAML-список внутри блока «|», строка превращалась в
+    #      шаблон «- **/tests/**», и не срабатывало НИ ОДНО исключение: на
+    #      хостинг каждый раз уезжали .git/ (pack ~2,3 МБ, .git/config с
+    #      токеном checkout), tests/, docs/, openspec/, *.md. Найдено
+    #      2026-12-06 по журналам выкладки, причина подтверждена прогоном
+    #      настоящего кода действия v4.3.6.
+    #   2. Папку исключает только шаблон с «/**» на конце. Обход файлов не
+    #      останавливается на исключённой папке: «**/.cursor» убирает запись о
+    #      самой папке, а файлы внутри всё равно заливаются (проверено тем же
+    #      прогоном). Поэтому .git нужен двумя шаблонами — «**/.git*» (файлы
+    #      .gitignore и т.п.) и «**/.git*/**» (содержимое .git/ и .github/).
+    #   3. Комментариев внутри блока нет и быть не может: «#» внутри «|» — это
+    #      текст, он стал бы шаблоном. Хвостовых пробелов тоже — они часть шаблона.
+    #   4. Если переменная окажется пустой (опечатка в имени), действие молча
+    #      возьмёт свои умолчания и зальёт tests/ и доки — поэтому имя и формат
+    #      стережёт tests/test_deploy_exclude.php.
+    # Под шаблоны НЕ должно попадать то, что нужно проду: .htaccess,
+    # .panel_password.php и .nppr_token (пишутся шагами ниже), assets/build/*
+    # (бандлы, в git их нет), deployed-version.txt, tools/ (закрыт .htaccess, но
+    # нужен: build_assets.php, panel_password.php).
+    # Уже залитые раньше файлы из этого списка с сервера САМИ НЕ УДАЛЯТСЯ:
+    # действие выкидывает исключённое и из своего файла состояния, и из
+    # сравнения, поэтому старые копии на хостинге просто остаются лежать.
+    env:
+      DEPLOY_EXCLUDE: |
+        **/.git*
+        **/.git*/**
+        **/node_modules/**
+        **/.env
+        **/.cursor/**
+        **/*.log
+        **/Thumbs.db
+        **/.DS_Store
+        **/.optimization_applied
+        **/tests/**
+        **/docs/**
+        **/openspec/**
+        **/*.md
     steps:
+      # persist-credentials: false — токен checkout не пишется в .git/config.
+      # Ни один шаг ниже не ходит в git с авторизацией, а .git/config до
+      # 2026-12-06 уезжал на хостинг вместе с этим токеном (см. выше).
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       # Пишем SHA коммита в файл — видно на домене, какая версия реально залита.
       # Открой https://${{ matrix.target.host }}/deployed-version.txt после деплоя.
@@ -128,20 +176,7 @@ jobs:
           timeout: 120000
           log-level: verbose
           state-name: .ftp-deploy-sync-state-${{ matrix.target.name }}.json
-          exclude: |
-            - **/.git*
-            - **/.github
-            - **/node_modules
-            - **/.env
-            - **/.cursor
-            - **/*.log
-            - **/Thumbs.db
-            - **/.DS_Store
-            - **/.optimization_applied
-            - **/tests/**
-            - **/docs/**
-            - **/openspec/**
-            - **/*.md
+          exclude: ${{ env.DEPLOY_EXCLUDE }}
 
       - name: Pause before retry 2
         if: steps.deploy1.outcome == 'failure'
@@ -163,20 +198,7 @@ jobs:
           timeout: 120000
           log-level: verbose
           state-name: .ftp-deploy-sync-state-${{ matrix.target.name }}.json
-          exclude: |
-            - **/.git*
-            - **/.github
-            - **/node_modules
-            - **/.env
-            - **/.cursor
-            - **/*.log
-            - **/Thumbs.db
-            - **/.DS_Store
-            - **/.optimization_applied
-            - **/tests/**
-            - **/docs/**
-            - **/openspec/**
-            - **/*.md
+          exclude: ${{ env.DEPLOY_EXCLUDE }}
 
       - name: Pause before retry 3
         if: steps.deploy1.outcome == 'failure' && steps.deploy2.outcome == 'failure'
@@ -196,17 +218,4 @@ jobs:
           timeout: 120000
           log-level: verbose
           state-name: .ftp-deploy-sync-state-${{ matrix.target.name }}.json
-          exclude: |
-            - **/.git*
-            - **/.github
-            - **/node_modules
-            - **/.env
-            - **/.cursor
-            - **/*.log
-            - **/Thumbs.db
-            - **/.DS_Store
-            - **/.optimization_applied
-            - **/tests/**
-            - **/docs/**
-            - **/openspec/**
-            - **/*.md
+          exclude: ${{ env.DEPLOY_EXCLUDE }}

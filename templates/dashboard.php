@@ -440,13 +440,6 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
         <?php endif; ?>
       </div>
     </section>
-    <?php /* «Что изменилось с прошлого захода» — текст и показ ведёт
-             modules/status-changes.js; до его запуска строки нет. */ ?>
-    <div class="status-changes" id="statusChanges" role="status" aria-live="polite" hidden>
-      <i class="fas fa-clock-rotate-left status-changes-icon" aria-hidden="true"></i>
-      <span class="status-changes-text" id="statusChangesText"></span>
-      <button type="button" class="btn btn-sm btn-link status-changes-seen" id="statusChangesSeen">Отметить просмотренным</button>
-    </div>
     <!-- Статистические карточки -->
     <?php include __DIR__ . '/partials/dashboard/stats-cards.php'; ?>
     
@@ -1164,21 +1157,81 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
       justify-content: space-between;
       flex-wrap: nowrap;
     }
-    /* Полоса тонкая (10px): процент внутри неё не помещался и висел поверх.
-       Процент пишется в подпись над полосой (dashboard-validate.js), а текст
-       в самой полосе остаётся только для чтения с экрана. */
-    #validateAccountsModal #vldProgressBar {
-      font-size: 0;
+    /* ── Ход проверки: кольцо, два числа и лента (06.12.2026) ──
+       Вместо тонкой полосы с вращающимся значком. Движение — в
+       assets/js/modules/validate-motion.js, здесь только вид. Валидные —
+       акцентом (выбор владельца по образцу: «тёплый, как в панели»),
+       невалидные — «опасным», «не проверен» — серым. Готовых цветов нет:
+       тёмную и светлую тему делают токены. Стережёт
+       tests/test_validate_motion_markup.php. */
+    .vld-run { display: flex; align-items: center; gap: 22px; margin: 4px 0 18px; }
+    .vld-ring { position: relative; width: 112px; height: 112px; flex: none; margin-left: 4px; }
+    .vld-ring svg { display: block; width: 100%; height: 100%; overflow: visible; }
+    .vld-ring__track { fill: none; stroke: var(--mac-fill); stroke-width: 8; }
+    /* Длина дуги — 100 (pathLength), поэтому ход = 100 − процент */
+    .vld-ring__arc {
+      fill: none; stroke: var(--mac-accent); stroke-width: 8; stroke-linecap: round;
+      stroke-dasharray: 100; stroke-dashoffset: 100;
+      transform: rotate(-90deg); transform-box: view-box; transform-origin: 50% 50%;
+      transition: stroke-dashoffset .5s cubic-bezier(.4, 0, .2, 1), stroke .3s ease;
     }
-    #validateAccountsModal .vld-indeterminate .progress-bar {
-      width: 100% !important;
-      background: linear-gradient(90deg, var(--mac-accent) 0%, var(--mac-accent-line) 50%, var(--mac-accent) 100%) !important;
-      background-size: 200% 100% !important;
-      animation: vld-shimmer 1.5s ease-in-out infinite !important;
+    /* Скруглённый конец рисует точку даже у пустой дуги — прячем её */
+    .vld-ring.is-empty .vld-ring__arc { stroke-opacity: 0; }
+    /* Подсчёт и загрузка списка: сколько всего — ещё неизвестно, дуга крутится */
+    .vld-ring.is-busy .vld-ring__arc { transition: none; animation: vld-ring-spin 1.1s linear infinite; }
+    @keyframes vld-ring-spin { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
+    .vld-ring__pct {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      font-size: 22px; font-weight: 600; color: var(--mac-ink); font-variant-numeric: tabular-nums;
     }
-    @keyframes vld-shimmer {
-      0%   { background-position: 200% 0; }
-      100% { background-position: -200% 0; }
+    /* Итоговый значок рисуется штрихом: pathLength 1, отступ штриха 1 → 0 */
+    .vld-ring__mark {
+      display: none; fill: none; stroke: var(--mac-accent); stroke-width: 9;
+      stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 0;
+    }
+    .vld-ring.is-done .vld-ring__mark { display: inline; }
+    .vld-ring.is-done .vld-ring__pct { opacity: 0; }
+    .vld-ring.is-done--invalid .vld-ring__arc,
+    .vld-ring.is-done--invalid .vld-ring__mark { stroke: var(--mac-danger); }
+    .vld-ring__sparks { position: absolute; left: -45%; top: -45%; width: 190%; height: 190%; pointer-events: none; }
+    .vld-run__info { flex: 1; min-width: 0; }
+    .vld-run__label { font-size: .95rem; font-weight: 600; color: var(--mac-ink); }
+    .vld-run__eta { margin-top: 2px; font-size: 12.5px; color: var(--mac-ink-2); }
+    .vld-tally { display: flex; gap: 28px; margin-top: 12px; }
+    .vld-tally__num { display: block; font-size: 26px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+    .vld-tally__item.is-valid .vld-tally__num { color: var(--mac-accent); }
+    .vld-tally__item.is-invalid .vld-tally__num { color: var(--mac-danger); }
+    .vld-tally__label { font-size: 12.5px; color: var(--mac-ink-2); }
+    /* Лента — последние проверенные (не больше 24, на телефоне видно 8) */
+    .vld-feed {
+      list-style: none; margin: 0 0 16px; padding: 0; overflow: hidden; /* высота доезжает плавно */
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px;
+    }
+    .vld-feed:empty { display: none; }
+    .vld-feed__item {
+      display: flex; align-items: center; gap: 7px; min-width: 0; height: 28px; padding: 0 9px;
+      border-radius: 8px; background: var(--mac-fill-2); box-shadow: inset 0 0 0 1px var(--mac-sep);
+      font-size: 12.5px; color: var(--mac-ink);
+    }
+    .vld-feed__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .vld-mark {
+      width: 14px; height: 14px; flex: none; fill: none; stroke-width: 2.2;
+      stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 0;
+    }
+    .vld-mark--valid { stroke: var(--mac-accent); }
+    .vld-mark--invalid { stroke: var(--mac-danger); }
+    /* ink-2, а не ink-3: серый ink-3 на плашке давал 2,4–3,0:1 при норме 3 для значков */
+    .vld-mark--errored { stroke: var(--mac-ink-2); }
+    @media (max-width: 575.98px) {
+      .vld-run { gap: 16px; }
+      .vld-ring { width: 96px; height: 96px; }
+      .vld-tally { gap: 20px; }
+      .vld-feed__item:nth-last-child(n+9) { display: none; }
+    }
+    /* Анимации из скрипта гасит сам validate-motion.js; здесь — CSS-часть */
+    @media (prefers-reduced-motion: reduce) {
+      .vld-ring__arc { transition: none; }
+      .vld-ring.is-busy .vld-ring__arc { animation: none; }
     }
     /* ── Шаги: где сейчас процесс ── */
     .vld-steps {
@@ -1228,20 +1281,13 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
       border-radius: 1px;
       min-width: 12px;
     }
-    .vld-ratio-track {
-      height: 8px;
-      border-radius: 8px;
-      background: var(--mac-fill);
-      overflow: hidden;
-      display: flex;
-    }
     .vld-ratio-seg {
       height: 100%;
       transition: width .5s cubic-bezier(.4, 0, .2, 1);
     }
-    /* Валидные — серый (их большинство, полоса не должна кричать),
-       невалидные — спокойный «опасный»: единственный цвет в окне. */
-    .vld-ratio-valid { background: var(--mac-ink-2); border-radius: 8px 0 0 8px; }
+    /* Доли итога: валидные — акцентом, как их галочки (до 06.12.2026 были
+       серыми), невалидные — спокойный «опасный». */
+    .vld-ratio-valid { background: var(--mac-accent); border-radius: 8px 0 0 8px; }
     .vld-ratio-invalid { background: var(--mac-danger); border-radius: 0 8px 8px 0; }
     .vld-res-ratio-track .vld-ratio-seg {
       transition: width .6s cubic-bezier(.4, 0, .2, 1);
@@ -1271,9 +1317,17 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
       font-variant-numeric: tabular-nums;
     }
     .vld-group .vld-label { font-size: 13px; color: var(--mac-ink-2); margin-top: 3px; }
-    /* Плашки групп одинаковые нейтральные; цвет только у числа и значка
-       «Невалидные» — единственный цвет в окне. */
+    /* Плашки групп одинаковые нейтральные; цвет — у числа и значка: у
+       валидных акцент (галочка рисуется при показе итога), у невалидных
+       «опасный». Значок — SVG, а не шрифтовая иконка: его можно нарисовать. */
+    .vld-group .vld-icon .vld-mark { width: 20px; height: 20px; stroke-width: 2.4; }
+    .vld-group.vld-card-valid .vld-icon { background: var(--mac-accent-soft); color: var(--mac-accent); }
+    .vld-group.vld-card-valid .vld-num { color: var(--mac-accent); }
     .vld-group.vld-card-invalid .vld-icon { background: var(--mac-danger-soft); color: var(--mac-danger); }
+    /* Пустая группа («0 невалидных») — без цвета: цвет только там, где есть что-то */
+    .vld-group.is-zero .vld-icon { background: var(--mac-fill); color: var(--mac-ink-2); }
+    .vld-group.is-zero .vld-mark { stroke: var(--mac-ink-2); }
+    .vld-group.is-zero .vld-num { color: var(--mac-ink-2); }
     .vld-group.vld-card-invalid .vld-num { color: var(--mac-danger); }
     .vld-group__act { margin-top: 12px; }
     .vld-group__row { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
@@ -1341,28 +1395,37 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
             </div>
           </div>
 
-          <!-- Spinner + label -->
-          <div class="d-flex align-items-center gap-2 mb-3">
-            <span id="vldSpinner"><i class="fas fa-spinner fa-spin text-primary" style="font-size: 1.1rem;"></i></span>
-            <span id="vldProgressLabel" class="fw-semibold" style="font-size: .95rem;">Считаем количество записей…</span>
-            <span id="vldEta" class="ms-auto text-muted small d-none"></span>
-          </div>
-
-          <!-- Progress bar -->
-          <div class="progress mb-3" style="height: 10px; border-radius: 10px;" id="vldProgressWrap">
-            <div class="progress-bar bg-primary"
-                 id="vldProgressBar" role="progressbar"
-                 style="width: 0%; border-radius: 10px; transition: width .5s cubic-bezier(.4,0,.2,1);">0%</div>
-          </div>
-
-          <!-- Ratio bar -->
-          <div id="vldRatioWrap" class="d-none mb-3">
-            <div class="vld-ratio-track mb-1">
-              <div id="vldRatioValid" class="vld-ratio-seg vld-ratio-valid" style="width: 0%;"></div>
-              <div id="vldRatioInvalid" class="vld-ratio-seg vld-ratio-invalid" style="width: 0%;"></div>
+          <?php /* Кольцо хода, подпись и два числа; ниже — лента последних
+                   проверенных. Вид — в <style> выше, движение —
+                   modules/validate-motion.js. Лента и искры — украшение: итог
+                   читается в группах результата, поэтому они скрыты от чтения
+                   с экрана. */ ?>
+          <div class="vld-run">
+            <div class="vld-ring is-empty" id="vldRing" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-labelledby="vldProgressLabel">
+              <svg viewBox="0 0 120 120" aria-hidden="true" focusable="false">
+                <circle class="vld-ring__track" cx="60" cy="60" r="50"/>
+                <circle class="vld-ring__arc" id="vldRingArc" cx="60" cy="60" r="50" pathLength="100"/>
+                <path class="vld-ring__mark" id="vldRingMark" pathLength="1" d="M38 62l15 15 30-33"/>
+              </svg>
+              <span class="vld-ring__pct" id="vldRingPct" aria-hidden="true">0%</span>
+              <canvas class="vld-ring__sparks" id="vldSparks" aria-hidden="true"></canvas>
             </div>
-            <div id="vldRatioLabel" class="text-center small fw-semibold" style="font-size: .8rem;"></div>
+            <div class="vld-run__info">
+              <div class="vld-run__label" id="vldProgressLabel">Считаем количество записей…</div>
+              <div class="vld-run__eta d-none" id="vldEta"></div>
+              <div class="vld-tally" id="vldTally" hidden>
+                <div class="vld-tally__item is-valid">
+                  <span class="vld-tally__num" id="vldTallyValid">0</span>
+                  <span class="vld-tally__label">валидные</span>
+                </div>
+                <div class="vld-tally__item is-invalid">
+                  <span class="vld-tally__num" id="vldTallyInvalid">0</span>
+                  <span class="vld-tally__label">невалидные</span>
+                </div>
+              </div>
+            </div>
           </div>
+          <ol class="vld-feed" id="vldFeed" aria-hidden="true"></ol>
 
           <button type="button" class="btn btn-outline-danger btn-sm" id="vldCancelBtn">
             <i class="fas fa-stop me-1"></i>Остановить
@@ -1415,7 +1478,7 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
           <div class="vld-groups">
             <section class="vld-group vld-card-valid" id="vldGroupValid" aria-labelledby="vldGroupValidTitle">
               <div class="vld-group__sum">
-                <div class="vld-icon" aria-hidden="true"><i class="fas fa-check-circle"></i></div>
+                <div class="vld-icon" aria-hidden="true"><svg class="vld-mark vld-mark--valid" viewBox="0 0 16 16" focusable="false"><path pathLength="1" d="M3.5 8.5l3 3 6-7"/></svg></div>
                 <div>
                   <div class="vld-num" id="vldResValidNum">0</div>
                   <div class="vld-label" id="vldGroupValidTitle">Валидные <span id="vldResValidPct" class="fw-bold"></span></div>
@@ -1441,7 +1504,7 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
 
             <section class="vld-group vld-card-invalid" id="vldGroupInvalid" aria-labelledby="vldGroupInvalidTitle">
               <div class="vld-group__sum">
-                <div class="vld-icon" aria-hidden="true"><i class="fas fa-times-circle"></i></div>
+                <div class="vld-icon" aria-hidden="true"><svg class="vld-mark vld-mark--invalid" viewBox="0 0 16 16" focusable="false"><path pathLength="1" d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></div>
                 <div>
                   <div class="vld-num" id="vldResInvalidNum">0</div>
                   <div class="vld-label" id="vldGroupInvalidTitle">Невалидные <span id="vldResInvalidPct" class="fw-bold"></span></div>
@@ -1470,7 +1533,7 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
 
             <section class="vld-group vld-card-skipped d-none" id="vldResSkippedCard" aria-labelledby="vldResSkippedLabel">
               <div class="vld-group__sum">
-                <div class="vld-icon" aria-hidden="true"><i class="fas fa-minus-circle"></i></div>
+                <div class="vld-icon" aria-hidden="true"><svg class="vld-mark vld-mark--errored" viewBox="0 0 16 16" focusable="false"><path pathLength="1" d="M4.5 8h7"/></svg></div>
                 <div>
                   <div class="vld-num" id="vldResSkippedNum">0</div>
                   <div class="vld-label" id="vldResSkippedLabel">Пропущено: нет номера профиля</div>

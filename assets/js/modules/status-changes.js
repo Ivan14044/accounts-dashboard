@@ -1,9 +1,10 @@
 /**
- * «Что изменилось с прошлого захода» — на карточках статусов значок «+12» /
- * «−3», над карточками строка «С прошлого просмотра (вчера в 18:02)
- * изменились 6 статусов» и кнопка «Отметить просмотренным».
- * «Просмотра», а не «захода»: после «Отметить просмотренным» отсчёт идёт от
- * нажатия, и «с прошлого захода (в 15:09)» было бы неправдой.
+ * «Что изменилось с прошлого захода» — значки «+12» / «−3» на карточках
+ * статусов и в боковой колонке (событие dashboard:status-changes).
+ * Строки-сводки «С прошлого просмотра … изменились 6 статусов» с кнопкой
+ * «Отметить просмотренным» над карточками с 06.12.2026 нет: владелец решил,
+ * что она занимает лишнее место. markSeen() оставлен в API — кнопки к нему
+ * сейчас нет, база сдвигается сама после перерыва дольше GAP_MS.
  *
  * Откуда числа: те же счётчики по статусам, что на карточках — вся таблица,
  * без фильтра (byStatus). Первые — из страницы (window.__DASHBOARD_CONFIG__.
@@ -16,7 +17,7 @@
  * видели в последний раз). Перерыв дольше GAP_MS = новый заход: база
  * становится тем, что человек видел в конце прошлого захода. Внутри захода
  * база стоит на месте — изменения за ночь не пропадают после первого
- * щелчка по фильтру. «Отметить просмотренным» ставит базу на текущие числа.
+ * щелчка по фильтру. markSeen() ставит базу на текущие числа.
  *
  * Чего здесь осознанно нет:
  *   - «сколько пришло и сколько ушло» по отдельности: известна только
@@ -31,13 +32,9 @@
 
   var GAP_MS = 30 * 60 * 1000; // перерыв дольше получаса — новый заход
   var KEY_PREFIX = 'dashboard_status_changes:';
-  var SUMMARY_TOP = 3;          // сколько самых крупных изменений назвать в строке
 
   var table = 'accounts';
   var state = null;
-  var summaryEl = null;
-  var summaryTextEl = null;
-  var resetBtn = null;
 
   // ── Чистая логика (её стережёт tests/status-changes.test.cjs) ────────────
 
@@ -103,30 +100,6 @@
     return (n > 0 ? '+' : '−') + formatNumber(Math.abs(n));
   }
 
-  function pad(n) { return (n < 10 ? '0' : '') + n; }
-
-  /** Время снимка по часам браузера: «сегодня в 09:05», «вчера в 18:02», «01.12 в 07:00» */
-  function formatSince(atMs, nowMs) {
-    var at = new Date(atMs);
-    var now = new Date(nowMs);
-    var clock = pad(at.getHours()) + ':' + pad(at.getMinutes());
-    var day = function (d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
-    var days = Math.round((day(now) - day(at)) / 86400000);
-    if (days === 0) return 'сегодня в ' + clock;
-    if (days === 1) return 'вчера в ' + clock;
-    var date = pad(at.getDate()) + '.' + pad(at.getMonth() + 1);
-    if (at.getFullYear() !== now.getFullYear()) date += '.' + at.getFullYear();
-    return date + ' в ' + clock;
-  }
-
-  function plural(n, one, few, many) {
-    var m10 = n % 10;
-    var m100 = n % 100;
-    if (m10 === 1 && m100 !== 11) return one;
-    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
-    return many;
-  }
-
   // ── Хранилище ──────────────────────────────────────────────────────────
 
   function load() {
@@ -145,10 +118,6 @@
   }
 
   // ── Отрисовка ──────────────────────────────────────────────────────────
-
-  function statusLabel(name) {
-    return name === '' ? 'Пустой статус' : '«' + name + '»';
-  }
 
   /**
    * Строка «число + значок». Значок в отдельной строке под числом сдвигал
@@ -205,20 +174,6 @@
     try {
       document.dispatchEvent(new CustomEvent('dashboard:status-changes', { detail: { changes: changes } }));
     } catch (_) { /* без CustomEvent колонка возьмёт значки через changes() при запуске */ }
-
-    if (!summaryEl) return;
-    if (!changes.length) {
-      summaryEl.hidden = true;
-      return;
-    }
-    var top = changes.slice(0, SUMMARY_TOP).map(function (c) {
-      return statusLabel(c.name) + ' ' + formatDelta(c.delta);
-    }).join(', ');
-    var n = changes.length;
-    summaryTextEl.textContent = 'С прошлого просмотра (' + formatSince(base.at, Date.now()) + ') ' +
-      plural(n, 'изменился', 'изменились', 'изменились') + ' ' + formatNumber(n) + ' ' +
-      plural(n, 'статус', 'статуса', 'статусов') + ': ' + top + (n > SUMMARY_TOP ? ' и другие.' : '.');
-    summaryEl.hidden = false;
   }
 
   // ── Публичное ──────────────────────────────────────────────────────────
@@ -264,31 +219,9 @@
     render();
   }
 
-  /**
-   * Кнопка прячется вместе со строкой, и фокус клавиатуры улетал в начало
-   * страницы (проверено на стенде 05.12.2026: activeElement → BODY).
-   * Передаём его карточкам — к ним человек и шёл.
-   */
-  function onSeenClick() {
-    var hadFocus = document.activeElement === resetBtn;
-    markSeen();
-    if (!hadFocus) return;
-    var grid = document.getElementById('statsRow');
-    if (!grid) return;
-    if (!grid.hasAttribute('tabindex')) grid.setAttribute('tabindex', '-1');
-    try { grid.focus({ preventScroll: true }); } catch (_) { grid.focus(); }
-  }
-
   function init() {
     var cfg = window.__DASHBOARD_CONFIG__ || {};
     table = cfg.currentTable || 'accounts';
-    summaryEl = document.getElementById('statusChanges');
-    summaryTextEl = document.getElementById('statusChangesText');
-    resetBtn = document.getElementById('statusChangesSeen');
-    if (resetBtn && resetBtn.dataset.bound !== '1') {
-      resetBtn.dataset.bound = '1';
-      resetBtn.addEventListener('click', onSeenClick);
-    }
     if (cfg.statusCounts) {
       update(cfg.statusCounts, typeof cfg.totalAll === 'number' ? cfg.totalAll : undefined);
     }
@@ -303,7 +236,6 @@
       nextState: nextState,
       diff: diff,
       formatDelta: formatDelta,
-      formatSince: formatSince,
       storageKey: storageKey
     }
   };

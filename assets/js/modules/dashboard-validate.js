@@ -20,6 +20,12 @@
  * внешняя программа за это время успевает двигать аккаунты. «Не проверены»
  * не трогаются никогда. Чистая логика переноса — window.DashboardValidate.logic,
  * её гоняет tests/validate-move.test.cjs.
+ *
+ * Ход проверки (с 06.12.2026) — кольцо с процентом, два числа и лента
+ * последних проверенных с галочкой/крестиком, в конце в кольце рисуется
+ * итоговая галочка. Вид и движение — modules/validate-motion.js (подключён
+ * раньше этого файла); здесь только «что показать», итог от анимации не
+ * зависит. Разметку стережёт tests/test_validate_motion_markup.php.
  */
 (function () {
   'use strict';
@@ -56,8 +62,19 @@
     checkedLive: 0,         // live-счётчик из polling /progress (отстаёт на 1.5с)
     startTime  : 0,
     jobId      : '',
-    pollTimer  : null
+    pollTimer  : null,
+    finaleTimer: null,      // пауза на итоговую галочку в кольце перед результатами
+    feedUntil  : 0          // когда доиграет каскад ленты (Date.now()), финал — после
   };
+
+  /** Кольцо, лента и галочки (modules/validate-motion.js); нет модуля — окно работает без них. */
+  function motion() { return window.DashboardValidateMotion || null; }
+
+  /** Два числа под подписью хода: показать/спрятать. */
+  function showTally(on) {
+    var el = $('vldTally');
+    if (el) el.hidden = !on;
+  }
 
   // ─── Job ID ────────────────────────────────────────────
   // Идентификатор текущей проверки. Используется для streaming прогресса:
@@ -73,43 +90,74 @@
   }
 
   // ─── Анимация: плавные счётчики ────────────────────────
+  /**
+   * Число счётчика на кадре: от start к target с замедлением к концу.
+   * Прошедшее время зажато в [0, duration]: метка кадра браузера бывает
+   * РАНЬШЕ момента запуска (performance.now() внутри setTimeout), и без
+   * зажима первый кадр давал отрицательный ход — «-7» вместо 0 у сотни
+   * валидных (снимок стенда, 06.12.2026).
+   *
+   * @param {number} start    исходное число
+   * @param {number} target   конечное число
+   * @param {number} elapsed  мс с запуска (может быть < 0 и > duration)
+   * @param {number} duration длительность, мс; 0 и меньше — сразу target
+   * @return {number} целое между start и target включительно
+   */
+  function countFrame(start, target, elapsed, duration) {
+    if (!(duration > 0)) return target;
+    var progress = Math.max(0, Math.min(elapsed / duration, 1));
+    var ease = 1 - Math.pow(1 - progress, 3); // easeOutCubic
+    return Math.round(start + (target - start) * ease);
+  }
+
   var anim = {
     _tweens: [],
 
-    /** Плавно меняет число внутри элемента от текущего к target за duration ms */
+    /**
+     * Плавно меняет число внутри элемента от текущего к target за duration ms
+     * и пишет его по-русски («4 198», как остальные числа главной).
+     * Конечное число ставится таймером, даже если браузер не нарисовал ни
+     * одного кадра (скрытая вкладка, «лёгкая панель»): ход проверки длится
+     * минутами, и человек часто уходит в другую вкладку — итог не должен
+     * застрять на нуле до возвращения.
+     */
     countTo: function (id, target, duration) {
       var el = $(id);
       if (!el) return;
       duration = duration || 400;
       target = Math.round(target);
-      var start = parseInt(el.textContent, 10) || 0;
+      // Число на экране — «4 198» (fmt): цифры собираем, разделители выкидываем
+      var start = parseInt(String(el.textContent).replace(/\D/g, ''), 10) || 0;
       if (start === target) return;
-      var diff = target - start;
       var t0 = performance.now();
 
       // Отменяем предыдущий tween на этот элемент
-      this._tweens = this._tweens.filter(function (tw) { return tw.id !== id; });
-      var tween = { id: id, raf: 0 };
+      this._tweens = this._tweens.filter(function (tw) {
+        if (tw.id !== id) return true;
+        if (tw.raf) cancelAnimationFrame(tw.raf);
+        if (tw.timer) clearTimeout(tw.timer);
+        return false;
+      });
+      var tween = { id: id, raf: 0, timer: 0 };
       this._tweens.push(tween);
 
       function tick(now) {
-        var elapsed = now - t0;
-        var progress = Math.min(elapsed / duration, 1);
-        // easeOutCubic
-        var ease = 1 - Math.pow(1 - progress, 3);
-        var current = Math.round(start + diff * ease);
-        el.textContent = current;
-        if (progress < 1) {
-          tween.raf = requestAnimationFrame(tick);
-        }
+        el.textContent = fmt(countFrame(start, target, now - t0, duration));
+        tween.raf = (now - t0 < duration) ? requestAnimationFrame(tick) : 0;
       }
       tween.raf = requestAnimationFrame(tick);
+      tween.timer = setTimeout(function () {
+        if (tween.raf) cancelAnimationFrame(tween.raf);
+        tween.raf = 0;
+        el.textContent = fmt(target);
+      }, duration + 50);
     },
 
     /** Сброс — отменяем все активные анимации */
     cancelAll: function () {
       this._tweens.forEach(function (tw) {
         if (tw.raf) cancelAnimationFrame(tw.raf);
+        if (tw.timer) clearTimeout(tw.timer);
       });
       this._tweens = [];
     }
@@ -118,6 +166,10 @@
   function resetState() {
     if (state.abortCtrl) { state.abortCtrl.abort(); state.abortCtrl = null; }
     if (state.pollTimer) { clearTimeout(state.pollTimer); state.pollTimer = null; }
+    // Окно закрыли посреди финала (галочка в кольце) — результаты уже не
+    // показываем: иначе через секунду они всплыли бы в закрытом окне.
+    if (state.finaleTimer) { clearTimeout(state.finaleTimer); state.finaleTimer = null; }
+    state.feedUntil = 0;
     anim.cancelAll();
     state.cancelled   = false;
     state.running     = false;
@@ -138,14 +190,12 @@
   /** Полный сброс всех DOM-элементов */
   function resetDOM() {
     setText('vldProgressLabel', '');
-    setWidth('vldProgressBar', '0%');
-    setText('vldProgressBar', '');
     addClass('vldEta', 'd-none');
-    addClass('vldRatioWrap', 'd-none');
-    setWidth('vldRatioValid', '0%');
-    setWidth('vldRatioInvalid', '0%');
-    setHTML('vldRatioLabel', '');
-    removeClass('vldProgressWrap', 'vld-indeterminate');
+    var M = motion();
+    if (M) { M.ring.reset($('vldRing')); M.feed.clear($('vldFeed')); }
+    showTally(false);
+    var cancelBtn = $('vldCancelBtn');
+    if (cancelBtn) cancelBtn.hidden = false;
 
     setText('vldResValidNum', '0');
     setText('vldResInvalidNum', '0');
@@ -169,7 +219,6 @@
 
   // ─── Утилиты DOM ───────────────────────────────────────
   function setText(id, t)    { var el = $(id); if (el) el.textContent = t; }
-  function setHTML(id, h)    { var el = $(id); if (el) el.innerHTML = h; }
   function setWidth(id, w)   { var el = $(id); if (el) el.style.width = w; }
   function addClass(id, c)   { var el = $(id); if (el) el.classList.add(c); }
   function removeClass(id, c){ var el = $(id); if (el) el.classList.remove(c); }
@@ -314,30 +363,25 @@
     var solved  = vCount + iCount;
     var pct     = total > 0 ? Math.round((done / total) * 100) : 0;
 
-    // Прогресс-бар (CSS transition делает анимацию плавной)
-    setWidth('vldProgressBar', pct + '%');
-    setText('vldProgressBar', pct + '%');
-    // Процент — в подписи: полоса тонкая, текст внутри неё скрыт стилем.
-    var progressText = 'Проверено ' + done + ' из ' + total + ' · ' + pct + '%';
+    // Процент — в центре кольца (validate-motion.js), в подписи — сколько из скольких
+    // До первого счётчика кольцо крутится (setChecking): «0 %» на старте
+    // выглядел бы как зависание, пока сервер проверяет первую пачку.
+    var M = motion();
+    if (M && done > 0) M.ring.set($('vldRing'), pct);
+    // Пока не пришёл первый ответ, «Проверено 0 из 175» читалось как «стоит»
+    var progressText = done > 0
+      ? 'Проверено ' + fmt(done) + ' из ' + fmt(total)
+      : 'Проверяю ' + fmt(total) + ' ' + accountsWord(total) + '…';
     if (state.skipped.length > 0) {
-      progressText += ' (пропущено ' + state.skipped.length + ' — нет FB ID)';
+      progressText += ' (пропущено ' + fmt(state.skipped.length) + ' — нет FB ID)';
     }
     setText('vldProgressLabel', progressText);
 
-    // Spinner — скрываем когда пошла фактическая работа
-    if (done > 0) addClass('vldSpinner', 'd-none');
-
-    // Ratio-бар с плавными числами
+    // Два числа — как только пришёл первый итог
     if (solved > 0) {
-      var pv = Math.round((vCount / solved) * 100);
-      var pi = 100 - pv;
-      removeClass('vldRatioWrap', 'd-none');
-      setWidth('vldRatioValid', pv + '%');
-      setWidth('vldRatioInvalid', pi + '%');
-      setHTML('vldRatioLabel',
-        '<span style="color:var(--success-600)">✓ ' + vCount + ' (' + pv + '%)</span>' +
-        ' · <span style="color:var(--mac-danger,#dc3545)">✗ ' + iCount + ' (' + pi + '%)</span>'
-      );
+      showTally(true);
+      setText('vldTallyValid', fmt(vCount));
+      setText('vldTallyInvalid', fmt(iCount));
     }
 
     // ETA — начинаем показывать после 3 проверенных
@@ -354,7 +398,7 @@
 
   // ─── Streaming progress polling ────────────────────────
   // Пока /check выполняется на сервере (5–15 сек на батч), без polling
-  // прогресс-бар стоит на 0%. Сервер пишет инкрементальные апдейты в
+  // кольцо хода стоит на месте. Сервер пишет инкрементальные апдейты в
   // JobProgress после каждого sub-batch check.fb.tools, мы их подтягиваем сюда.
   function startPolling() {
     if (state.pollTimer || !state.jobId) return;
@@ -483,6 +527,7 @@
                 batch.forEach(function (it) { state.errors.push(it); });
                 state.checked += batch.length;
                 refreshProgress();
+                showInFeed(batch, { errored: batch });
                 return;
               }
 
@@ -496,6 +541,7 @@
 
               state.checked += batch.length;
               refreshProgress();
+              showInFeed(batch, res);
             })
             .catch(function (err) {
               if (err.name === 'AbortError') return;
@@ -503,11 +549,12 @@
               batch.forEach(function (it) { state.errors.push(it); });
               state.checked += batch.length;
               refreshProgress();
+              showInFeed(batch, { errored: batch });
             });
         });
       })
       .then(function () {
-        if (state.running) showResult();
+        if (state.running) finaleThenResult();
       })
       .catch(function (err) {
         if (err && err.message === '__empty__') return;
@@ -576,12 +623,10 @@
   // Phase 0: preflight — быстрый COUNT, очень короткий шаг (200-500мс)
   function setPreflight() {
     setStep('count');
-    toggle('vldProgressWrap', 'vld-indeterminate', true);
-    toggle('vldSpinner', 'd-none', false);
-    toggle('vldRatioWrap', 'd-none', true);
+    var M = motion();
+    if (M) M.ring.busy($('vldRing'));
+    showTally(false);
     addClass('vldEta', 'd-none');
-    setWidth('vldProgressBar', '100%');
-    setText('vldProgressBar', '');
     setText('vldProgressLabel', 'Считаем количество записей…');
   }
 
@@ -589,36 +634,72 @@
   // переходим в шаг "Загрузка списка"
   function setPreflightCount(total) {
     setStep('load');
-    setText('vldProgressLabel', 'Найдено ' + total + ' аккаунтов · загружаю список…');
+    setText('vldProgressLabel', 'Найдено ' + fmt(total) + ' аккаунтов · загружаю список…');
   }
 
   // Phase 1: prepare — реальный progress по загрузке items постранично
   function setPreparingProgress(loaded, totalAll, pct) {
     setStep('load');
-    removeClass('vldProgressWrap', 'vld-indeterminate');
-    setWidth('vldProgressBar', pct + '%');
-    setText('vldProgressBar', pct + '%');
-    var label = 'Загружаю список: ' + loaded + ' из ' + totalAll + ' · ' + pct + '%';
+    var M = motion();
+    if (M) M.ring.set($('vldRing'), pct);
+    var label = 'Загружаю список: ' + fmt(loaded) + ' из ' + fmt(totalAll);
     if (state.skipped.length > 0) {
-      label += ' (без FB ID: ' + state.skipped.length + ')';
+      label += ' (без FB ID: ' + fmt(state.skipped.length) + ')';
     }
     setText('vldProgressLabel', label);
   }
 
-  // Phase 2: check — старт фактической проверки.
-  // Spinner оставляем видимым: даже при streaming прогрессе бывают «затишья»
-  // между sub-batch завершениями, и крутящийся spinner даёт визуальный сигнал
-  // «процесс идёт». Скрывается только когда done > 0 в refreshProgress.
+  // Phase 2: check — старт фактической проверки. Пока не пришёл первый
+  // ответ (сервер проверяет пачку 5–15 с), кольцо крутится: «процесс идёт».
+  // Первый же счётчик из polling или ответ /check переводит его на проценты.
   function setChecking() {
     setStep('check');
-    removeClass('vldProgressWrap', 'vld-indeterminate');
-    toggle('vldSpinner', 'd-none', false);
-    setWidth('vldProgressBar', '0%');
-    setText('vldProgressBar', '0%');
+    var M = motion();
+    if (M) { M.ring.busy($('vldRing')); M.feed.clear($('vldFeed')); }
     setText('vldProgressLabel', 'Проверяю аккаунты…');
   }
 
   // ─── Результат с анимированными счётчиками ─────────────
+  /**
+   * Показать в ленте последние аккаунты пришедшей пачки с итогом сервера.
+   * Сбой пачки (ответ с ошибкой, обрыв сети) — «не проверен», серой чёрточкой.
+   */
+  function showInFeed(batch, res) {
+    var M = motion();
+    if (!M || state.cancelled) return;
+    var ms = M.feed.push($('vldFeed'), M.logic.feedEntries(batch, res, M.logic.FEED_CAP));
+    state.feedUntil = ms ? Date.now() + ms : 0;
+  }
+
+  /**
+   * Проверка дошла до конца: в кольце рисуется итоговая галочка (крестик,
+   * если валидных нет), и через ~1 с — результаты. Остановленная проверка,
+   * «меньше движения» или нечего рисовать (никого не проверили) — результаты
+   * сразу. Ждём таймером, а не концом анимации: без кадров (скрытая вкладка)
+   * анимация может не закончиться никогда, а результаты нужны всегда.
+   */
+  function finaleThenResult() {
+    var M = motion();
+    var kind = M ? M.logic.finaleKind(state.valid.length, state.invalid.length) : 'none';
+    if (!M || state.cancelled || kind === 'none' || M.calm()) { showResult(); return; }
+    // «Остановить» во время финала уже нечего — проверка закончена
+    var cancelBtn = $('vldCancelBtn');
+    if (cancelBtn) cancelBtn.hidden = true;
+    keepFocusInModal();
+    stopPolling();
+    // Сначала доигрывает лента (последняя пачка только что пришла), потом галочка
+    var lead = Math.max(0, Math.min(1200, state.feedUntil - Date.now()));
+    state.finaleTimer = setTimeout(function () {
+      state.finaleTimer = null;
+      if (!state.running) return;
+      var wait = M.ring.finale($('vldRing'), kind);
+      state.finaleTimer = setTimeout(function () {
+        state.finaleTimer = null;
+        if (state.running) showResult();
+      }, wait);
+    }, lead);
+  }
+
   function showResult() {
     state.running = false;
     stopPolling();
@@ -657,8 +738,15 @@
       setWidth('vldResRatioInvalid', pi + '%');
     }, 100);
 
+    // Значки групп уже стоят целиком; если можно двигаться — дорисовываются
+    var M = motion();
+    if (M) M.marks.drawIn($('vldResultPane'), 180);
+
     toggle('vldValidActions', 'd-none', v === 0);
     toggle('vldActionsBlock', 'd-none', inv === 0);
+    // Пустая группа — без цвета: галочка у «0 валидных» читалась бы как «всё хорошо»
+    toggle('vldGroupValid', 'is-zero', v === 0);
+    toggle('vldGroupInvalid', 'is-zero', inv === 0);
 
     var skipLabel = $('vldResSkippedLabel');
     if (skipLabel) {
@@ -760,6 +848,14 @@
     return 'Перенести ' + fmt(n) + ' ' + groupWord(group, n);
   }
 
+  /** «1 аккаунт», «3 аккаунта», «175 аккаунтов». */
+  function accountsWord(n) {
+    var v = Math.abs(Math.floor(Number(n) || 0));
+    if (v % 10 === 1 && v % 100 !== 11) return 'аккаунт';
+    if (v % 10 >= 2 && v % 10 <= 4 && (v % 100 < 12 || v % 100 > 14)) return 'аккаунта';
+    return 'аккаунтов';
+  }
+
   function statusName(st) { return st === '' ? '«без статуса»' : '«' + st + '»'; }
 
   /**
@@ -816,6 +912,8 @@
     chunkIds: chunkIds,
     mergeSummaries: mergeSummaries,
     groupWord: groupWord,
+    accountsWord: accountsWord,
+    countFrame: countFrame,
     moveLabel: moveLabel,
     planText: planText,
     resultText: resultText
