@@ -1260,21 +1260,28 @@ function adjustTableDensity() {
 
 // applyCompactMode отключен
 
-// Функции для управления глобальным прелоадером
-function showPageLoader() {
+// Функции для управления глобальным прелоадером.
+// showPageLoader({ backdrop: true }) — только матовый фон без своего кольца и
+// подписи «Открываем панель»: под окном ожидания, у которого они свои
+// (массовый перенос). Без параметра — полный экран загрузки.
+function showPageLoader(options) {
   let loader = getElementById('pageLoader');
   if (!loader) {
     // Создаём прелоадер если его нет
     loader = document.createElement('div');
     loader.className = 'page-loader';
     loader.id = 'pageLoader';
+    loader.setAttribute('role', 'status');
+    loader.setAttribute('aria-live', 'polite');
     loader.innerHTML = `
       <div class="middle">
-        <span class="loader loader-primary"></span>
+        <span class="ring-loader ring-loader--lg" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <span class="ring-loader-text"><span class="ring-loader-title">Загрузка…</span></span>
       </div>
     `;
     document.body.appendChild(loader);
   }
+  loader.classList.toggle('page-loader--backdrop', !!(options && options.backdrop));
   loader.classList.remove('hidden');
 }
 

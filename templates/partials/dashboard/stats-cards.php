@@ -4,7 +4,7 @@
   <!-- Прелоадер для статистических карточек (скрыт по умолчанию, показывается только при обновлении) -->
   <div class="stats-loading-overlay" id="statsLoading" style="display: none;">
     <div class="text-center">
-      <span class="loader loader-primary"></span>
+      <span class="ring-loader" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
     </div>
   </div>
   <!-- Общая статистика -->

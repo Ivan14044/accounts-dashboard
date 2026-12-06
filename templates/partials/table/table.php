@@ -18,9 +18,10 @@
         </table>
       </div>
       <div class="dashboard-table__loader" id="tableLoading" role="status" aria-live="polite">
-        <div class="text-center">
-          <span class="loader loader-primary mb-2"></span>
-          <div class="loading-text">Загрузка данных...</div>
+        <?php /* Кольцо и плашка — assets/css/ring-loader.css */ ?>
+        <div class="table-loading-card">
+          <span class="ring-loader ring-loader--sm" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <span class="loading-text">Загружаем данные…</span>
         </div>
       </div>
     </div>

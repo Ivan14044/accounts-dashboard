@@ -1,0 +1,187 @@
+/* ==========================================================================
+   Кольцо загрузки (с 06.12.2026)
+
+   По мотивам «Loader» из Kokonut UI (каталог 21st.dev,
+   github.com/kokonut-labs/kokonutui, лицензия MIT). Там это React-компонент
+   на Tailwind; здесь — та же идея без React: четыре тонкие дуги разной
+   ширины, каждая — конический градиент, вырезанный круговой маской в
+   кольцо, и каждая вращается со своей скоростью (одна — навстречу).
+   Цвет — currentColor, по умолчанию акцент главной (--mac-accent), поэтому
+   одна разметка годится для светлой и тёмной темы.
+
+   Разметка (одна и та же везде, её же пишет JS):
+     <span class="ring-loader" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+   Размер — переменной --rl-size или модификаторами --sm / --lg.
+
+   Где стоит: загрузка всей главной (#pageLoader), обновление таблицы
+   (#tableLoading), обновление карточек (#statsLoading), окно ожидания
+   массового переноса. Крошечные значки в кнопках («Удаление…»,
+   «Применение…») остались прежними: дуги в 16px сливаются в кашу.
+
+   Чего здесь нет нарочно:
+   - отдельного правила «меньше движения»: общее правило core-base.css
+     сокращает любую CSS-анимацию до одного мгновенного прохода, кольца
+     замирают, а состояние сообщает подпись рядом. Так же в «лёгкой панели».
+   - размеров в core-mac.css: их там запрещает tests/test_mobile_touch_layer.php,
+     поэтому файл отдельный и в бандле стоит до core-touch.css.
+   ========================================================================== */
+
+.ring-loader {
+  --rl-size: 56px;
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: var(--rl-size);
+  height: var(--rl-size);
+  color: var(--mac-accent, var(--primary-500, #b35d27));
+}
+.ring-loader--sm { --rl-size: 44px; }
+.ring-loader--lg { --rl-size: 104px; }
+
+.ring-loader > i {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  animation: rl-spin var(--rl-d, 1.2s) linear infinite;
+  will-change: transform;
+}
+
+/* Внешняя тонкая дуга — медленно */
+.ring-loader > i:nth-child(1) {
+  --rl-d: 3s;
+  opacity: .8;
+  background: conic-gradient(from 0deg, transparent 0deg, currentColor 90deg, transparent 180deg);
+  -webkit-mask: radial-gradient(circle at 50% 50%, transparent 35%, #000 37%, #000 39%, transparent 41%);
+          mask: radial-gradient(circle at 50% 50%, transparent 35%, #000 37%, #000 39%, transparent 41%);
+}
+/* Главная дуга — самая широкая и быстрая */
+.ring-loader > i:nth-child(2) {
+  --rl-d: 1.2s;
+  opacity: .9;
+  background: conic-gradient(from 0deg, transparent 0deg, currentColor 120deg, color-mix(in srgb, currentColor 50%, transparent) 240deg, transparent 360deg);
+  -webkit-mask: radial-gradient(circle at 50% 50%, transparent 42%, #000 44%, #000 48%, transparent 50%);
+          mask: radial-gradient(circle at 50% 50%, transparent 42%, #000 44%, #000 48%, transparent 50%);
+}
+/* Встречная дуга */
+.ring-loader > i:nth-child(3) {
+  --rl-d: 4s;
+  opacity: .35;
+  animation-direction: reverse;
+  background: conic-gradient(from 180deg, transparent 0deg, color-mix(in srgb, currentColor 60%, transparent) 45deg, transparent 90deg);
+  -webkit-mask: radial-gradient(circle at 50% 50%, transparent 52%, #000 54%, #000 56%, transparent 58%);
+          mask: radial-gradient(circle at 50% 50%, transparent 52%, #000 54%, #000 56%, transparent 58%);
+}
+/* Короткий блик по краю */
+.ring-loader > i:nth-child(4) {
+  --rl-d: 3.5s;
+  opacity: .5;
+  background: conic-gradient(from 270deg, transparent 0deg, color-mix(in srgb, currentColor 40%, transparent) 20deg, transparent 40deg);
+  -webkit-mask: radial-gradient(circle at 50% 50%, transparent 61%, #000 62%, #000 63%, transparent 64%);
+          mask: radial-gradient(circle at 50% 50%, transparent 61%, #000 62%, #000 63%, transparent 64%);
+}
+/* В маленьком кольце линии в 1–2px пропадают — делаем дуги шире. */
+.ring-loader--sm > i:nth-child(2) {
+  -webkit-mask: radial-gradient(circle at 50% 50%, transparent 40%, #000 42%, #000 49%, transparent 51%);
+          mask: radial-gradient(circle at 50% 50%, transparent 40%, #000 42%, #000 49%, transparent 51%);
+}
+.ring-loader--sm > i:nth-child(1) {
+  -webkit-mask: radial-gradient(circle at 50% 50%, transparent 33%, #000 35%, #000 39%, transparent 41%);
+          mask: radial-gradient(circle at 50% 50%, transparent 33%, #000 35%, #000 39%, transparent 41%);
+}
+.ring-loader--sm > i:nth-child(4) {
+  -webkit-mask: radial-gradient(circle at 50% 50%, transparent 59%, #000 61%, #000 63%, transparent 65%);
+          mask: radial-gradient(circle at 50% 50%, transparent 59%, #000 61%, #000 63%, transparent 65%);
+}
+
+@keyframes rl-spin { to { transform: rotate(360deg); } }
+
+/* Подпись рядом с кольцом: заголовок и пояснение. */
+.ring-loader-text { display: block; text-align: center; }
+.ring-loader-title {
+  display: block;
+  color: var(--mac-ink, var(--color-text-primary));
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -.01em;
+  line-height: 1.2;
+}
+.ring-loader-sub {
+  display: block;
+  margin-top: 6px;
+  color: var(--mac-ink-2, var(--color-text-secondary));
+  font-size: .875rem;
+  line-height: 1.45;
+}
+
+
+/* ── Загрузка всей главной ──────────────────────────────────────────────
+   Раньше: белый (в тёмной теме чёрный) экран с серой дугой. Теперь —
+   матовое стекло цвета обоев поверх того, что уже успело нарисоваться,
+   кольцо и подпись. Появляется плавно: короткая загрузка не мелькает. */
+html.mac-ui .page-loader,
+html.mac-ui[data-bs-theme="dark"] .page-loader {
+  flex-direction: column;
+  gap: 28px;
+  background: color-mix(in srgb, var(--mac-wall) 78%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+          backdrop-filter: blur(24px) saturate(140%);
+}
+html.mac-ui .page-loader .middle {
+  position: static;
+  transform: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 28px;
+  animation: rl-fade-in .3s ease-out both;
+}
+/* Под окном ожидания (массовый перенос) — только матовый фон, без своего
+   кольца и подписи: у окна они свои. */
+.page-loader.page-loader--backdrop .middle,
+html.mac-ui .page-loader.page-loader--backdrop .middle { display: none; }
+
+@keyframes rl-fade-in { from { opacity: 0; transform: translateY(4px); } }
+
+
+/* ── Обновление таблицы ─────────────────────────────────────────────────
+   Строки остаются видны под лёгкой вуалью, а кольцо с подписью — на
+   стеклянной плашке, чтобы надпись не сливалась со строками.
+   Место плашки по высоте считает скрипт в момент показа
+   (placeLoadingCard в dashboard-refresh.js): середина ВИДИМОЙ части
+   таблицы. На телефоне таблица выше экрана (замер 06.12.2026, 390×844:
+   3 391px), и кольцо по центру таблицы было за экраном. position: sticky
+   тут не работает: у карточки таблицы overflow: hidden, и «прилипать»
+   плашка стала бы к ней, а не к экрану (проверено — уезжала на −1 039px).
+   Отступ ниже — запасной, если скрипт не отработал. Вуаль задаётся здесь для обеих тем: core-dark.css красил её
+   в тёмной теме почти непрозрачной (.78) — строки было не видно. */
+.dashboard-table__loader,
+[data-bs-theme="dark"] .dashboard-table__loader {
+  align-items: flex-start;
+  background: color-mix(in srgb, var(--mac-surface, #fff) 30%, transparent);
+}
+.dashboard-table__loader::before { background: var(--mac-accent, var(--primary-500)); }
+
+.table-loading-card {
+  margin-top: clamp(24px, 18vh, 200px);
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 22px 12px 14px;
+  border-radius: 999px;
+  /* Почти сплошная: строки таблицы под плашкой не должны спорить с надписью. */
+  background: color-mix(in srgb, var(--mac-surface, #fff) 84%, transparent);
+  border: 1px solid var(--mac-glass-line, rgba(0, 0, 0, .06));
+  box-shadow: 0 10px 30px rgba(31, 20, 10, .14), 0 1px 2px rgba(31, 20, 10, .08);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+          backdrop-filter: blur(22px) saturate(150%);
+  color: var(--mac-ink, var(--color-text-primary));
+  font-size: .9375rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.dashboard-table__loader.show .table-loading-card { animation: rl-fade-in .22s ease-out both; }
+[data-bs-theme="dark"] .table-loading-card { box-shadow: 0 12px 34px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .04); }
+
+
+/* ── Обновление карточек ─────────────────────────────────────────────── */
+.stats-loading-overlay .ring-loader { --rl-size: 48px; }

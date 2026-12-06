@@ -535,7 +535,7 @@ function initTransferModal() {
 
     try {
       if (typeof showPageLoader === 'function') {
-        showPageLoader();
+        showPageLoader({ backdrop: true });
       }
       
       const loadingInfoEl = document.createElement('div');
@@ -546,7 +546,7 @@ function initTransferModal() {
       loadingInfoEl.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:10001;background:var(--mac-win,#fff);color:var(--mac-ink,#333);padding:30px;border-radius:18px;box-shadow:var(--mac-win-shadow,0 10px 40px rgba(0,0,0,0.3));text-align:center;min-width:350px;';
       loadingInfoEl.setAttribute('role', 'status');
       loadingInfoEl.innerHTML = `
-        <div style="font-size:28px;margin-bottom:14px;color:var(--mac-accent,currentColor);"><i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i></div>
+        <div style="margin-bottom:16px;"><span class="ring-loader" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>
         <div style="font-size:18px;font-weight:600;margin-bottom:10px;">Обработка массового переноса</div>
         <div style="font-size:14px;color:var(--mac-ink-2,#666);margin-bottom:15px;">Обрабатывается ${lines.length.toLocaleString('ru-RU')} строк...</div>
         <div style="font-size:12px;color:var(--mac-ink-2,#666);">Пожалуйста, подождите. Это может занять некоторое время.</div>
