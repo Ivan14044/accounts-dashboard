@@ -77,7 +77,7 @@ function src($rel)
 // Все страницы, которые отдают целый HTML-документ (проверено grep по <!DOCTYPE).
 $pages = array(
     'login.php', 'loading.php', 'view.php', 'history.php', 'log.php',
-    'admin_logs.php', 'admin_duplicates.php', 'bundles.php',
+    'admin_logs.php', 'admin_duplicates.php', 'bundles.php', 'export_logs.php',
     'templates/dashboard.php', 'templates/favorites.php', 'templates/trash.php',
 );
 // Шаблоны, которые берут CSS из бандла core.css

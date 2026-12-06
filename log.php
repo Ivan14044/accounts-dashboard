@@ -8,6 +8,7 @@ require_once __DIR__ . '/includes/Logger.php';
 require_once __DIR__ . '/includes/AuditLogger.php';
 require_once __DIR__ . '/includes/Utils.php';
 require_once __DIR__ . '/includes/Validator.php';
+require_once __DIR__ . '/includes/SidebarModel.php'; // значок «Кольцо» в шапке
 
 // Проверяем авторизацию
 requireAuth();
@@ -209,7 +210,7 @@ function highlightLevel($line) {
 }
 ?>
 <!DOCTYPE html>
-<html lang="ru" data-bs-theme="light">
+<html lang="ru" class="mac-ui mac-solo">
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -223,136 +224,117 @@ function highlightLevel($line) {
   <link href="assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
   <link href="assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
   <link href="assets/css/core-base.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
+  <!-- core-components.css — стили своего окна вопроса (.app-dialog) -->
+  <link href="assets/css/core-components.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
   <link href="assets/css/core-theme.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
   <link href="assets/css/core-mobile.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
   <link href="assets/css/core-design-v2.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
   <link href="assets/css/core-dark.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
+  <!-- Каркас страниц без колонки: шапка-стекло, листы, вкладки, «было → стало» -->
+  <link href="assets/css/solo-pages.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
 
   <style>
+    /* Логи системы — в материале главной (с 06.12.2026). Цвета — только
+       токены --mac-*: готовых цветов и отдельного блока тёмной темы нет.
+       Уровни: ошибка — «опасно» палитры, предупреждение — точка «внимание»,
+       INFO и DEBUG — нейтральные (раньше INFO был синим). */
     .log-container {
-      background: var(--bg-primary);
-      border: 1px solid var(--border-light);
-      border-radius: var(--radius-lg);
-      padding: var(--space-4);
-      margin-top: var(--space-4);
+      padding: 12px;
       max-height: 70vh;
       overflow-y: auto;
-      font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
-      font-size: 0.875rem;
+      font-family: var(--font-family-mono, 'Monaco', 'Menlo', monospace);
+      font-size: 0.8125rem;
       line-height: 1.6;
+      color: var(--mac-ink);
     }
-    
+
     .log-line {
-      padding: var(--space-1) var(--space-2);
-      border-bottom: 1px solid var(--border-light);
+      padding: 4px 8px;
+      border-bottom: 1px solid var(--mac-sep);
       word-break: break-all;
     }
-    
-    .log-line:hover {
-      background: var(--bg-secondary);
-    }
-    
+    .log-line:last-child { border-bottom: 0; }
+    .log-line:hover { background: var(--mac-fill-2); }
+
     .log-level {
       font-weight: 600;
-      padding: 2px 6px;
+      padding: 1px 6px;
       border-radius: 4px;
       display: inline-block;
       margin-right: 8px;
+      background: var(--mac-fill-2);
+      color: var(--mac-ink-2);
     }
-    
     .log-error {
-      background: rgba(220, 38, 38, 0.2);
-      color: #dc2626;
+      background: var(--mac-danger-soft);
+      color: var(--mac-ink);
+      box-shadow: inset 0 0 0 1px var(--mac-danger-line);
     }
-    
     .log-warning {
-      background: rgba(245, 158, 11, 0.2);
-      color: #f59e0b;
+      color: var(--mac-ink);
+      box-shadow: inset 0 0 0 1px var(--mac-sep-2), inset 3px 0 0 var(--mac-warn);
     }
-    
-    .log-info {
-      background: rgba(37, 99, 235, 0.2);
-      color: #2563eb;
-    }
-    
-    .log-debug {
-      background: rgba(107, 114, 128, 0.2);
-      color: #6b7280;
-    }
-    
-    .filters-panel {
-      background: var(--bg-secondary);
-      border: 1px solid var(--border-light);
-      border-radius: var(--radius-md);
-      padding: var(--space-4);
-      margin-bottom: var(--space-4);
-    }
-    
-    .stats-badge {
-      display: inline-block;
-      padding: 4px 12px;
-      border-radius: var(--radius-sm);
-      font-size: 0.875rem;
-      font-weight: 500;
-      margin-left: var(--space-2);
-    }
-    
-    .stats-error { background: rgba(220, 38, 38, 0.1); color: #dc2626; }
-    .stats-warning { background: rgba(245, 158, 11, 0.1); color: #f59e0b; }
-    .stats-info { background: rgba(37, 99, 235, 0.1); color: #2563eb; }
-    .stats-debug { background: rgba(107, 114, 128, 0.1); color: #6b7280; }
 
-    /* Audit value boxes (старое/новое значение) */
-    .audit-box { padding: 0.5rem; border-radius: 4px; }
-    .audit-box.old { background: #fff3cd; }
-    .audit-box.new { background: #d1e7dd; }
+    .filters-panel { padding: 16px 18px; margin-bottom: 14px; }
+    /* Кнопки под списком лежат прямо на обоях. Красная надпись с прозрачной
+       подсветкой наведения давала на обоях 4,39:1 при норме 4,5 (замер
+       06.12.2026), поэтому под кнопками сплошная подложка. Селекторы длинные,
+       потому что слой главной подключён последним и сильнее двух классов. */
+    html.mac-solo .log-actions .btn { background: var(--mac-surface); }
+    html.mac-solo .log-actions .btn-outline-danger:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--mac-danger) 8%, var(--mac-surface));
+    }
+    .log-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 14px; color: var(--mac-ink); font-size: .8125rem; }
 
-    /* ===== Тёмная тема (контраст для хардкод-цветов) ===== */
-    [data-bs-theme="dark"] .audit-box.old { background: rgba(245,158,11,0.14); }
-    [data-bs-theme="dark"] .audit-box.new { background: rgba(16,185,129,0.14); }
-    [data-bs-theme="dark"] .audit-box code { color: #E0E3E8; }
-    [data-bs-theme="dark"] .log-error   { color: #f87171; }
-    [data-bs-theme="dark"] .log-warning { color: #fbbf24; }
-    [data-bs-theme="dark"] .log-info    { color: #60a5fa; }
-    [data-bs-theme="dark"] .log-debug   { color: #9ca3af; }
-    [data-bs-theme="dark"] .stats-error   { color: #f87171; }
-    [data-bs-theme="dark"] .stats-warning { color: #fbbf24; }
-    [data-bs-theme="dark"] .stats-info    { color: #60a5fa; }
-    [data-bs-theme="dark"] .stats-debug   { color: #9ca3af; }
+    /* Запись истории действий: обычный шрифт, значения — «было → стало» */
+    .log-audit {
+      padding: 14px 8px;
+      border-bottom: 1px solid var(--mac-sep);
+      font-family: var(--font-family-base, inherit);
+      font-size: .875rem;
+    }
+    .log-audit:last-child { border-bottom: 0; }
+    .log-audit__acc { font-weight: 700; color: var(--mac-ink); }
+    .log-audit__meta { color: var(--mac-ink-2); font-size: .8125rem; }
+    .log-audit code { display: block; color: inherit; font-size: inherit; background: none; padding: 0; word-break: break-all; white-space: pre-wrap; }
 
     /* Телефон: одна прокрутка на странице вместо окна в 70% экрана внутри
        неё, и перенос по словам — раньше break-all резал имя сотрудника и
        дату посередине («26.09. 2026 0 3:15:5 1»). Сами значения «Было/Стало»
        по-прежнему переносятся где угодно (у них свой стиль). */
     @media (max-width: 767.98px) {
-      .log-container { max-height: none; overflow: visible; padding: var(--space-2); }
+      .log-container { max-height: none; overflow: visible; padding: 8px; }
       .log-line { word-break: normal; overflow-wrap: anywhere; }
-      .log-line .btn { margin-bottom: 6px; }
+      .log-audit .btn { margin-bottom: 6px; }
     }
   </style>
-  <!-- Мобильный слой: подключается последним, после стилей страницы (см. шапку файла) -->
+  <!-- Мобильный слой: после стилей страницы (см. шапку файла) -->
   <link href="assets/css/core-touch.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
+  <!-- Материал главной (обои, токены --mac-*, окна): последним, как в бандле core.css -->
+  <link href="assets/css/core-mac.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
 </head>
 <body>
-  <div class="container-fluid py-4">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
-      <h1 class="h3 mb-0">
-        <i class="fas fa-file-alt me-2"></i>
-        Логи системы
-      </h1>
-      <div class="d-flex gap-2">
-        <button type="button" id="themeToggle" class="btn btn-outline-secondary" title="Тёмная тема" aria-pressed="false" aria-label="Переключить тему">
-          <i class="fas fa-moon"></i>
-        </button>
-        <a href="index.php" class="btn btn-outline-secondary">
-          <i class="fas fa-arrow-left me-2"></i>
-          Назад к дашборду
-        </a>
-      </div>
+  <header class="solo-nav">
+    <a class="solo-nav__brand" href="index.php" title="К таблице аккаунтов" aria-label="К таблице аккаунтов">
+      <span class="solo-nav__mark"><?= SidebarModel::brandMarkSvg('lgSysLogo') ?></span>
+    </a>
+    <div class="solo-nav__titles">
+      <h1 class="solo-nav__title">Логи системы</h1>
     </div>
-    
+    <div class="solo-nav__actions">
+      <button type="button" id="themeToggle" class="btn btn-sm" title="Тёмная тема" aria-pressed="false" aria-label="Переключить тему">
+        <i class="fas fa-moon"></i>
+      </button>
+      <a href="index.php" class="btn btn-sm">
+        <i class="fas fa-arrow-left"></i>
+        Назад к дашборду
+      </a>
+    </div>
+  </header>
+
+  <main class="solo-main solo-main--wide">
     <!-- Вкладки для переключения между типами логов -->
-    <ul class="nav nav-tabs mb-4" role="tablist">
+    <ul class="nav nav-tabs mb-3" role="tablist">
       <li class="nav-item" role="presentation">
         <button class="nav-link <?= $logType === 'system' ? 'active' : '' ?>" 
                 onclick="location.href='?type=system&date=<?= e($date) ?>&limit=<?= $limit ?>'" 
@@ -372,7 +354,7 @@ function highlightLevel($line) {
     </ul>
     
     <!-- Панель фильтров -->
-    <div class="filters-panel">
+    <div class="solo-sheet filters-panel">
       <form method="get" class="row g-3">
         <input type="hidden" name="type" value="<?= e($logType) ?>">
         
@@ -432,8 +414,8 @@ function highlightLevel($line) {
                  placeholder="Поиск в логах..." value="<?= e($search) ?>">
         </div>
         
-        <div class="col-md-1 d-flex align-items-end">
-          <button type="submit" class="btn btn-primary w-100">
+        <div class="col-md-auto d-flex align-items-end">
+          <button type="submit" class="btn btn-primary w-100 text-nowrap">
             <i class="fas fa-filter me-2"></i>
             Применить
           </button>
@@ -441,7 +423,7 @@ function highlightLevel($line) {
       </form>
       
       <!-- Статистика -->
-      <div class="mt-3">
+      <div class="log-stats">
         <strong>Статистика:</strong>
         <?php if ($logType === 'system'): ?>
           <?php
@@ -457,24 +439,24 @@ function highlightLevel($line) {
             elseif (strpos($log, '[DEBUG]') !== false) $debugCount++;
           }
           ?>
-          <span class="stats-badge stats-error">ERROR: <?= $errorCount ?></span>
-          <span class="stats-badge stats-warning">WARNING: <?= $warningCount ?></span>
-          <span class="stats-badge stats-info">INFO: <?= $infoCount ?></span>
-          <span class="stats-badge stats-debug">DEBUG: <?= $debugCount ?></span>
-          <span class="stats-badge">Всего: <?= count($logs) ?></span>
+          <span class="solo-pill solo-pill--danger">ERROR: <?= $errorCount ?></span>
+          <span class="solo-pill solo-pill--warn"><i class="fas fa-circle" aria-hidden="true" style="font-size:.4rem"></i>WARNING: <?= $warningCount ?></span>
+          <span class="solo-pill">INFO: <?= $infoCount ?></span>
+          <span class="solo-pill">DEBUG: <?= $debugCount ?></span>
+          <span class="solo-pill solo-pill--accent">Всего: <?= count($logs) ?></span>
         <?php else: ?>
-          <span class="stats-badge stats-info">Всего записей: <?= $totalAuditCount ?></span>
-          <span class="stats-badge">Показано: <?= count($auditLogs) ?></span>
+          <span class="solo-pill solo-pill--accent">Всего записей: <?= $totalAuditCount ?></span>
+          <span class="solo-pill">Показано: <?= count($auditLogs) ?></span>
         <?php endif; ?>
       </div>
     </div>
     
     <!-- Логи -->
-    <div class="log-container">
+    <div class="solo-sheet log-container">
       <?php if ($logType === 'system'): ?>
         <?php if (empty($logs)): ?>
-          <div class="text-center text-muted py-5">
-            <i class="fas fa-inbox fa-3x mb-3"></i>
+          <div class="solo-empty">
+            <i class="fas fa-inbox fa-3x mb-3" aria-hidden="true"></i>
             <p>Логи не найдены для выбранных параметров</p>
           </div>
         <?php else: ?>
@@ -486,29 +468,29 @@ function highlightLevel($line) {
         <?php endif; ?>
       <?php else: ?>
         <?php if (empty($auditLogs)): ?>
-          <div class="text-center text-muted py-5">
-            <i class="fas fa-inbox fa-3x mb-3"></i>
+          <div class="solo-empty">
+            <i class="fas fa-inbox fa-3x mb-3" aria-hidden="true"></i>
             <p>История действий не найдена для выбранных параметров</p>
           </div>
         <?php else: ?>
           <?php foreach ($auditLogs as $item): ?>
-            <div class="log-line" style="padding: 1rem; border-left: 3px solid #0d6efd; margin-bottom: 0.5rem;">
+            <div class="log-audit">
               <div class="d-flex justify-content-between align-items-start flex-wrap gap-1 mb-2">
                 <div>
-                  <strong class="text-primary">Аккаунт #<?= e($item['account_id']) ?></strong>
-                  <span class="badge bg-secondary ms-2"><?= e($item['field_name']) ?></span>
-                  <small class="text-muted ms-2">
+                  <span class="log-audit__acc">Аккаунт #<?= e($item['account_id']) ?></span>
+                  <span class="solo-pill ms-2"><?= e($item['field_name']) ?></span>
+                  <small class="log-audit__meta ms-2">
                     <i class="fas fa-user me-1"></i>
                     <?= e($item['changed_by']) ?>
                   </small>
                   <?php if (!empty($item['ip_address'])): ?>
-                    <small class="text-muted ms-2">
+                    <small class="log-audit__meta ms-2">
                       <i class="fas fa-network-wired me-1"></i>
                       <?= e($item['ip_address']) ?>
                     </small>
                   <?php endif; ?>
                 </div>
-                <small class="text-muted text-nowrap">
+                <small class="log-audit__meta text-nowrap">
                   <?= date('d.m.Y H:i:s', strtotime($item['changed_at'])) ?>
                 </small>
               </div>
@@ -516,18 +498,18 @@ function highlightLevel($line) {
               <div class="row g-2">
                 <?php if (!empty($item['old_value'])): ?>
                   <div class="col-md-6">
-                    <div class="audit-box old">
-                      <small class="text-muted d-block mb-1"><strong>Было:</strong></small>
-                      <code style="word-break: break-all; white-space: pre-wrap;"><?= e($item['old_value']) ?></code>
+                    <div class="solo-old">
+                      <span class="solo-old__label">Было</span>
+                      <code><?= e($item['old_value']) ?></code>
                     </div>
                   </div>
                 <?php endif; ?>
                 
                 <?php if (!empty($item['new_value'])): ?>
                   <div class="col-md-6">
-                    <div class="audit-box new">
-                      <small class="text-muted d-block mb-1"><strong>Стало:</strong></small>
-                      <code style="word-break: break-all; white-space: pre-wrap;"><?= e($item['new_value']) ?></code>
+                    <div class="solo-new">
+                      <span class="solo-new__label">Стало</span>
+                      <code><?= e($item['new_value']) ?></code>
                     </div>
                   </div>
                 <?php endif; ?>
@@ -550,20 +532,24 @@ function highlightLevel($line) {
     </div>
     
     <!-- Кнопка обновления -->
-    <div class="mt-3 text-center">
-      <button onclick="location.reload()" class="btn btn-outline-primary">
+    <div class="mt-3 text-center log-actions">
+      <button type="button" onclick="location.reload()" class="btn btn-outline-secondary">
         <i class="fas fa-sync-alt me-2"></i>
         Обновить
       </button>
       <?php if ($logType === 'system'): ?>
-        <button onclick="clearLogs()" class="btn btn-outline-danger ms-2">
+        <button type="button" onclick="clearLogs()" class="btn btn-outline-danger ms-2">
           <i class="fas fa-trash me-2"></i>
           Очистить логи за сегодня
         </button>
       <?php endif; ?>
     </div>
-  </div>
-  
+    <!-- Показывается, только если окно вопроса не загрузилось: молчащая кнопка хуже честного отказа -->
+    <div class="alert alert-danger mt-3" id="logAskFailed" role="alert" hidden>Не удалось показать вопрос — обновите страницу. Логи не очищены.</div>
+  </main>
+
+  <!-- Свои окна вопросов: раньше скрипта страницы, который их зовёт -->
+  <script src="assets/js/modules/dialogs.js?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>"></script>
   <script>
     // Автообновление каждые 10 секунд
     let autoRefresh = false;
@@ -577,8 +563,34 @@ function highlightLevel($line) {
       }
     }
     
+    // Вопросы и сообщения — своими окнами панели (modules/dialogs.js), а не
+    // системными окошками браузера (до 06.12.2026 здесь были confirm() и
+    // два alert()). Если модуль не загрузился, отвечаем «нет»: без вопроса
+    // логи не стираем.
+    function askToClear() {
+      const dialogs = window.DashboardDialogs;
+      if (!dialogs || typeof dialogs.confirm !== 'function') {
+        const warn = document.getElementById('logAskFailed');
+        if (warn) warn.hidden = false;
+        return Promise.resolve(false);
+      }
+      return dialogs.confirm({
+        title: 'Очистить логи за сегодня?',
+        message: 'Все записи системного журнала за сегодняшний день будут стёрты. Вернуть их нельзя.',
+        confirmText: 'Очистить',
+        danger: true
+      });
+    }
+    function tellClearFailed(reason) {
+      const dialogs = window.DashboardDialogs;
+      if (dialogs && typeof dialogs.alert === 'function') {
+        dialogs.alert({ title: 'Не удалось очистить логи', message: reason });
+      }
+    }
+
     function clearLogs() {
-      if (confirm('Вы уверены, что хотите очистить логи за сегодня?')) {
+      askToClear().then(yes => {
+        if (!yes) return;
         const csrf = <?= json_encode($_SESSION['csrf_token'] ?? '', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
         const body = new URLSearchParams({ csrf: csrf });
         fetch('log.php?action=clear&date=<?= date('Y-m-d') ?>', {
@@ -596,13 +608,13 @@ function highlightLevel($line) {
           if (data.success) {
             location.reload();
           } else {
-            alert('Ошибка при очистке логов: ' + (data.error || 'Неизвестная ошибка'));
+            tellClearFailed(data.error || 'Неизвестная ошибка');
           }
         })
         .catch(error => {
-          alert('Ошибка: ' + error.message);
+          tellClearFailed(error.message);
         });
-      }
+      });
     }
     
     // Прокрутка вниз при загрузке

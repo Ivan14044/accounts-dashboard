@@ -3,6 +3,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/includes/Database.php';
+require_once __DIR__ . '/includes/SidebarModel.php'; // значок «Кольцо» в шапке
 
 requireAuth();
 checkSessionTimeout();
@@ -87,26 +88,61 @@ function exportLogPageUrl(int $page): string {
 }
 ?>
 <!doctype html>
-<html lang="ru" data-bs-theme="light">
+<html lang="ru" class="mac-ui mac-solo">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <script>
+      (function(){try{var t=localStorage.getItem('dashboard-theme');
+        if(!t){t=(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';}
+        document.documentElement.setAttribute('data-bs-theme',t);}catch(e){}})();
+    </script>
     <title>Журнал выгрузок — Dashboard</title>
+    <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
     <link href="assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
     <link href="assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
+    <link href="assets/css/core-base.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
     <link href="assets/css/core-theme.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
+    <link href="assets/css/core-mobile.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
+    <link href="assets/css/core-design-v2.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
+    <link href="assets/css/core-dark.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
+    <!-- Каркас страниц без колонки: шапка-стекло, листы, таблица -->
+    <link href="assets/css/solo-pages.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
+    <style>
+        /* Журнал выгрузок — в материале главной (с 06.12.2026). Цвета —
+           только токены --mac-*. До этого страница не знала тёмной темы
+           вообще: у неё не было ни переключателя, ни скрипта темы. */
+        .xl-filters { padding: 14px 18px; margin-bottom: 14px; }
+        .xl-table { overflow: hidden; }
+        .xl-table .table { font-size: .875rem; }
+        .xl-table .table th,
+        .xl-table .table td { padding: 10px 14px; }
+        .xl-pages { margin-top: 14px; color: var(--mac-ink); }
+    </style>
+    <!-- Мобильный слой: после стилей страницы -->
+    <link href="assets/css/core-touch.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
+    <!-- Материал главной (обои, токены --mac-*): последним, как в бандле core.css -->
+    <link href="assets/css/core-mac.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
 </head>
 <body>
-<main class="container-fluid py-4" style="max-width: 1700px">
-    <header class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
-        <div>
-            <h1 class="h3 mb-1">Журнал выгрузок</h1>
-            <p class="text-muted mb-0">Запросы на выдачу данных. Время указано по часовому поясу сервера.</p>
-        </div>
-        <a class="btn btn-outline-secondary" href="admin_logs.php">← Журнал действий</a>
-    </header>
-
-    <form method="get" class="row g-2 align-items-end mb-4">
+<header class="solo-nav">
+    <a class="solo-nav__brand" href="index.php" title="К таблице аккаунтов" aria-label="К таблице аккаунтов">
+        <span class="solo-nav__mark"><?= SidebarModel::brandMarkSvg('xlLogo') ?></span>
+    </a>
+    <div class="solo-nav__titles">
+        <h1 class="solo-nav__title">Журнал выгрузок</h1>
+        <p class="solo-nav__sub">Запросы на выдачу данных. Время указано по часовому поясу сервера.</p>
+    </div>
+    <div class="solo-nav__actions">
+        <button type="button" id="themeToggle" class="btn btn-sm" title="Тёмная тема" aria-pressed="false" aria-label="Переключить тему">
+            <i class="fas fa-moon"></i>
+        </button>
+        <a class="btn btn-sm" href="admin_logs.php"><i class="fas fa-arrow-left"></i>Журнал действий</a>
+    </div>
+</header>
+<main class="solo-main solo-main--wide">
+    <div class="solo-sheet xl-filters">
+    <form method="get" class="row g-2 align-items-end">
         <div class="col-sm-3 col-lg-2"><label class="form-label" for="date_from">С даты</label><input id="date_from" name="date_from" type="date" class="form-control" value="<?= exportLogEscape($dateFrom) ?>"></div>
         <div class="col-sm-3 col-lg-2"><label class="form-label" for="date_to">По дату</label><input id="date_to" name="date_to" type="date" class="form-control" value="<?= exportLogEscape($dateTo) ?>"></div>
         <div class="col-sm-3 col-lg-3"><label class="form-label" for="user">Логин</label><input id="user" name="user" class="form-control" value="<?= exportLogEscape($username) ?>"></div>
@@ -114,13 +150,14 @@ function exportLogPageUrl(int $page): string {
         <div class="col-auto"><button class="btn btn-primary" type="submit">Показать</button></div>
         <div class="col-auto"><a class="btn btn-outline-secondary" href="export_logs.php">Сбросить</a></div>
     </form>
+    </div>
 
     <?php if (!$hasTable): ?>
         <div class="alert alert-info">Журнал пока пуст. Он появится после первой выгрузки с новой версией приложения.</div>
     <?php else: ?>
-        <p class="text-muted">Найдено записей: <?= number_format($total, 0, ',', ' ') ?>. Для TXT каждый фрагмент показан отдельно.</p>
-        <div class="table-responsive border rounded">
-            <table class="table table-striped table-hover align-middle mb-0">
+        <p class="solo-lead">Найдено записей: <?= number_format($total, 0, ',', ' ') ?>. Для TXT каждый фрагмент показан отдельно. Время — по часам сервера.</p>
+        <div class="solo-sheet xl-table table-responsive">
+            <table class="table table-hover align-middle mb-0">
                 <thead><tr><th>Время</th><th>Логин / IP</th><th>Источник</th><th>Формат</th><th>Объём</th><th>Статусы</th><th>Поля / фильтр</th><th>Результат</th></tr></thead>
                 <tbody>
                 <?php foreach ($rows as $row): ?>
@@ -141,7 +178,7 @@ function exportLogPageUrl(int $page): string {
             </table>
         </div>
         <?php if ($total > $perPage): ?>
-            <nav class="d-flex gap-2 mt-3" aria-label="Страницы журнала">
+            <nav class="xl-pages d-flex gap-2" aria-label="Страницы журнала">
                 <?php if ($page > 1): ?><a class="btn btn-outline-secondary" href="<?= exportLogEscape(exportLogPageUrl($page - 1)) ?>">← Назад</a><?php endif; ?>
                 <span class="align-self-center">Страница <?= $page ?> из <?= (int)ceil($total / $perPage) ?></span>
                 <?php if ($page * $perPage < $total): ?><a class="btn btn-outline-secondary" href="<?= exportLogEscape(exportLogPageUrl($page + 1)) ?>">Вперёд →</a><?php endif; ?>
@@ -149,5 +186,6 @@ function exportLogPageUrl(int $page): string {
         <?php endif; ?>
     <?php endif; ?>
 </main>
+<script src="assets/js/theme-toggle.js?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" defer></script>
 </body>
 </html>

@@ -1,7 +1,8 @@
 <?php
 /**
- * Тест страниц без колонки: вход, страница аккаунта, история изменений
- * (а за ними журналы, дубли и связки) — в том же материале, что главная.
+ * Тест страниц без колонки: вход, страница аккаунта, история изменений,
+ * журнал действий, дубли, связки, системный журнал и журнал выгрузок —
+ * в том же материале, что главная.
  *
  * Запуск:  php tests/test_solo_pages.php
  * Код выхода: 0 — все проверки прошли, 1 — есть падения.
@@ -28,7 +29,13 @@
  *     это белая плитка на тёмном листе или невидимый текст.
  *  5. Страницы с вопросами подключают свои окна (modules/dialogs.js) до
  *     скрипта, который их зовёт, и стили этих окон (core-components.css).
+ *     У дублей и системного журнала скрипт встроен в саму страницу.
  *  6. Переключатель темы на месте.
+ *  7. Служебные страницы пишут свои стили только токенами палитры: готовый
+ *     цвет во встроенном <style> — это почти всегда цвет одной темы.
+ *  8. Заголовки таблиц на этих страницах читаются: общий слой красит их
+ *     бледно-серым через !important (замер 06.12.2026: 2,44:1 в светлой теме,
+ *     3,25:1 в тёмной), каркас перебивает это своим правилом.
  */
 
 // Warning/Notice тоже считаем провалом: на проде error_reporting=E_ALL.
@@ -157,12 +164,19 @@ function cssCode($css)
 // solo   — подключает общий каркас assets/css/solo-pages.css (вход обходится
 //          без него: у него своя разметка и нет Bootstrap);
 // asks   — скрипт страницы, который задаёт вопросы своими окнами (должен
-//          стоять после modules/dialogs.js);
-// extra  — файлы оформления и скрипты, которые красят эту страницу.
+//          стоять после modules/dialogs.js); 'inline' — вопрос задаёт скрипт,
+//          встроенный в саму страницу;
+// extra  — файлы оформления и скрипты, которые красят эту страницу;
+// tokens — встроенный <style> страницы пишется только токенами палитры.
 $pages = array(
-    'login.php'   => array('solo' => false, 'asks' => null, 'extra' => array()),
-    'view.php'    => array('solo' => true,  'asks' => 'assets/js/account-view.js', 'extra' => array('assets/css/account-view.css', 'assets/js/account-view.js')),
-    'history.php' => array('solo' => true,  'asks' => null, 'extra' => array()),
+    'login.php'            => array('solo' => false, 'asks' => null, 'extra' => array(), 'tokens' => false),
+    'view.php'             => array('solo' => true,  'asks' => 'assets/js/account-view.js', 'extra' => array('assets/css/account-view.css', 'assets/js/account-view.js'), 'tokens' => false),
+    'history.php'          => array('solo' => true,  'asks' => null, 'extra' => array(), 'tokens' => false),
+    'admin_logs.php'       => array('solo' => true,  'asks' => null, 'extra' => array(), 'tokens' => true),
+    'admin_duplicates.php' => array('solo' => true,  'asks' => 'inline', 'extra' => array(), 'tokens' => true),
+    'bundles.php'          => array('solo' => true,  'asks' => null, 'extra' => array(), 'tokens' => true),
+    'log.php'              => array('solo' => true,  'asks' => 'inline', 'extra' => array(), 'tokens' => true),
+    'export_logs.php'      => array('solo' => true,  'asks' => null, 'extra' => array(), 'tokens' => true),
 );
 
 echo "── 0. Контроль самой проверки цветов\n";
@@ -183,6 +197,12 @@ check('шапка-стекло, лист и «было → стало» опис
     && strpos($solo, '.solo-old {') !== false && strpos($solo, '.solo-new {') !== false);
 check('у стекла шапки есть вид без прозрачности (prefers-reduced-transparency)',
     (bool)preg_match('~@media \(prefers-reduced-transparency: reduce\)\s*\{[^}]*\.solo-nav~s', $solo));
+
+$soloCode = cssCode($solo);
+$theadRule = preg_match('~html\.mac-solo \.table > thead th\s*\{([^}]*)\}~', $soloCode, $mTh) ? $mTh[1] : '';
+check('заголовки таблиц: свой цвет текста и фон через !important (иначе общий слой оставит бледно-серый)',
+    (bool)preg_match('~color:\s*var\(--mac-ink-2\)\s*!important~', $theadRule)
+    && (bool)preg_match('~background:\s*transparent\s*!important~', $theadRule), trim($theadRule));
 
 $mac = cssCode(src('assets/css/core-mac.css'));
 $wideAt = strpos($mac, '@media (min-width: 1200px)');
@@ -268,7 +288,21 @@ foreach ($pages as $page => $cfg) {
         implode(', ', array_unique($cls[0])));
 
     // 5. Свои окна вопросов
-    if ($cfg['asks'] !== null) {
+    if ($cfg['asks'] === 'inline') {
+        // Вопрос задаёт скрипт, встроенный в страницу: модуль окон обязан
+        // стоять раньше первого обращения к нему в теле страницы.
+        $dlgAt = strpos($html, 'assets/js/modules/dialogs.js');
+        $useAt = strpos($body, 'DashboardDialogs');
+        $useAt = $useAt === false ? false : $useAt + (int)$headEnd;
+        check("$page: modules/dialogs.js подключён раньше встроенного скрипта, который задаёт вопрос",
+            $dlgAt !== false && $useAt !== false && $dlgAt < $useAt);
+        check("$page: стили своих окон подключены (core-components.css)",
+            isset($pos['assets/css/core-components.css']));
+        check("$page: вопрос задаётся через DashboardDialogs",
+            (bool)preg_match('~\bdialogs\.confirm\(|DashboardDialogs\.confirm\(~', $body));
+        check("$page: вопрос не висит на разметке (onclick с confirm)",
+            !preg_match('~\bon(?:click|submit)="[^"]*\bconfirm\(~', $body));
+    } elseif ($cfg['asks'] !== null) {
         $dlgAt  = strpos($html, 'assets/js/modules/dialogs.js');
         $userAt = strpos($html, $cfg['asks']);
         check("$page: modules/dialogs.js подключён раньше {$cfg['asks']}",
@@ -283,6 +317,15 @@ foreach ($pages as $page => $cfg) {
     // 6. Переключатель темы
     check("$page: переключатель темы на месте",
         strpos($html, 'id="themeToggle"') !== false && strpos($html, 'assets/js/theme-toggle.js') !== false);
+
+    // 7. Встроенные стили — только токены
+    if ($cfg['tokens']) {
+        preg_match_all('~<style\b[^>]*>(.*?)</style>~s', $html, $styles);
+        $lits = literalColors(cssCode(implode("\n", $styles[1])));
+        check("$page: во встроенных стилях готовых цветов нет — только токены", $lits === array(), implode(', ', $lits));
+        check("$page: в разметке нет готовых цветов в атрибуте style",
+            !preg_match('~style="[^"]*(?:#[0-9a-fA-F]{3,6}\b|rgba?\()~', $body));
+    }
 }
 
 echo "\n";
