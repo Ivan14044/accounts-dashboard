@@ -333,3 +333,56 @@ test('без списка: недавние не теряются при зак�
   assert.deepEqual(JSON.parse(st.getItem('dashboard_status_quick_v1:accounts')), { pinned: ['king'], recent: ['r1', 'r2'] },
     'таблица не указана — accounts, как на главной');
 });
+
+// ── Где открывается список (с 06.12.2026) ──────────────────────────────────
+// Раньше Bootstrap переворачивал список вверх, если снизу не хватало его
+// полной высоты, и список уходил под шапку (блок фильтров — слой ниже шапки,
+// z-index списка этого не лечит). Теперь список всегда открывается вниз.
+
+/** Объект из контекста модуля → обычный: у vm свои прототипы, deepStrictEqual их различает. */
+const plain = (o) => JSON.parse(JSON.stringify(o));
+
+test('место под списком: хватает — обычная высота, страница не двигается', () => {
+  const { menuFit } = logic();
+  assert.deepEqual(plain(menuFit(600, 450, 220)), { maxHeight: 450, scrollBy: 0 });
+  assert.deepEqual(plain(menuFit(450, 450, 220)), { maxHeight: 450, scrollBy: 0 });
+});
+
+test('место под списком: меньше обычного — список ниже, но вниз, а не вверх', () => {
+  const { menuFit } = logic();
+  // 1440×900: кнопка внизу на 452px, свободно ~436 — раньше это был переворот
+  assert.deepEqual(plain(menuFit(436, 450, 220)), { maxHeight: 436, scrollBy: 0 });
+  assert.deepEqual(plain(menuFit(220, 450, 220)), { maxHeight: 220, scrollBy: 0 });
+});
+
+test('место под списком: совсем мало — прокрутка сразу под обычную высоту, но кнопка остаётся видна', () => {
+  const { menuFit } = logic();
+  // места под кнопкой 100, прокрутить можно хоть на 1000 — открываем в полный рост
+  assert.deepEqual(plain(menuFit(100, 450, 220, 1000)), { maxHeight: 450, scrollBy: 350 });
+  // кнопку можно поднять только на 200 — дальше она уйдёт под шапку
+  assert.deepEqual(plain(menuFit(100, 450, 220, 200)), { maxHeight: 300, scrollBy: 200 });
+  // поднять почти некуда — минимум всё равно даём
+  assert.deepEqual(plain(menuFit(100, 450, 220, 50)), { maxHeight: 220, scrollBy: 120 });
+  assert.deepEqual(plain(menuFit(100, 450, 220)), { maxHeight: 220, scrollBy: 120 }, 'запас не передан — как ноль');
+  // Кнопка сама ушла под полосу разделов на 27px (телефон 390×844, замер
+  // 06.12.2026): прокрутить надо и на эти 27, иначе низ списка под полосой.
+  assert.deepEqual(plain(menuFit(-27, 450, 220, 0)), { maxHeight: 220, scrollBy: 247 }, 'кнопка ниже края экрана');
+  assert.deepEqual(plain(menuFit(-27, 450, 220, 400)), { maxHeight: 373, scrollBy: 400 });
+  assert.deepEqual(plain(menuFit(NaN, 450, 220, NaN)), { maxHeight: 220, scrollBy: 220 }, 'мусор — как ноль');
+  assert.deepEqual(plain(menuFit(300.8, 450, 220, 1000)), { maxHeight: 300, scrollBy: 0 }, 'минимум есть — страницу не двигаем');
+});
+
+test('размещение: переворот вверх выключен, остальное от Bootstrap сохраняется', () => {
+  const { noFlipPopper } = logic();
+  const offset = { name: 'offset', options: { offset: [0, 2] } };
+  const base = { placement: 'bottom-start', modifiers: [{ name: 'preventOverflow' }, offset] };
+  const cfg = noFlipPopper(base);
+  assert.equal(cfg.placement, 'bottom-start');
+  assert.ok(cfg.modifiers.includes(offset), 'отступ Bootstrap на месте');
+  assert.deepEqual(plain(cfg.modifiers.filter((m) => m.name === 'flip')), [{ name: 'flip', enabled: false }]);
+  assert.equal(base.modifiers.length, 2, 'исходные настройки не тронуты');
+  // свой flip, если Bootstrap его когда-нибудь добавит, заменяется, а не дублируется
+  const again = noFlipPopper({ modifiers: [{ name: 'flip', enabled: true }] });
+  assert.deepEqual(plain(again.modifiers), [{ name: 'flip', enabled: false }]);
+  assert.deepEqual(plain(noFlipPopper(undefined).modifiers), [{ name: 'flip', enabled: false }]);
+});

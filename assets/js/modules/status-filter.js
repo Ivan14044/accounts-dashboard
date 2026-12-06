@@ -313,7 +313,62 @@
     return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
   }
 
+  /**
+   * Сколько места дать открытому списку под кнопкой «Статус».
+   *
+   * Список всегда открывается ВНИЗ. Раньше Bootstrap переворачивал его вверх,
+   * если снизу не хватало его полной высоты, и список уходил под шапку: весь
+   * блок фильтров — отдельный слой ниже шапки (#filtersBody с contain: layout,
+   * core-plugins.css), поэтому никакой z-index самого списка его не поднимет
+   * (замер 1440×900, 06.12.2026: поле поиска статусов закрывало имя
+   * подключения).
+   *
+   * Правило: места хватает на обычную высоту — так и открываем; хватает на
+   * минимум — список чуть ниже, страница не двигается. Не хватает даже на
+   * минимум (обычно телефон: кнопка у нижнего края) — страницу всё равно
+   * придётся прокрутить, и тогда прокручиваем сразу под обычную высоту, но не
+   * дальше, чем позволяет кнопка: она должна остаться видна под шапкой.
+   *
+   * @param {number} below     свободно от низа кнопки до низа экрана, px
+   *                           (на телефоне — до полосы разделов). Может быть
+   *                           меньше нуля: кнопка сама ушла под край или под
+   *                           полосу — тогда прокрутить надо и на это
+   * @param {number} preferred обычная высота списка, px
+   * @param {number} min       меньше — неудобно выбирать, px
+   * @param {number} room      на сколько можно прокрутить вниз, чтобы кнопка
+   *                           не ушла под шапку, px (нет/мусор — 0)
+   * @return {{maxHeight: number, scrollBy: number}} высота списка и на
+   *   сколько прокрутить страницу вниз перед открытием (0 — не надо)
+   */
+  function menuFit(below, preferred, min, room) {
+    var free = Math.floor(Number(below) || 0);
+    if (free >= preferred) return { maxHeight: preferred, scrollBy: 0 };
+    if (free >= min) return { maxHeight: free, scrollBy: 0 };
+    var canScroll = Math.max(0, Math.floor(Number(room) || 0));
+    var scroll = Math.max(min - free, Math.min(preferred - free, canScroll));
+    return { maxHeight: Math.min(preferred, free + scroll), scrollBy: scroll };
+  }
+
+  /**
+   * Настройки размещения для Bootstrap: те же, что по умолчанию, но без
+   * переворота вверх (см. menuFit). Исходный объект не меняется.
+   *
+   * @param {Object} defaultConfig настройки, которые собрал Bootstrap
+   * @return {Object}
+   */
+  function noFlipPopper(defaultConfig) {
+    var base = defaultConfig && typeof defaultConfig === 'object' ? defaultConfig : {};
+    var cfg = {};
+    Object.keys(base).forEach(function (k) { cfg[k] = base[k]; });
+    cfg.modifiers = (Array.isArray(base.modifiers) ? base.modifiers : [])
+      .filter(function (m) { return !m || m.name !== 'flip'; })
+      .concat([{ name: 'flip', enabled: false }]);
+    return cfg;
+  }
+
   var logic = {
+    menuFit: menuFit,
+    noFlipPopper: noFlipPopper,
     RECENT_LIMIT: RECENT_LIMIT,
     RECENT_STORE_LIMIT: RECENT_STORE_LIMIT,
     MAX_VISIT_STATUSES: MAX_VISIT_STATUSES,
@@ -780,6 +835,35 @@
 
   // ── Подключение ──────────────────────────────────────────────────────────
 
+  var MENU_PREFERRED = 450; // как max-height в разметке (partials/dashboard/filters.php)
+  var MENU_MIN = 220;       // поиск и пять-шесть строк
+  var MENU_GAP = 12;        // отступ Bootstrap от кнопки и воздух снизу
+
+  /**
+   * Подогнать высоту списка под место под кнопкой (см. menuFit). Нижняя
+   * граница — низ экрана, а на телефоне — верх полосы разделов: она
+   * закреплена внизу поверх страницы и закрыла бы конец списка.
+   */
+  function fitMenu() {
+    var r = ui.toggle.getBoundingClientRect();
+    var limit = window.innerHeight;
+    var tabbar = document.querySelector('.workspace-header > .workspace-nav');
+    if (tabbar && window.getComputedStyle(tabbar).position === 'fixed') {
+      var tr = tabbar.getBoundingClientRect();
+      if (tr.height > 0 && tr.top < limit) limit = tr.top;
+    }
+    // Верхняя граница для кнопки при прокрутке — низ липкой шапки (уже
+    // 1200px она липнет к верху экрана); шире шапка уезжает вместе со страницей.
+    var top = 0;
+    var header = document.querySelector('.workspace-header');
+    if (header && window.getComputedStyle(header).position === 'sticky') {
+      top = Math.max(0, header.getBoundingClientRect().bottom);
+    }
+    var fit = menuFit(limit - r.bottom - MENU_GAP, MENU_PREFERRED, MENU_MIN, r.top - top - MENU_GAP);
+    if (fit.scrollBy > 0) window.scrollBy({ top: fit.scrollBy, behavior: 'instant' });
+    ui.menu.style.maxHeight = fit.maxHeight + 'px';
+  }
+
   function bind() {
     // Клик внутри списка не должен его закрывать (Bootstrap закрывает по
     // клику в document) — так было и до модуля.
@@ -816,6 +900,7 @@
     ui.toggle.addEventListener('show.bs.dropdown', function () {
       if (dirty) layoutSections();
       ui.menu.scrollTop = 0; // закреплённые — наверху, туда и открываемся
+      fitMenu();
     });
     ui.toggle.addEventListener('shown.bs.dropdown', function () {
       // На телефоне фокус в поле поиска поднял бы клавиатуру поверх списка.
@@ -898,6 +983,12 @@
     }
     layoutSections();
     updateLabel();
+    // Экземпляр создаём сами и раньше первого щелчка: Bootstrap создал бы
+    // его по щелчку со своими настройками, и список снова переворачивался бы
+    // вверх, под шапку (см. menuFit).
+    if (window.bootstrap && window.bootstrap.Dropdown) {
+      window.bootstrap.Dropdown.getOrCreateInstance(toggle, { popperConfig: noFlipPopper });
+    }
     bind();
   }
 

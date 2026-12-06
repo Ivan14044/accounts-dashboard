@@ -74,12 +74,20 @@
     </div>
     <div class="stat-value" id="emptyStatusCount"><?= $emptyStatusCount > 0 ? format_count($emptyStatusCount) : '-' ?></div>
     <?php if ($emptyStatusCount > 0): ?>
+    <?php
+      // Раньше кнопка «Управление» вела на empty_status_page.php, которой в
+      // проекте нет (404). Теперь показывает эти аккаунты в таблице — тот же
+      // фильтр «Пустой статус», что в списке «Статус» и в колонке. Таблица
+      // сохраняется: партиал не полагается на scope, без $currentTable — accounts.
+      $scTable = isset($currentTable) && is_string($currentTable) && $currentTable !== '' ? $currentTable : 'accounts';
+      $scEmptyHref = 'index.php?empty_status=1' . ($scTable !== 'accounts' ? '&table=' . urlencode($scTable) : '');
+    ?>
     <div class="stat-action">
       <?php /* Тихая кнопка, а не btn-warning: жёлтой на главной больше нет, а
                акцент оставлен одной главной кнопке экрана («Добавить аккаунт»). */ ?>
-      <a href="empty_status_page.php" class="btn btn-sm btn-outline-secondary">
-        <i class="fas fa-edit me-1"></i>
-        Управление
+      <a href="<?= e($scEmptyHref) ?>" class="btn btn-sm btn-outline-secondary">
+        <i class="fas fa-filter me-1" aria-hidden="true"></i>
+        Показать
       </a>
     </div>
     <?php endif; ?>

@@ -348,7 +348,7 @@
                   <input class="form-check-input status-checkbox" type="checkbox" value="1" id="status_empty" name="empty_status" title="Добавить к выбранным" <?= ($emptyStatusParam??'')!=='' ? 'checked' : '' ?>>
                   <label class="form-check-label w-100 d-flex justify-content-between align-items-center" for="status_empty" title="Показать только аккаунты без статуса">
                     <span><i class="fas fa-exclamation-triangle text-warning me-1"></i>Пустой статус</span>
-                    <span class="badge bg-warning status-count" data-status="__empty__">
+                    <span class="badge bg-secondary status-count" data-status="__empty__">
                       <?= isset($byStatus['']) ? format_count($byStatus['']) : 0 ?>
                     </span>
                   </label>
