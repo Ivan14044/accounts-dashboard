@@ -207,6 +207,11 @@
   // не работал ещё до тонкой разметки. Использует тот же id fullDataModal
   // с обновлением in-place, чтобы не плодить дубликаты.
   // ---------------------------------------------------------------
+  //
+  // Esc закрывает окно, как любое окно панели (до 06.12.2026 закрывал только
+  // щелчок по крестику или затемнению). Фокус встаёт на крестик и после
+  // закрытия возвращается туда, где был — обычно на ячейку таблицы.
+  // Стережёт tests/test_mac_breakages.php.
   function showValueModal(title, value) {
     let modal = document.getElementById('fullDataModal');
     if (modal) {
@@ -216,6 +221,21 @@
       if (pre) pre.textContent = value;
       return;
     }
+    const returnFocus = document.activeElement;
+    function onKey(e) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+      }
+    }
+    function close() {
+      document.removeEventListener('keydown', onKey, true);
+      modal.remove();
+      if (returnFocus && typeof returnFocus.focus === 'function' && document.contains(returnFocus)) {
+        returnFocus.focus({ preventScroll: true });
+      }
+    }
     modal = document.createElement('div');
     modal.id = 'fullDataModal';
     modal.innerHTML =
@@ -223,10 +243,10 @@
       // должно выглядеть как остальные окна и в тёмной теме (стережёт
       // tests/test_mac_windows.php).
       '<div class="fdm-backdrop" style="position:fixed;inset:0;background:var(--mac-backdrop,rgba(0,0,0,.5));-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;z-index:99999;">' +
-        '<div class="fdm-dialog" style="max-width:70vw;max-height:70vh;width:70vw;background:var(--mac-win,var(--bs-body-bg,#fff));color:var(--mac-ink,var(--bs-body-color,#111));border-radius:14px;box-shadow:var(--mac-win-shadow,0 10px 30px rgba(0,0,0,.2));display:flex;flex-direction:column;overflow:hidden;">' +
+        '<div class="fdm-dialog" role="dialog" aria-modal="true" aria-labelledby="fullDataModalTitle" style="max-width:70vw;max-height:70vh;width:70vw;background:var(--mac-win,var(--bs-body-bg,#fff));color:var(--mac-ink,var(--bs-body-color,#111));border-radius:14px;box-shadow:var(--mac-win-shadow,0 10px 30px rgba(0,0,0,.2));display:flex;flex-direction:column;overflow:hidden;">' +
           '<div style="padding:12px 16px;border-bottom:1px solid var(--mac-sep,rgba(0,0,0,.1));display:flex;align-items:center;justify-content:space-between;">' +
-            '<div class="fdm-title" style="font-weight:600"></div>' +
-            '<button type="button" class="fdm-close" style="border:none;background:transparent;font-size:20px;line-height:1;cursor:pointer;color:inherit">×</button>' +
+            '<div class="fdm-title" id="fullDataModalTitle" style="font-weight:600"></div>' +
+            '<button type="button" class="fdm-close" aria-label="Закрыть" title="Закрыть (Esc)" style="border:none;background:transparent;font-size:20px;line-height:1;cursor:pointer;color:inherit">×</button>' +
           '</div>' +
           '<div style="padding:16px;overflow:auto"><pre style="white-space:pre-wrap;word-wrap:break-word;font-family:monospace;margin:0"></pre></div>' +
         '</div>' +
@@ -235,8 +255,11 @@
     modal.querySelector('.fdm-title').textContent = title;
     modal.querySelector('pre').textContent = value;
     modal.addEventListener('click', function (e) {
-      if (e.target.classList.contains('fdm-backdrop') || e.target.classList.contains('fdm-close')) modal.remove();
+      if (e.target.classList.contains('fdm-backdrop') || e.target.classList.contains('fdm-close')) close();
     });
+    // В фазе перехвата: Esc не должен заодно закрыть что-то под окном
+    document.addEventListener('keydown', onKey, true);
+    modal.querySelector('.fdm-close').focus({ preventScroll: true });
   }
 
   async function onClippedClick(el) {
