@@ -64,8 +64,16 @@
   padding: 3px 10px; border-radius: 999px; color: var(--mac-ink);
   background: var(--mac-fill-2); border: 0; max-width: 100%; overflow-wrap: anywhere;
 }
-/* Точка статуса — акцент: единственный цвет в шапке аккаунта */
-.av-status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--mac-accent); flex: none; }
+/* Точка статуса — цветом самого статуса, тем же, что в колонке главной: --c
+   ставит view.php через SidebarModel::colorFor(). До 06.12.2026 точка была
+   акцентом у любого статуса, и «ban» выглядел так же, как «sold». Акцент
+   остался запасным — если разметка придёт без --c. Размер и ореол — как у
+   точки в колонке (.sb-dot в core-mac.css), чтобы цвет узнавался. */
+.av-status::before {
+  content: ''; width: 8px; height: 8px; border-radius: 50%; flex: none;
+  background: var(--c, var(--mac-accent));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--c, var(--mac-accent)) 22%, transparent);
+}
 /* Ссылки — цветом текста с тонкой чертой; при наведении черта акцентом */
 .av-meta a, .av-value a, .av-table a {
   color: var(--mac-ink); text-decoration: underline; text-decoration-color: var(--mac-sep-2);

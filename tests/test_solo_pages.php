@@ -217,6 +217,40 @@ require_once $ROOT . '/includes/AssetBundles.php';
 check('solo-pages.css не входит в бандл главной (ей он не нужен)',
     !in_array('assets/css/solo-pages.css', AssetBundles::files('core.css'), true));
 
+echo "── 1а. Цвет статуса на странице аккаунта — как в колонке главной\n";
+// На главной у каждого статуса свой постоянный цвет точки
+// (SidebarModel::colorFor). На странице аккаунта до 06.12.2026 точка была
+// акцентом у любого статуса: «ban» и «sold» выглядели одинаково. Цвет берётся
+// той же функцией — другой расчёт рано или поздно разошёлся бы с колонкой.
+require_once $ROOT . '/includes/SidebarModel.php';
+check('view.php: точка статуса получает цвет той же функцией, что колонка главной',
+    (bool)preg_match(
+        '~class="av-status"[^>]*style="--c: var\(--st-<\?= e\(SidebarModel::colorFor\(\$head\[\'status\'\]\)\) \?>\)"~',
+        src('view.php')
+    ));
+$avCss   = cssCode(src('assets/css/account-view.css'));
+$dotRule = preg_match('~\.av-status::before\s*\{([^}]*)\}~', $avCss, $mDot) ? $mDot[1] : '';
+check('account-view.css: точка красится цветом статуса, акцент — только запасной',
+    (bool)preg_match('~background:\s*var\(--c,\s*var\(--mac-accent\)\)~', $dotRule), trim($dotRule));
+// Имя цвета без токена дало бы прозрачную точку: запасной вариант var() не
+// срабатывает, когда --c задана, но ссылается на несуществующий токен.
+$stNames = array('gray' => true);
+foreach (SidebarModel::KEYWORD_COLORS as $pair) {
+    $stNames[$pair[1]] = true;
+}
+foreach (SidebarModel::HASH_PALETTE as $stName) {
+    $stNames[$stName] = true;
+}
+$macRaw    = src('assets/css/core-mac.css');
+$stMissing = array();
+foreach (array_keys($stNames) as $stName) {
+    if (preg_match_all('~--st-' . preg_quote($stName, '~') . '\s*:~', $macRaw) < 2) {
+        $stMissing[] = $stName;
+    }
+}
+check('у каждого цвета статуса есть токен --st-* и в светлой, и в тёмной теме',
+    $stMissing === array(), implode(', ', $stMissing));
+
 foreach ($pages as $page => $cfg) {
     echo "── $page\n";
     $html = src($page);
