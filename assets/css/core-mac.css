@@ -1275,6 +1275,63 @@ html.mac-ui .sb-list.is-drop {
 html.mac-ui .sb-list.is-drop { border-radius: 10px; }
 html.mac-ui .sb-row.is-dragging { opacity: .45; }
 
+/* Значок и цвет папки (с 06.12.2026, «чтобы визуально было легче их
+   распознавать»). Метка data-fcolor ставится на папку (sidebar.php,
+   sidebar-folders.js), на значок в меню и в окне выбора; цвет — только токен
+   палитры --st-*, поэтому тёмная тема и смена палитры подхватываются сами.
+   Значок цветной папки — её цветом и слегка залит им: тонкая линия
+   песочного или серого на светлом стекле читается хуже, чем пятно.
+   Линия слева от открытой папки — тоже её цветом: видно, чьи это статусы. */
+html.mac-ui [data-fcolor="red"] { --fc: var(--st-red); }
+html.mac-ui [data-fcolor="rose"] { --fc: var(--st-rose); }
+html.mac-ui [data-fcolor="copper"] { --fc: var(--st-copper); }
+html.mac-ui [data-fcolor="amber"] { --fc: var(--st-amber); }
+html.mac-ui [data-fcolor="sand"] { --fc: var(--st-sand); }
+html.mac-ui [data-fcolor="umber"] { --fc: var(--st-umber); }
+html.mac-ui [data-fcolor="stone"] { --fc: var(--st-stone); }
+html.mac-ui [data-fcolor="ink"] { --fc: var(--st-ink); }
+/* Линия значка в светлой теме — на треть графитом: чистые жёлтый,
+   песочный, серый, розовый, оранжевый и красный на светлом стекле давали
+   1,74–2,90:1 при норме 3 для значков (замер по худшему пикселю под
+   значком на стенде, 06.12.2026); с примесью — от 3,19 (жёлтый). В тёмной
+   теме токены и так от 4,64 — там без примеси. */
+html.mac-ui { --fc-line: 66%; }
+html.mac-ui[data-bs-theme="dark"] { --fc-line: 100%; }
+/* Сильнее, чем «выбранный пункт — значок акцентом» и has-current: у
+   цветной папки цвет — её примета, он не должен пропадать при выборе */
+html.mac-ui .sb-folder[data-fcolor] > .sb-fold .sb-fold-i,
+html.mac-ui .sb-menu-i[data-fcolor],
+html.mac-ui .sb-look-pi[data-fcolor],
+html.mac-ui .sb-look-icons[data-fcolor] .sb-i {
+  color: color-mix(in srgb, var(--fc) var(--fc-line), var(--mac-ink));
+  fill: color-mix(in srgb, var(--fc) 34%, transparent);
+}
+html.mac-ui .sb-folder[data-fcolor] > .sb-fold-body::before {
+  width: 2px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--fc) 60%, transparent);
+}
+/* У цветной папки значок не перекрашивается в акцент, поэтому «внутри
+   свёрнутой папки выбран статус» показывает точка акцента у числа */
+html.mac-ui .sb-folder[data-fcolor] > .sb-fold.has-current .sb-fold-count::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 6px 1px 0;
+  border-radius: 50%;
+  background: var(--mac-accent);
+  vertical-align: middle;
+}
+/* Сменили значок или цвет — значок коротко «вспыхивает» на месте.
+   CSS-анимацию гасят «меньше движения» и лёгкий режим (core-base.css). */
+@keyframes sb-look-pop {
+  0% { transform: scale(.55); opacity: .4; }
+  60% { transform: scale(1.14); opacity: 1; }
+  100% { transform: none; }
+}
+html.mac-ui .sb-fold-i.is-restyled { animation: sb-look-pop .38s var(--mac-ease-ios) both; }
+
 /* Меню папок — живёт в <body> (как список status-picker.js): внутри колонки
    его обрезала бы прокрутка, а стекло колонки сделало бы его рамкой отсчёта */
 html.mac-ui .sb-menu {
@@ -1315,6 +1372,10 @@ html.mac-ui .sb-menu-item.is-danger:not(:disabled):hover,
 html.mac-ui .sb-menu-item.is-danger:focus-visible { background: var(--mac-danger); color: var(--mac-danger-ink); }
 html.mac-ui .sb-menu-item:disabled { color: var(--mac-ink-3); cursor: default; }
 html.mac-ui .sb-menu-check { width: 14px; flex: none; font-weight: 700; }
+/* Значок папки в «Переложить в папку…» — тот же, что в колонке */
+html.mac-ui .sb-menu-i { width: 16px; height: 16px; color: var(--mac-ink-2); }
+html.mac-ui .sb-menu-item:not(:disabled):hover .sb-menu-i,
+html.mac-ui .sb-menu-item:focus-visible .sb-menu-i { color: inherit; fill: none; }
 html.mac-ui .sb-menu-item[aria-checked="true"] .sb-menu-check::before { content: "\2713"; }
 html.mac-ui .sb-menu-sep { height: 1px; margin: 5px 8px; background: var(--mac-sep-2); }
 @media (pointer: coarse) {
@@ -1352,6 +1413,106 @@ html.mac-ui .sb-suggest-name { font-weight: 600; }
 html.mac-ui .sb-suggest-into { display: block; padding-top: 4px; font-weight: 600; }
 html.mac-ui .sb-suggest-statuses { margin: 4px 0 0; font-size: 12.5px; color: var(--mac-ink-2); overflow-wrap: anywhere; }
 html.mac-ui .sb-suggest-err { margin: 4px 0 0; font-size: 12.5px; color: var(--mac-danger); }
+
+/* «Значок и цвет» папки — окно на основе app-dialog (sidebar-folders.js).
+   Сверху — папка так, как она встанет в колонку; ниже две группы
+   радиокнопок. Сами кнопки спрятаны, но в фокусе и в порядке Tab: стрелки
+   внутри группы и Tab между группами работают как у обычных радиокнопок. */
+@media (min-width: 576px) {
+  html.mac-ui .sb-look { width: min(460px, calc(100vw - 32px)); }
+}
+html.mac-ui .sb-look-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  margin: 4px 0 2px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: var(--mac-fill-2);
+  font-size: 14px;
+  color: var(--mac-ink);
+}
+html.mac-ui .sb-look-preview .sb-i { width: 18px; height: 18px; }
+/* Серый — только у папки без цвета: иначе это правило (той же силы, ниже по
+   файлу) перебивало цвет папки в окне — на снимке стенда значок оставался
+   серым при выбранном красном */
+html.mac-ui .sb-look-preview .sb-i:not([data-fcolor]) { color: var(--mac-ink-2); }
+html.mac-ui .sb-look-preview .sb-name { font-weight: 560; }
+html.mac-ui .sb-look-set { min-width: 0; margin: 14px 0 0; padding: 0; border: 0; }
+/* Bootstrap даёт legend float и крупный шрифт */
+html.mac-ui .sb-look-set > legend {
+  float: none;
+  width: auto;
+  margin: 0 0 6px;
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--mac-ink-2);
+}
+/* Девять цветов одним рядом и 27 значков тремя рядами — по одним столбцам */
+html.mac-ui .sb-look-colors,
+html.mac-ui .sb-look-icons {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 4px;
+}
+html.mac-ui .sb-look-in {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+html.mac-ui .sb-look-opt {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 40px;
+  border-radius: 10px;
+  color: var(--mac-ink-2);
+  cursor: pointer;
+  transition: background .15s, box-shadow .15s;
+}
+html.mac-ui .sb-look-opt .sb-i { width: 20px; height: 20px; }
+html.mac-ui .sb-look-opt:hover { background: var(--mac-fill-2); }
+html.mac-ui .sb-look-icons .sb-look-in:checked + .sb-look-opt {
+  background: var(--mac-accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--mac-accent);
+}
+html.mac-ui .sb-look-in:focus-visible + .sb-look-opt { outline: 2px solid var(--mac-accent); outline-offset: 2px; }
+html.mac-ui .sb-look-sw {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--fc);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mac-ink) 14%, transparent);
+  transition: box-shadow .15s;
+}
+/* Выбранный цвет — кольцо акцента вокруг кружка, с просветом цвета окна */
+html.mac-ui .sb-look-colors .sb-look-in:checked + .sb-look-opt .sb-look-sw {
+  box-shadow: 0 0 0 2px var(--mac-win), 0 0 0 3.5px var(--mac-accent);
+}
+/* «Без цвета» — пустой кружок, перечёркнутый */
+html.mac-ui .sb-look-sw--none {
+  background: linear-gradient(135deg, transparent calc(50% - .75px), var(--mac-ink-3) calc(50% - .75px), var(--mac-ink-3) calc(50% + .75px), transparent calc(50% + .75px));
+  box-shadow: inset 0 0 0 1.5px var(--mac-ink-3);
+}
+html.mac-ui .sb-look-colors .sb-look-in:checked + .sb-look-opt .sb-look-sw--none {
+  box-shadow: inset 0 0 0 1.5px var(--mac-ink-3), 0 0 0 2px var(--mac-win), 0 0 0 3.5px var(--mac-accent);
+}
+@media (pointer: coarse) {
+  html.mac-ui .sb-look-opt { height: 44px; }
+}
+/* Телефон: девять в ряд не помещаются под палец (44px) — цвета 5 + 4,
+   значки по семь (ячейка растягивается до ~44px; с 44px в минимуме на
+   экране 375px влезало только шесть — пять рядов вместо четырёх) */
+@media (max-width: 575.98px) {
+  html.mac-ui .sb-look-colors { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  html.mac-ui .sb-look-icons { grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); }
+}
 
 html.mac-ui .sb-foot {
   display: flex;
@@ -2349,6 +2510,8 @@ html.mac-ui .find-list__group.is-warning .find-list__group-title { color: var(--
   html.mac-ui .sb-mag i,
   html.mac-ui .sb-seg-thumb,
   html.mac-ui .sb-fold-chev .sb-i { transition: none; }
+  html.mac-ui .sb-fold-i.is-restyled { animation: none; }
+  html.mac-ui .sb-look-opt { transition: none; }
   html.mac-ui .sb-item:active,
   html.mac-ui input[type="checkbox"]:active { transform: none; }
   html.mac-ui input[type="checkbox"] { transition: none; }

@@ -116,6 +116,19 @@ try {
 ok('по битой строке пишется только с версией 0', $conflictBroken !== null
     && StatusFoldersStore::save($mysqli, 'accounts_2', [], 0)['version'] === 1);
 
+echo "── Значок и цвет папки (с 06.12.2026)\n";
+$looked = StatusFolders::normalize([
+    ['id' => 'tel', 'name' => 'Регистрация телефоны', 'statuses' => ['a', 'b'], 'icon' => 'phone', 'color' => 'rose'],
+    ['id' => 'pl', 'name' => 'Обычная', 'statuses' => ['c']],
+]);
+$v = StatusFoldersStore::load($mysqli, 'accounts')['version'];
+StatusFoldersStore::save($mysqli, 'accounts', $looked, $v);
+$back = StatusFoldersStore::load($mysqli, 'accounts');
+ok('значок и цвет пережили запись в базу и чтение', $back['folders'] === $looked
+    && $back['folders'][0]['icon'] === 'phone' && $back['folders'][0]['color'] === 'rose', json_encode($back, JSON_UNESCAPED_UNICODE));
+ok('у обычной папки в базе нет лишних ключей',
+    strpos((string)scalar($mysqli, "SELECT setting_value FROM user_settings WHERE setting_type = 'status_folders:accounts'"), '"id":"pl","name":"Обычная","statuses":["c"]}') !== false);
+
 echo "── Без подключения\n";
 ok('load без базы — пусто, не исключение', StatusFoldersStore::load(null, 'accounts') === ['version' => 0, 'folders' => []]);
 

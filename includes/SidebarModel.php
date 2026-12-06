@@ -134,11 +134,16 @@ class SidebarModel
      * общие: tests/fixtures/status_folders_layout.json.
      *
      * @param array $rows    строки statusRows()['rows'] (name, count, …), уже по алфавиту
-     * @param array $folders папки [{id, name, statuses[]}] (StatusFoldersStore::load)
+     * Значок и цвет папки (icon, color) проходят как есть, если похожи на
+     * ключ ([a-z]{1,16}), иначе null; есть ли такой ключ в списке, решает
+     * StatusFolders::normalize() при сохранении и разметка при показе.
+     *
+     * @param array $folders папки [{id, name, statuses[], icon?, color?}] (StatusFoldersStore::load)
      * @param array $openIds id раскрытых папок (cookie браузера), SMALL_ID — «Мелкие»
      * @param bool  $small   собирать ли «Мелкие»
      * @return array{
-     *   folders: array<int, array{id: string, name: string, statuses: string[], rows: array, count: int, open: bool}>,
+     *   folders: array<int, array{id: string, name: string, statuses: string[], rows: array, count: int, open: bool,
+     *                             icon: string|null, color: string|null}>,
      *   loose: array,
      *   small: array{id: string, name: string, rows: array, count: int, open: bool}|null
      * }
@@ -164,7 +169,11 @@ class SidebarModel
                     $stored[] = (string)$st;
                 }
             }
-            $out[] = ['id' => $f['id'], 'name' => $f['name'], 'statuses' => $stored, 'rows' => [], 'count' => 0, 'open' => isset($open[$f['id']])];
+            $out[] = [
+                'id' => $f['id'], 'name' => $f['name'], 'statuses' => $stored, 'rows' => [], 'count' => 0,
+                'open' => isset($open[$f['id']]),
+                'icon' => self::lookKey($f, 'icon'), 'color' => self::lookKey($f, 'color'),
+            ];
         }
         $loose = [];
         $tiny = [];
@@ -194,6 +203,12 @@ class SidebarModel
             }));
         }
         return ['folders' => $out, 'loose' => $loose, 'small' => $smallGroup];
+    }
+
+    /** Ключ оформления папки (icon/color) правильного вида или null — как copy() в status-folders.js. */
+    private static function lookKey(array $f, string $field)
+    {
+        return isset($f[$field]) && is_string($f[$field]) && preg_match('~^[a-z]{1,16}$~', $f[$field]) === 1 ? $f[$field] : null;
     }
 
     /**

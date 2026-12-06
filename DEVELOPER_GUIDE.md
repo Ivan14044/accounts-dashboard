@@ -281,6 +281,21 @@ $rows = Database::getInstance()->prepare("SELECT * FROM accounts WHERE status = 
     (`initSelects()` из `dashboard-main.js`). Своя карточка на папку хранит
     `filters.status_folder = {id, name}` и снимок статусов; считает и
     фильтрует по `DashboardStatusFolders.cardStatuses()`.
+    **Значок и цвет папки** (с 06.12.2026): необязательные `icon`/`color` у
+    папки — ключи из `StatusFolders::ICONS` (27 шт., рисунки
+    `<symbol id="sb-fi-<ключ>">` в `sidebar.php`) и `StatusFolders::COLORS`
+    (8 токенов палитры `--st-*`). Обычная папка — без этих ключей; чужой
+    ключ `normalize()` молча отбрасывает (папку не роняет). Списки с
+    подписями сервер кладёт в `script#sbFoldersData` (`icons`, `colors` —
+    пары `[ключ, подпись]`), браузер берёт их через
+    `DashboardStatusFolders.looks()`. На папке — метка `data-fcolor`, цвет
+    даёт `core-mac.css` (`[data-fcolor="red"] { --fc: var(--st-red) }`);
+    в светлой теме линия значка на треть графитом (`--fc-line`), иначе
+    жёлтый и песочный не дотягивали до 3:1. Окно — `openLook()` в
+    `sidebar-folders.js`, правка — `logic.setLook()`. Новый значок: ключ в
+    `ICONS` + `<symbol>` в `sidebar.php` (без символа упадёт
+    `test_sidebar_markup.php`); новый цвет — только токен `--st-*` в обеих
+    темах.
   - **Движение строк колонки** (с 06.12.2026) — `sidebar-motion.js`, приём
     FLIP: перерисовка остаётся прежней и мгновенной, а
     `DashboardSidebarMotion.around(root, fn)` меряет части колонки до и после

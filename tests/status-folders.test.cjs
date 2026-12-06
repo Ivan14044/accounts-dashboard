@@ -192,3 +192,78 @@ test('карточка на папку: какая папка отмечена �
   assert.equal(l.folderMatching(['farm_1'], f, ['farm_1', 'king']), 'farm');
   assert.equal(l.folderMatching(['farm_1'], f, ['farm_1', 'farm_2']), null);
 });
+
+// ── Значок и цвет папки (с 06.12.2026) ─────────────────────────────────────
+// Владелец: «чтобы можно было какие-то им давать иконки, также чтобы цвета
+// можно было менять этих папок». Значок и цвет едут вместе с папкой: любая
+// правка папок (переложить статус, переименовать, сдвинуть) их не теряет.
+
+test('оформление: те же случаи раскладки, что у сервера', () => {
+  const l = logic();
+  assert.ok(Array.isArray(fx.looks) && fx.looks.length, 'общие случаи есть');
+  for (const c of fx.looks) {
+    const rows = c.rows.map(([name, count]) => ({ name, count }));
+    const got = l.layout(rows, c.folders, [], false);
+    assert.deepEqual(plain(got.folders.map((f) => ({ id: f.id, icon: f.icon, color: f.color }))), c.want, c.name);
+  }
+});
+
+test('оформление переживает любые правки папок', () => {
+  const l = logic();
+  const base = [
+    { id: 'a', name: 'A', statuses: ['x'], icon: 'phone', color: 'red' },
+    { id: 'b', name: 'B', statuses: ['y'] },
+  ];
+  const keep = (list) => plain(list).map((f) => [f.id, f.icon, f.color]);
+  const want = [['a', 'phone', 'red'], ['b', undefined, undefined]];
+  assert.deepEqual(keep(l.moveStatuses(base, ['y'], 'a')), want, 'переложить статус');
+  assert.deepEqual(keep(l.renameFolder(base, 'a', 'Телефоны')), want, 'переименовать');
+  assert.deepEqual(keep(l.moveFolder(base, 'b', -1)).reverse(), want, 'сдвинуть');
+  assert.deepEqual(keep(l.addFolder(base, 'C', [], 'c').folders).slice(0, 2), want, 'новая папка рядом');
+  assert.deepEqual(keep(l.applySuggestion(base, [{ name: 'A', statuses: ['z'] }])), want, 'предложение в существующую');
+  assert.deepEqual(plain(base[1]), { id: 'b', name: 'B', statuses: ['y'] }, 'папка без оформления — прежнего вида');
+});
+
+test('копия папок: значок и цвет только правильного вида', () => {
+  const l = logic();
+  const got = plain(l.moveStatuses([
+    { id: 'a', name: 'A', statuses: [], icon: 'Phone', color: '#0f0' },
+    { id: 'b', name: 'B', statuses: [], icon: 7, color: ['red'] },
+    { id: 'c', name: 'C', statuses: [], icon: '<svg>', color: 'red' },
+  ], [], null));
+  assert.deepEqual(got[0], { id: 'a', name: 'A', statuses: [] });
+  assert.deepEqual(got[1], { id: 'b', name: 'B', statuses: [] });
+  assert.deepEqual(got[2], { id: 'c', name: 'C', statuses: [], color: 'red' });
+});
+
+test('задать оформление: свой значок и цвет, обычные — без ключей', () => {
+  const l = logic();
+  const base = [{ id: 'a', name: 'A', statuses: [] }, { id: 'b', name: 'B', statuses: [], icon: 'star', color: 'amber' }];
+  assert.deepEqual(plain(l.setLook(base, 'a', { icon: 'phone', color: 'red' }))[0],
+    { id: 'a', name: 'A', statuses: [], icon: 'phone', color: 'red' });
+  assert.deepEqual(plain(l.setLook(base, 'b', { icon: 'folder', color: '' }))[1],
+    { id: 'b', name: 'B', statuses: [] }, '«папка» и «без цвета» снимают оформление');
+  assert.deepEqual(plain(l.setLook(base, 'b', { color: 'rose' }))[1],
+    { id: 'b', name: 'B', statuses: [], icon: 'star', color: 'rose' }, 'не названное — не трогаем');
+  assert.deepEqual(plain(l.setLook(base, 'zzz', { icon: 'phone' })), plain(base), 'нет такой папки — без изменений');
+  assert.deepEqual(plain(base[0]), { id: 'a', name: 'A', statuses: [] }, 'исходный список не меняется');
+});
+
+test('адрес значка и списки оформления со страницы', () => {
+  const l = logic();
+  const looks = l.looksFrom({
+    icons: [['folder', 'Папка'], ['phone', 'Телефон'], ['BAD', 'x'], ['star'], 'junk'],
+    colors: [['red', 'Красный'], ['rose', ''], null],
+  });
+  assert.deepEqual(plain(looks), {
+    icons: [{ key: 'folder', label: 'Папка' }, { key: 'phone', label: 'Телефон' }],
+    colors: [{ key: 'red', label: 'Красный' }],
+  });
+  assert.deepEqual(plain(l.looksFrom(null)), { icons: [], colors: [] });
+  assert.equal(l.iconHref('phone', looks), '#sb-fi-phone');
+  assert.equal(l.iconHref('folder', looks), '#sb-i-folder');
+  assert.equal(l.iconHref('star', looks), '#sb-i-folder', 'нет в списке страницы — обычная папка');
+  assert.equal(l.iconHref(null, looks), '#sb-i-folder');
+  assert.equal(l.colorOf('red', looks), 'red');
+  assert.equal(l.colorOf('green', looks), null);
+});

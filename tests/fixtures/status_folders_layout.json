@@ -78,6 +78,22 @@
       }
     }
   ],
+  "looks": [
+    {
+      "name": "значок и цвет папки проходят в раскладку; кривые — пусто",
+      "rows": [["a", 3], ["b", 4], ["c", 5]],
+      "folders": [
+        {"id": "x", "name": "X", "statuses": ["a"], "icon": "phone", "color": "red"},
+        {"id": "y", "name": "Y", "statuses": ["b"]},
+        {"id": "z", "name": "Z", "statuses": ["c"], "icon": "Phone!", "color": 7}
+      ],
+      "want": [
+        {"id": "x", "icon": "phone", "color": "red"},
+        {"id": "y", "icon": null, "color": null},
+        {"id": "z", "icon": null, "color": null}
+      ]
+    }
+  ],
   "title": {
     "groups": [
       {"name": "Фермы", "statuses": ["farm_1", "farm_2", "farm_old"]},
