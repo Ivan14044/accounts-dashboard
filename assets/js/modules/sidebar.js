@@ -6,6 +6,11 @@
  *   - щелчок по статусу = «только этот статус» через тот же список статусов
  *     фильтра (DashboardStatusFilter.selectOnlyStatus): одно состояние
  *     фильтра на странице, а не два, которые могут разойтись;
+ *   - повторный щелчок по статусу или папке, когда выбрано ровно это,
+ *     снимает выбор — то же, что «Аккаунты» (с 06.12.2026, clickIntent);
+ *     статус, выбранный в списке «Статус» вместе с другими, по щелчку
+ *     по-прежнему становится единственным; второй щелчок двойного выбор
+ *     не снимает;
  *   - «Аккаунты» снимает фильтр по статусу (остальные фильтры не трогает);
  *   - подсветка выбранного статуса — по адресу страницы после каждого
  *     обновления таблицы, а не по щелчку: фильтр могли сменить и в списке;
@@ -97,6 +102,41 @@
     (statuses || []).forEach(function (s) { selected[String(s)] = true; });
     if (empty) selected[''] = true;
     return { all: !Object.keys(selected).length, selected: selected };
+  }
+
+  /**
+   * Что делает щелчок по строке колонки (с 06.12.2026, просьба владельца:
+   * «если я ещё раз нажму на этот статус, то чтобы этот статус убрался»).
+   *
+   * Снимает выбор (вернуть «Все аккаунты»), только если выбрано РОВНО то,
+   * что щелчок и так выбрал бы, — тогда «выбрать» ничего бы не поменяло.
+   * Во всех остальных случаях — «выбрать только это», как было: статус,
+   * отмеченный в списке «Статус» вместе с другими, по щелчку становится
+   * единственным, а не пропадает из выбора.
+   *
+   * Второй щелчок двойного (detail ≥ 2) только что сделанный выбор не
+   * снимает: двойной щелчок по привычке не должен сбрасывать фильтр. С
+   * клавиатуры (Enter/пробел) detail = 0 — работает как одиночный.
+   *
+   * @param {Object<string, boolean>} selected activeFrom().selected
+   * @param {string[]} target что выбирает щелчок: [статус] ('' — «Без
+   *        статуса») или живые статусы папки
+   * @param {number} [detail] MouseEvent.detail
+   * @param {boolean} [shownCurrent] папка уже подсвечена как выбранная
+   *        целиком (markFolders: опустевший статус папки может быть не выбран)
+   * @return {'select'|'clear'|'none'}
+   */
+  function clickIntent(selected, target, detail, shownCurrent) {
+    var same = shownCurrent === true;
+    if (!same && selected && typeof selected === 'object' && Array.isArray(target) && target.length) {
+      var want = {};
+      target.forEach(function (s) { want[String(s)] = true; });
+      var have = Object.keys(selected).filter(function (k) { return selected[k]; });
+      same = have.length === Object.keys(want).length &&
+        have.every(function (k) { return want[k] === true; });
+    }
+    if (!same) return 'select';
+    return Number(detail) >= 2 ? 'none' : 'clear';
   }
 
   /**
@@ -348,14 +388,11 @@
   function markFolders() {
     var st = urlState();
     var by = lastByStatus || countsFromDom();
-    var names = Object.keys(st.selected);
     folderItems().forEach(function (li) {
       var b = foldBtn(li);
       if (!b) return;
       var members = membersOf(li);
-      var name = li.querySelector('.sb-fold .sb-name');
-      var whole = !st.selected[''] && names.length >= 2 &&
-        isWholeGroup(st.selected, { name: name ? name.textContent : '', statuses: members }, by);
+      var whole = isFolderWhole(li, st, by);
       var holds = members.some(function (m) { return !!st.selected[m]; });
       if (whole) b.setAttribute('aria-current', 'true');
       else b.removeAttribute('aria-current');
@@ -364,12 +401,26 @@
   }
 
   /**
+   * Выбрана ли папка целиком (подсветка aria-current): от двух статусов, все
+   * из неё и все её статусы, что есть в таблице. Как isWholeGroup на сервере.
+   * @param {Element} li .sb-folder
+   * @param {{selected: Object<string, boolean>}} st urlState()
+   * @param {Object<string, number>} by числа статусов
+   */
+  function isFolderWhole(li, st, by) {
+    var name = li.querySelector('.sb-fold .sb-name');
+    return !st.selected[''] && Object.keys(st.selected).length >= 2 &&
+      isWholeGroup(st.selected, { name: name ? name.textContent : '', statuses: membersOf(li) }, by);
+  }
+
+  /**
    * Щелчок по строке папки.
    * @param {Element} btn .sb-fold
    * @param {boolean} chevOnly щёлкнули по стрелке — только раскрыть/свернуть
-   * @return {boolean} true — уходим на другую страницу
+   * @param {number} [detail] MouseEvent.detail — см. clickIntent()
+   * @return {boolean} true — уходим на другую страницу или таблицу не трогали
    */
-  function onFolderClick(btn, chevOnly) {
+  function onFolderClick(btn, chevOnly, detail) {
     var li = btn.closest('.sb-folder');
     if (!li) return false;
     var members = membersOf(li);
@@ -382,6 +433,12 @@
       window.location.href = homeHref(all ? all.getAttribute('href') : '', members);
       return true;
     }
+    var st = urlState();
+    var intent = clickIntent(st.selected, members, detail, isFolderWhole(li, st, lastByStatus || countsFromDom()));
+    if (intent === 'none') return true;
+    // Папка выбрана целиком — второй щелчок снимает выбор; раскрыта она или
+    // нет, не меняем (за это отвечает стрелка)
+    if (intent === 'clear') return clearFromSidebar();
     setOpen(li, true);
     statusButtons().forEach(function (b) { b.removeAttribute('aria-current'); });
     folderItems().forEach(function (other) { var ob = foldBtn(other); if (ob) ob.removeAttribute('aria-current'); });
@@ -471,9 +528,13 @@
   }
 
   /**
+   * Щелчок по статусу: выбрать только его, а если выбран ровно он — снять
+   * выбор (clickIntent).
+   * @param {Element} btn .sb-status
+   * @param {number} [detail] MouseEvent.detail — см. clickIntent()
    * @return {boolean} true — уходим на другую страницу (таблицу показывать не надо)
    */
-  function onStatusClick(btn) {
+  function onStatusClick(btn, detail) {
     var status = btn.getAttribute('data-status') || '';
     var f = filter();
     var all = document.getElementById('sbAll');
@@ -482,6 +543,9 @@
       window.location.href = homeHref(all ? all.getAttribute('href') : '', status);
       return true;
     }
+    var intent = clickIntent(urlState().selected, [status], detail);
+    if (intent === 'none') return true;
+    if (intent === 'clear') return clearFromSidebar();
     // Сразу подсвечиваем — таблица ещё грузится, а щелчок должен быть виден
     statusButtons().forEach(function (b) {
       if ((b.getAttribute('data-status') || '') === status) b.setAttribute('aria-current', 'true');
@@ -502,15 +566,43 @@
     return true;
   }
 
+  /** Сразу подсветить «Аккаунты» и погасить статусы и папки — таблица ещё грузится. */
+  function markAllCurrent() {
+    statusButtons().forEach(function (b) { b.removeAttribute('aria-current'); });
+    folderItems().forEach(function (li) { var b = foldBtn(li); if (b) { b.removeAttribute('aria-current'); b.classList.remove('has-current'); } });
+    var all = document.getElementById('sbAll');
+    if (all) all.setAttribute('aria-current', 'page');
+  }
+
+  /**
+   * Снять выбор статуса повторным щелчком — то же, что «Аккаунты»: фильтр
+   * по статусу снимается, поиск и остальные фильтры остаются (clearStatuses
+   * собирает адрес из формы фильтров, как «Очистить» в списке «Статус»).
+   * @return {boolean} true — уходим на другую страницу
+   */
+  function clearFromSidebar() {
+    var f = filter();
+    markAllCurrent();
+    if (f && typeof f.clearStatuses === 'function' && document.getElementById('statusDropdown')) {
+      f.clearStatuses();
+      return false;
+    }
+    // Списка статусов нет — обычный переход без статуса
+    var params = new URLSearchParams(window.location.search);
+    Array.from(params.keys()).forEach(function (k) {
+      if (k === 'status' || k === 'empty_status' || k === 'page' || /^status\[\d*\]$/.test(k)) params.delete(k);
+    });
+    window.location.search = params.toString();
+    return true;
+  }
+
   function onAllClick(e) {
     var f = filter();
     if (!isHome()) return; // избранное, корзина — обычная ссылка на главную
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return; // новая вкладка — как ссылка
     if (!f || typeof f.clearStatuses !== 'function' || !document.getElementById('statusDropdown')) return;
     e.preventDefault();
-    statusButtons().forEach(function (b) { b.removeAttribute('aria-current'); });
-    folderItems().forEach(function (li) { var b = foldBtn(li); if (b) { b.removeAttribute('aria-current'); b.classList.remove('has-current'); } });
-    e.currentTarget.setAttribute('aria-current', 'page');
+    markAllCurrent();
     f.clearStatuses();
     closeDrawerAndRevealTable();
   }
@@ -910,9 +1002,9 @@
         return;
       }
       var fold = e.target.closest('.sb-fold');
-      if (fold) { if (!onFolderClick(fold, !!e.target.closest('.sb-fold-chev'))) closeDrawerAndRevealTable(); return; }
+      if (fold) { if (!onFolderClick(fold, !!e.target.closest('.sb-fold-chev'), e.detail)) closeDrawerAndRevealTable(); return; }
       var st = e.target.closest('.sb-status');
-      if (st) { if (!onStatusClick(st)) closeDrawerAndRevealTable(); return; }
+      if (st) { if (!onStatusClick(st, e.detail)) closeDrawerAndRevealTable(); return; }
       var mode = e.target.closest('.sb-seg [data-theme-mode]');
       if (mode && window.DashboardTheme) window.DashboardTheme.setMode(mode.getAttribute('data-theme-mode'));
     });
@@ -952,6 +1044,6 @@
     setFolderOpen: setFolderOpen,
     openDrawer: openDrawer,
     closeDrawer: closeDrawer,
-    logic: { shares: shares, activeFrom: activeFrom, formatCount: formatCount, formatDelta: formatDelta, viewTitle: viewTitle, countCaption: countCaption, homeHref: homeHref }
+    logic: { shares: shares, activeFrom: activeFrom, clickIntent: clickIntent, formatCount: formatCount, formatDelta: formatDelta, viewTitle: viewTitle, countCaption: countCaption, homeHref: homeHref }
   };
 })();
