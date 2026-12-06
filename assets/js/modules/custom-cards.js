@@ -13,7 +13,11 @@
  *   getElementById, getSel — из dashboard-init.js;
  *   logger, showToast, DashboardConfig — из core/logger.js и init-script;
  *   updateStatValue, loadStatLabels — из dashboard-init.js;
- *   bootstrap.Modal — из вендора.
+ *   bootstrap.Modal — из вендора;
+ *   DashboardStatusFolders — из modules/status-folders.js, необязательно:
+ *   карточка на папку (filters.status_folder = {id, name}, с 06.12.2026)
+ *   считает и фильтрует по ТЕКУЩИМ статусам папки, без модуля — по снимку
+ *   в filters.status.
  *
  * Ключи localStorage берутся из modules/constants.js (window.LS_KEY_*). Своих
  * копий здесь нет — раньше были, и это была мина: разъедутся значения, и
@@ -209,7 +213,9 @@
       const filters = c.filters || {};
       const filterDesc = [];
     
-      if (filters.status && Array.isArray(filters.status) && filters.status.length > 0) {
+      if (filters.status_folder && filters.status_folder.name) {
+        filterDesc.push(`Папка «${escText(filters.status_folder.name)}»`);
+      } else if (filters.status && Array.isArray(filters.status) && filters.status.length > 0) {
         filterDesc.push(`Статусы: ${filters.status.length}`);
       }
       if (filters.has_email) filterDesc.push('Email');
@@ -324,6 +330,12 @@
         <div class="stat-value">0</div>
         <div class="stat-trend"><small class="text-muted">${c.targetStatus ? `→ ${c.targetStatus}` : 'Кастомные условия'}</small></div>
       `;
+      // Карточка на папку без целевого статуса — подпись «Папка «…»»
+      // (textContent: имя папки — общие данные панели)
+      if (!c.targetStatus && filters.status_folder && filters.status_folder.name) {
+        const trend = cardElement.querySelector('.stat-trend small');
+        if (trend) trend.textContent = 'Папка «' + filters.status_folder.name + '»';
+      }
     
       if (isHiddenByUser) {
         cardElement.classList.add('hidden');
@@ -392,10 +404,9 @@
             'X-Requested-With': 'XMLHttpRequest'
           },
           credentials: 'same-origin',
-          body: JSON.stringify({
-            ...filters,
+          body: JSON.stringify(Object.assign({}, filters, {
             csrf: (window.DashboardConfig && window.DashboardConfig.csrfToken) || ''
-          })
+          }, filters.status_folder ? { status: cardStatusList(filters), status_folder: undefined } : {}))
         });
       
         if (!response.ok) {
@@ -451,6 +462,10 @@
       const selectedStatuses = Array.from(statusBox.querySelectorAll('input[type="checkbox"]:checked')).map(input => input.value);
       if (selectedStatuses.length > 0) {
         filters.status = selectedStatuses;
+        // Карточка на папку: снимок статусов остаётся в filters.status —
+        // он работает, если папку потом удалят (logic.cardStatuses)
+        const folder = statusFolderById((getElementById('customCardFolder') || {}).value || '');
+        if (folder) filters.status_folder = { id: folder.id, name: folder.name };
       }
     }
   
@@ -583,6 +598,39 @@
     }
   }
 
+  /** Модуль папок статусов (status-folders.js), если он загружен. */
+  function statusFoldersApi() {
+    const f = window.DashboardStatusFolders;
+    return f && f.logic && typeof f.get === 'function' ? f : null;
+  }
+
+  /** Папка по id из текущих папок или null. */
+  function statusFolderById(id) {
+    const api = statusFoldersApi();
+    if (!api || !id) return null;
+    return api.get().folders.find(function (f) { return f.id === id; }) || null;
+  }
+
+  /**
+   * Статусы карточки для подсчёта и фильтра: у карточки на папку — текущие
+   * статусы папки (status-folders.js, logic.cardStatuses), иначе — свои.
+   * @param {Object} filters
+   * @return {string[]}
+   */
+  function cardStatusList(filters) {
+    const api = statusFoldersApi();
+    if (api && typeof api.cardStatuses === 'function') return api.cardStatuses(filters);
+    if (Array.isArray(filters.status)) return filters.status;
+    return typeof filters.status === 'string' && filters.status !== '' ? [filters.status] : [];
+  }
+
+  /** Текст для вставки в разметку (имя папки — из общих данных панели). */
+  function escText(text) {
+    return String(text == null ? '' : text).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
+
   /**
    * Автоматическая регистрация отсутствующих статусов
    */
@@ -642,6 +690,11 @@
    *
    * Сброс формы (окно открыли заново или закрыли) снимает галочки сам — они
    * внутри формы; здесь после сброса возвращается полный список и подпись.
+   *
+   * Над списком — «Взять статусы из папки» (с 06.12.2026, видно только когда
+   * папки есть): выбор отмечает ровно статусы папки, и карточка будет
+   * следить за папкой (filters.status_folder). Ручная правка галочек,
+   * после которой набор уже не равен папке, привязку снимает.
    * Повторный вызов ничего не навешивает второй раз.
    */
   function initStatusChecklist() {
@@ -698,10 +751,76 @@
         if (search) search.focus();
       });
     }
+    // ── Карточка на папку (с 06.12.2026) ──
+    // Выбрали папку — отмечены ровно её статусы, и карточка будет следить за
+    // папкой (filters.status_folder, см. createCustomCard). Тронули галочки
+    // так, что набор больше не равен папке, — привязка снимается: карточка
+    // считает то, что отмечено руками.
+    const folderRow = getElementById('customCardFolderRow');
+    const folderSel = getElementById('customCardFolder');
+    const folderNote = getElementById('customCardFolderNote');
+    const available = items.map(function (item) { const i = item.querySelector('input'); return i ? i.value : ''; });
+    const showFolderNote = function () {
+      if (!folderNote || !folderSel) return;
+      const folder = folderSel.value ? statusFolderById(folderSel.value) : null;
+      folderNote.hidden = !folder;
+      folderNote.textContent = folder
+        ? 'Карточка следит за папкой «' + folder.name + '»: статусы, которые потом положат в папку, попадут в карточку сами.'
+        : '';
+    };
+    const fillFolders = function () {
+      const api = statusFoldersApi();
+      if (!folderRow || !folderSel || !api) return;
+      const keep = folderSel.value;
+      // Папка без единого статуса из списка галочек ничего бы не отметила
+      const list = api.get().folders.filter(function (f) {
+        return f.statuses.some(function (st) { return available.indexOf(st) !== -1; });
+      });
+      while (folderSel.options.length > 1) folderSel.remove(1);
+      list.forEach(function (f) {
+        const opt = document.createElement('option');
+        opt.value = f.id;
+        opt.textContent = f.name;
+        folderSel.appendChild(opt);
+      });
+      folderSel.value = list.some(function (f) { return f.id === keep; }) ? keep : '';
+      folderRow.hidden = list.length === 0;
+      showFolderNote();
+    };
+    if (folderSel) {
+      folderSel.addEventListener('change', function () {
+        const folder = folderSel.value ? statusFolderById(folderSel.value) : null;
+        if (folder) {
+          box.querySelectorAll('input[type="checkbox"]').forEach(function (input) {
+            input.checked = folder.statuses.indexOf(input.value) !== -1;
+          });
+          if (search) search.value = '';
+          applySearch();
+          updateSummary();
+        }
+        showFolderNote();
+      });
+      box.addEventListener('change', function () {
+        const api = statusFoldersApi();
+        if (!api || !folderSel.value) return;
+        const checked = Array.from(box.querySelectorAll('input[type="checkbox"]:checked')).map(function (i) { return i.value; });
+        if (api.logic.folderMatching(checked, api.get().folders, available) !== folderSel.value) {
+          folderSel.value = '';
+          showFolderNote();
+        }
+      });
+      const api = statusFoldersApi();
+      if (api && api.EVENT) document.addEventListener(api.EVENT, fillFolders);
+      const modalEl = getElementById('customCardModal');
+      if (modalEl) modalEl.addEventListener('show.bs.modal', fillFolders);
+    }
+    if (clearBtn && folderSel) clearBtn.addEventListener('click', function () { folderSel.value = ''; showFolderNote(); });
+
     // Значения формы сбрасываются ПОСЛЕ события reset — отсюда setTimeout
-    if (form) form.addEventListener('reset', function () { setTimeout(function () { applySearch(); updateSummary(); }, 0); });
+    if (form) form.addEventListener('reset', function () { setTimeout(function () { applySearch(); updateSummary(); showFolderNote(); }, 0); });
     applySearch();
     updateSummary();
+    fillFolders();
   }
 
   /**

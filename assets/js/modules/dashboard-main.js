@@ -86,6 +86,12 @@ class DashboardMain {
         logger.warn('⚠️ Модуль DashboardSidebar не найден');
       }
 
+      // Выпадающие списки статусов в окнах (смена статуса, перенос, своя
+      // карточка) — по тем же папкам, что колонка
+      if (window.DashboardStatusPicker && typeof window.DashboardStatusPicker.initSelects === 'function') {
+        window.DashboardStatusPicker.initSelects();
+      }
+
       // «Найти по списку»: вставленные строки → отмеченные аккаунты
       if (typeof window.DashboardFindByList !== 'undefined') {
         window.DashboardFindByList.init();

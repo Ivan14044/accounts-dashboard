@@ -258,6 +258,29 @@ $rows = Database::getInstance()->prepare("SELECT * FROM accounts WHERE status = 
     `DashboardSidebar.update(byStatus, total)` из `applyStatsToDom()`
     пересчитывает полоски. Стерегут `tests/sidebar.test.cjs`,
     `tests/test_sidebar_model.php`, `tests/test_sidebar_markup.php`.
+  - **Папки статусов** (с 06.12.2026, дизайн —
+    `docs/superpowers/specs/2026-12-06-status-folders-design.md`).
+    Хранение — `includes/StatusFoldersStore.php` (`user_settings`, пользователь
+    `__system__`, тип `status_folders:<таблица>`, JSON `{version, folders}`);
+    разбор и проверки — `includes/StatusFolders.php`. API —
+    `api/routes/status-folders.php`: `GET /status-folders`, `POST
+    /status-folders` (`{csrf, version, folders}`; не PUT — поддержку PUT
+    хостингом не проверяли), `POST /status-folders/suggest`. Чужая версия →
+    409 `version_conflict` с текущими папками; `DashboardStatusFolders.change(fn)`
+    в `status-folders.js` один раз применяет правку поверх свежих данных.
+    Раскладку при загрузке считает `SidebarModel::folderLayout()`, после
+    правки — `logic.layout()` в JS; случаи общие —
+    `tests/fixtures/status_folders_layout.json` (его читают и
+    `test_sidebar_model.php`, и `status-folders.test.cjs`). Порядок: папки
+    владельца → отдельные статусы → «Мелкие» (0–2 аккаунта, от двух статусов)
+    → «Без статуса». Раскрытые папки — cookie `sbOpen_<таблица>`, «Мелкие»
+    выкл — `sbSmall=0`. Меню, перетаскивание и окно «Предложить раскладку» —
+    `sidebar-folders.js` (строки статусов при правке переносятся, а не
+    рисуются заново). Выбор статуса (`status-picker.js`) и списки
+    `select[data-status-options]` раскладываются по папкам
+    (`initSelects()` из `dashboard-main.js`). Своя карточка на папку хранит
+    `filters.status_folder = {id, name}` и снимок статусов; считает и
+    фильтрует по `DashboardStatusFolders.cardStatuses()`.
   - Числа на главной пишутся по-русски — разряды через неразрывный пробел:
     на сервере `format_count()` из `includes/Utils.php` (не `number_format()`,
     тот ставит запятую), в JS — `formatCount()` в `status-filter.js` и

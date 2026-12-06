@@ -226,8 +226,16 @@
       // Логируем для отладки
       logger.debug('Applying filters from card:', cardKey, filters);
     
+      // Карточка на папку: текущие статусы папки (status-folders.js,
+      // logic.cardStatuses); папку удалили — снимок из filters.status
+      const folderStatuses = filters.status_folder && window.DashboardStatusFolders
+        && typeof window.DashboardStatusFolders.cardStatuses === 'function'
+        ? window.DashboardStatusFolders.cardStatuses(filters) : null;
+
       // Статусы (множественный выбор - передаем как массив)
-      if (filters.status && Array.isArray(filters.status) && filters.status.length > 0) {
+      if (folderStatuses && folderStatuses.length > 0) {
+        folderStatuses.forEach(st => url.searchParams.append('status[]', st));
+      } else if (filters.status && Array.isArray(filters.status) && filters.status.length > 0) {
         // Для множественного выбора статусов используем параметр status[] (массив)
         // URLSearchParams.append с одинаковым ключом создаст массив в PHP
         filters.status.forEach(st => {

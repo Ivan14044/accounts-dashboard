@@ -19,13 +19,26 @@
  * страницу колонка знает по data-page. Статус в адресе там НЕ подсвечивается:
  * в корзине status[] — фильтр самой корзины, а не выбор в колонке.
  *
+ * Папки статусов (с 06.12.2026): общие для всех в панели, лежат на сервере
+ * (StatusFoldersStore). Раскладку считает SidebarModel::folderLayout(), какие
+ * папки раскрыты — cookie этого браузера sbOpen_<таблица> (поэтому список не
+ * прыгает после загрузки), «Мелкие» выключаются cookie sbSmall=0. Строки
+ * статусов те же, что без папок, — просто лежат во вложенных списках внутри
+ * #sbStatuses: числа, закреплённые и поиск находят их как раньше. Правку
+ * папок, меню и перетаскивание ведёт modules/sidebar-folders.js, данные —
+ * modules/status-folders.js (берёт их из script#sbFoldersData).
+ *
  * Вход (партиал самодостаточен, всё нормализуется здесь):
  *   $byStatus        статус => число (вся таблица, без фильтра)
  *   $totals          ['all' => число]
  *   $availableTables список таблиц
  *   $currentTable    текущая таблица
+ *   $statusFolders   ['version' => int, 'folders' => [...]] (StatusFoldersStore::load)
+ *
+ * Наружу (для заголовка «где я» в dashboard.php): $sbLayout — раскладка.
  */
 require_once __DIR__ . '/../../../includes/SidebarModel.php';
+require_once __DIR__ . '/../../../includes/StatusFolders.php';
 require_once __DIR__ . '/../../../includes/Utils.php'; // e(), get_param_array(), format_count()
 
 $sbByStatus = isset($byStatus) && is_array($byStatus) ? $byStatus : array();
@@ -51,6 +64,77 @@ if ($sbPageKey === 'index') {
     $sbEmptySelected = isset($_GET['empty_status']) && is_scalar($_GET['empty_status']) && (string)$_GET['empty_status'] !== '';
 }
 $sbAllActive = !$sbSelected && !$sbEmptySelected;
+
+// Папки: что пришло — через тот же разбор, что сохранённое в базе (битая
+// папка пропускается, а не роняет колонку)
+$sbFoldersIn = isset($statusFolders) && is_array($statusFolders) ? $statusFolders : array();
+$sbFolders = StatusFolders::normalize(isset($sbFoldersIn['folders']) ? $sbFoldersIn['folders'] : array(), false);
+$sbFoldersVersion = isset($sbFoldersIn['version']) && is_numeric($sbFoldersIn['version']) ? max(0, (int)$sbFoldersIn['version']) : 0;
+// Имя cookie — только [A-Za-z0-9_]: PHP сам меняет «.» и пробел в именах cookie
+$sbOpenCookie = 'sbOpen_' . preg_replace('~[^A-Za-z0-9_]~', '_', $sbTable);
+$sbOpenIds = array();
+if (isset($_COOKIE[$sbOpenCookie]) && is_string($_COOKIE[$sbOpenCookie])) {
+    foreach (explode(',', $_COOKIE[$sbOpenCookie]) as $sbId) {
+        if (preg_match('~^[a-z0-9_-]{1,32}$~', $sbId) === 1) {
+            $sbOpenIds[] = $sbId;
+        }
+    }
+}
+$sbSmallOn = !(isset($_COOKIE['sbSmall']) && $_COOKIE['sbSmall'] === '0');
+$sbLayout = SidebarModel::folderLayout($sbModel['rows'], $sbFolders, $sbOpenIds, $sbSmallOn);
+
+/** Строка статуса — одна разметка и в общем списке, и в папке. */
+$sbRenderRow = function (array $sbRow) use ($sbSelected) {
+    ?>
+        <li class="sb-row" data-status="<?= e($sbRow['name']) ?>">
+          <button type="button" class="sb-item sb-status" data-status="<?= e($sbRow['name']) ?>" style="--c: var(--st-<?= e($sbRow['color']) ?>)"<?= isset($sbSelected[$sbRow['name']]) ? ' aria-current="true"' : '' ?> title="<?= e($sbRow['name']) ?>">
+            <span class="sb-dot" aria-hidden="true"></span>
+            <span class="sb-name"><?= e($sbRow['name']) ?></span>
+            <span class="sb-count status-count" data-status="<?= e($sbRow['name']) ?>"><?= format_count($sbRow['count']) ?></span>
+            <span class="sb-mag" aria-hidden="true"><i style="transform: scaleX(<?= $sbRow['share'] ?>)"></i></span>
+          </button>
+          <button type="button" class="sb-pin" tabindex="-1" data-status="<?= e($sbRow['name']) ?>" aria-pressed="false" aria-label="Закрепить «<?= e($sbRow['name']) ?>»" title="Закрепить">
+            <svg class="sb-i" aria-hidden="true"><use href="#sb-i-pin"/></svg>
+          </button>
+        </li>
+    <?php
+};
+
+/**
+ * Папка: строка (стрелка, значок, имя, сумма) и вложенный список строк.
+ * Строка папки — та же остановка Tab, что статусы; стрелка — часть строки,
+ * щелчок по ней только раскрывает (sidebar.js различает по .sb-fold-chev).
+ */
+$sbRenderFolder = function (array $sbF) use ($sbRenderRow, $sbSelected, $sbEmptySelected, $sbByStatus) {
+    $sbFid = (string)$sbF['id'];
+    $sbIsSmall = $sbFid === SidebarModel::SMALL_ID;
+    $sbMembers = isset($sbF['statuses']) ? $sbF['statuses'] : array_map(function ($r) { return (string)$r['name']; }, $sbF['rows']);
+    $sbWhole = !$sbEmptySelected && count($sbSelected) >= 2
+        && SidebarModel::isWholeGroup($sbSelected, array('name' => $sbF['name'], 'statuses' => $sbMembers), $sbByStatus);
+    $sbHolds = false;
+    foreach ($sbF['rows'] as $sbR) {
+        if (isset($sbSelected[$sbR['name']])) {
+            $sbHolds = true;
+        }
+    }
+    $sbCls = 'sb-item sb-fold' . (!$sbWhole && $sbHolds && !$sbF['open'] ? ' has-current' : '');
+    ?>
+        <li class="sb-folder<?= $sbIsSmall ? ' sb-folder--small' : '' ?>" data-folder="<?= e($sbFid) ?>">
+          <button type="button" class="<?= $sbCls ?>" data-folder="<?= e($sbFid) ?>" aria-expanded="<?= $sbF['open'] ? 'true' : 'false' ?>" aria-controls="sbFold-<?= e($sbFid) ?>"<?= $sbWhole ? ' aria-current="true"' : '' ?> title="<?= e($sbIsSmall ? 'Статусы, где 1–2 аккаунта' : $sbF['name']) ?>">
+            <span class="sb-fold-chev" aria-hidden="true"><svg class="sb-i"><use href="#sb-i-chev"/></svg></span>
+            <svg class="sb-i sb-fold-i" aria-hidden="true"><use href="#<?= $sbIsSmall ? 'sb-i-small' : 'sb-i-folder' ?>"/></svg>
+            <span class="sb-name"><?= e($sbF['name']) ?></span>
+            <span class="sb-count sb-fold-count"><?= format_count($sbF['count']) ?></span>
+          </button>
+          <ul class="sb-list sb-fold-body" id="sbFold-<?= e($sbFid) ?>" role="group" aria-label="<?= e($sbF['name']) ?>"<?= $sbF['open'] ? '' : ' hidden' ?>>
+            <?php foreach ($sbF['rows'] as $sbRow) { $sbRenderRow($sbRow); } ?>
+            <?php if (!$sbF['rows']): ?>
+            <li class="sb-fold-empty">Пусто</li>
+            <?php endif; ?>
+          </ul>
+        </li>
+    <?php
+};
 ?>
 <aside class="sb" id="macSidebar" aria-label="Разделы и статусы" data-table="<?= e($sbTable) ?>" data-page="<?= e($sbPageKey) ?>">
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -62,6 +146,8 @@ $sbAllActive = !$sbSelected && !$sbEmptySelected;
       <symbol id="sb-i-pin" viewBox="0 0 24 24"><path d="M9 4h6l-1 5 3 3v1.5H7V12l3-3z"/><path d="M12 13.5V20"/></symbol>
       <symbol id="sb-i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="2.8"/><path d="M5 6v12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8V6M5 12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8"/></symbol>
       <symbol id="sb-i-chev" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></symbol>
+      <symbol id="sb-i-folder" viewBox="0 0 24 24"><path d="M3.5 7.2a2 2 0 0 1 2-2h3.8l2 2.2h7.2a2 2 0 0 1 2 2v8.4a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></symbol>
+      <symbol id="sb-i-small" viewBox="0 0 24 24"><circle cx="7" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="17" cy="12" r="1.6"/></symbol>
       <symbol id="sb-i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6L6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></symbol>
       <symbol id="sb-i-moon" viewBox="0 0 24 24"><path d="M19.5 14.6A7.8 7.8 0 0 1 9.4 4.5a7.8 7.8 0 1 0 10.1 10.1z"/></symbol>
       <symbol id="sb-i-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></symbol>
@@ -108,7 +194,12 @@ $sbAllActive = !$sbSelected && !$sbEmptySelected;
     </section>
 
     <section class="sb-section" aria-labelledby="sbStatusesTitle">
-      <h2 class="sb-heading" id="sbStatusesTitle">Статусы <span class="sb-heading-count"><?= format_count(count($sbModel['rows'])) ?></span></h2>
+      <div class="sb-heading-row">
+        <h2 class="sb-heading" id="sbStatusesTitle">Статусы <span class="sb-heading-count"><?= format_count(count($sbModel['rows'])) ?></span></h2>
+        <button type="button" class="sb-heading-btn" id="sbFoldersBtn" aria-haspopup="menu" aria-expanded="false" title="Папки статусов: создать, предложить раскладку">
+          <svg class="sb-i" aria-hidden="true"><use href="#sb-i-folder"/></svg><span>Папки</span>
+        </button>
+      </div>
       <?php if (count($sbModel['rows']) > 8): ?>
       <label class="sb-search">
         <svg class="sb-i" aria-hidden="true"><use href="#sb-i-search"/></svg>
@@ -116,19 +207,9 @@ $sbAllActive = !$sbSelected && !$sbEmptySelected;
       </label>
       <?php endif; ?>
       <ul class="sb-list" id="sbStatuses">
-        <?php foreach ($sbModel['rows'] as $sbRow): ?>
-        <li class="sb-row" data-status="<?= e($sbRow['name']) ?>">
-          <button type="button" class="sb-item sb-status" data-status="<?= e($sbRow['name']) ?>" style="--c: var(--st-<?= e($sbRow['color']) ?>)"<?= isset($sbSelected[$sbRow['name']]) ? ' aria-current="true"' : '' ?> title="<?= e($sbRow['name']) ?>">
-            <span class="sb-dot" aria-hidden="true"></span>
-            <span class="sb-name"><?= e($sbRow['name']) ?></span>
-            <span class="sb-count status-count" data-status="<?= e($sbRow['name']) ?>"><?= format_count($sbRow['count']) ?></span>
-            <span class="sb-mag" aria-hidden="true"><i style="transform: scaleX(<?= $sbRow['share'] ?>)"></i></span>
-          </button>
-          <button type="button" class="sb-pin" tabindex="-1" data-status="<?= e($sbRow['name']) ?>" aria-pressed="false" aria-label="Закрепить «<?= e($sbRow['name']) ?>»" title="Закрепить">
-            <svg class="sb-i" aria-hidden="true"><use href="#sb-i-pin"/></svg>
-          </button>
-        </li>
-        <?php endforeach; ?>
+        <?php foreach ($sbLayout['folders'] as $sbF) { $sbRenderFolder($sbF); } ?>
+        <?php foreach ($sbLayout['loose'] as $sbRow) { $sbRenderRow($sbRow); } ?>
+        <?php if ($sbLayout['small'] !== null) { $sbRenderFolder($sbLayout['small']); } ?>
         <?php if ($sbModel['empty'] > 0): ?>
         <li class="sb-row sb-row--empty" data-status="">
           <button type="button" class="sb-item sb-status" data-status="" style="--c: var(--st-gray)"<?= $sbEmptySelected ? ' aria-current="true"' : '' ?>>
@@ -140,6 +221,13 @@ $sbAllActive = !$sbSelected && !$sbEmptySelected;
         <?php endif; ?>
       </ul>
       <p class="sb-nothing" id="sbNothing" hidden>Такого статуса нет</p>
+      <?php /* Заготовка папки — из неё sidebar-folders.js делает новую папку
+               после правки (та же разметка, что выше). */ ?>
+      <template id="sbFolderTpl"><?php $sbRenderFolder(array('id' => 'tpl', 'name' => '', 'statuses' => array(), 'rows' => array(), 'count' => 0, 'open' => false)); ?></template>
+      <script type="application/json" id="sbFoldersData"><?= json_encode(
+          array('version' => $sbFoldersVersion, 'folders' => $sbFolders),
+          JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE
+      ) ?></script>
     </section>
   </div>
 

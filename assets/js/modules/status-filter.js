@@ -1026,6 +1026,26 @@
     return true;
   }
 
+  /**
+   * Только эти статусы — папка в колонке (с 06.12.2026). Статусы, которых
+   * нет в списке (опустели), пропускаются; не нашлось ни одного — false и
+   * фильтр не трогается (колонка тогда перейдёт по адресу сама).
+   * @param {string[]} list
+   * @return {boolean}
+   */
+  function selectOnlyStatuses(list) {
+    var wanted = [];
+    (Array.isArray(list) ? list : []).forEach(function (st) {
+      var cb = st === null || st === undefined || String(st) === '' ? null : checkboxFor(String(st));
+      if (cb && wanted.indexOf(cb) === -1) wanted.push(cb);
+    });
+    if (!wanted.length) return false;
+    checkboxes().forEach(function (c) { c.checked = wanted.indexOf(c) !== -1; });
+    updateLabel();
+    applyNow();
+    return true;
+  }
+
   /** Снять фильтр по статусу (все статусы) — как «Очистить» в списке. */
   function clearStatuses() {
     if (!ui) return;
@@ -1070,6 +1090,7 @@
   window.DashboardStatusFilter = {
     init: init,
     selectOnlyStatus: selectOnlyStatus,
+    selectOnlyStatuses: selectOnlyStatuses,
     clearStatuses: clearStatuses,
     togglePinStatus: togglePinStatus,
     pinnedStatuses: pinnedStatuses,

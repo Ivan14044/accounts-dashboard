@@ -11,6 +11,7 @@ require_once __DIR__ . '/includes/Utils.php';
 require_once __DIR__ . '/includes/RequestHandler.php';
 require_once __DIR__ . '/includes/Config.php';
 require_once __DIR__ . '/includes/Logger.php';
+require_once __DIR__ . '/includes/StatusFoldersStore.php';
 
 // Для колонки со статусами: таблица и список таблиц — из config.php
 // (TableResolver); числа по статусам посчитаются ниже. Значения по умолчанию —
@@ -19,6 +20,7 @@ $currentTable = $tableName;
 $availableTables = isset($availableTables) && is_array($availableTables) ? $availableTables : array();
 $byStatus = array();
 $totals = array('all' => 0);
+$statusFolders = array('version' => 0, 'folders' => array());
 
 try {
     // Проверяем авторизацию
@@ -71,6 +73,8 @@ try {
     // фильтра, а в filteredTotal — избранные (StatisticsService).
     $byStatus = isset($stats['byStatus']) && is_array($stats['byStatus']) ? $stats['byStatus'] : array();
     $totals = array('all' => (int)($stats['total'] ?? 0));
+    // Папки статусов в колонке — те же, что на главной (не бросает)
+    $statusFolders = StatusFoldersStore::load(Database::getInstance()->getConnection(), $tableName);
     
     // Корректируем страницу
     $pages = max(1, (int)ceil($filteredTotal / $perPage));

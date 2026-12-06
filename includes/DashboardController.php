@@ -14,6 +14,7 @@ require_once __DIR__ . '/Config.php';
 require_once __DIR__ . '/Logger.php';
 require_once __DIR__ . '/TableResolver.php';
 require_once __DIR__ . '/Database.php';
+require_once __DIR__ . '/StatusFoldersStore.php';
 
 class DashboardController {
     private $service;
@@ -405,6 +406,9 @@ class DashboardController {
             'offset' => $offset,
             'filteredTotal' => $filteredTotal,
             'searchNotice' => $searchNotice,
+            // Папки статусов в колонке (templates/partials/dashboard/sidebar.php).
+            // load() не бросает: сбой — пустые папки, колонка всё равно рисуется.
+            'statusFolders' => StatusFoldersStore::load(Database::getInstance()->getConnection(), $this->service->getTableName()),
             // Мульти-таблица
             'currentTable' => $this->service->getTableName(),
             'availableTables' => TableResolver::getInstance(

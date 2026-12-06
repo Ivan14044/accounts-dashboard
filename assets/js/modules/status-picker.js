@@ -43,7 +43,14 @@
  *     таблице, те же числа, что в фильтре статусов) и обновляет их вместе с
  *     таблицей — после переноса числа сразу новые.
  *
- * Наружу: window.DashboardStatusPicker = { attach, addToSelects, updateCounts, logic }.
+ *   - раскладывает список по папкам статусов (те же, что в колонке слева):
+ *     при пустом поле — заголовок на папку, при поиске — подпись папки у
+ *     строки. Обычные выпадающие списки статусов на странице
+ *     (select[data-status-options]) раскладываются по <optgroup>
+ *     (initSelects, с 06.12.2026).
+ *
+ * Наружу: window.DashboardStatusPicker = { attach, addToSelects, groupSelects,
+ *   initSelects, updateCounts, logic }.
  * logic.* — чистые функции без DOM, их гоняет tests/status-picker.test.cjs.
  */
 (function () {
@@ -235,7 +242,99 @@
     return out;
   }
 
+  // ── Папки статусов (с 06.12.2026) ────────────────────────────────────────
+  // Те же папки, что в колонке слева (status-folders.js). Модуль может не
+  // быть загружен (другая страница, старый кэш) — тогда список прежний.
+
+  /** Заголовок для статусов вне папок, когда папки есть. */
+  var NO_FOLDER = 'Без папки';
+
+  /** Модуль папок, если он есть; берётся в момент вызова. */
+  function foldersApi() {
+    var f = typeof window !== 'undefined' ? window.DashboardStatusFolders : null;
+    return f && f.logic && typeof f.logic.pickerGroups === 'function' ? f : null;
+  }
+
+  /** Текущие папки страницы; нет модуля или данных — []. */
+  function currentFolders() {
+    var f = foldersApi();
+    if (!f || typeof f.get !== 'function') return [];
+    try { return f.get().folders || []; } catch (e) { return []; }
+  }
+
+  /**
+   * Разложить статусы по папкам: [{title, values}] или null, если раскладывать
+   * нечего (нет модуля, нет папок или ни один статус списка в папках не лежит —
+   * тогда один заголовок «Без папки» был бы просто шумом).
+   */
+  function folderGroups(values, folders) {
+    var f = foldersApi();
+    if (!f || !Array.isArray(folders) || folders.length === 0) return null;
+    var groups = f.logic.pickerGroups(values, folders);
+    if (!groups.some(function (g) { return g.name !== null; })) return null;
+    return groups.map(function (g) {
+      return { title: g.name === null ? NO_FOLDER : g.name, values: g.statuses };
+    });
+  }
+
+  /**
+   * Как показать список под полем: разделы с заголовками.
+   *   - идёт поиск — один раздел без заголовка, порядок совпадений как у
+   *     suggest() (точные первыми); папку подписывает folderName() у строки;
+   *   - поле пустое — «Недавние» наверху (их suggest() уже поставил первыми),
+   *     дальше по папкам в порядке владельца и «Без папки»; папок нет —
+   *     прежнее «Все статусы» (заголовок только если были недавние).
+   *
+   * @param {string[]} names результат suggest()
+   * @param {string[]} recent недавние
+   * @param {string} query набранное
+   * @param {Array} folders [{id, name, statuses}]
+   * @return {Array<{title: (string|null), values: string[]}>}
+   */
+  function sections(names, recent, query, folders) {
+    var list = Array.isArray(names) ? names.slice() : [];
+    if (clean(query) !== '') return [{ title: null, values: list }];
+    var rec = Array.isArray(recent) ? recent : [];
+    var n = 0;
+    while (n < list.length && rec.indexOf(list[n]) !== -1) n++;
+    var head = list.slice(0, n);
+    var rest = list.slice(n);
+    var out = head.length ? [{ title: 'Недавние', values: head }] : [];
+    var groups = folderGroups(rest, folders);
+    if (groups) return out.concat(groups);
+    if (rest.length) out.push({ title: head.length ? 'Все статусы' : null, values: rest });
+    return out;
+  }
+
+  /** Имя папки, где лежит статус; '' — ни в какой (или папок нет). */
+  function folderName(status, folders) {
+    var f = foldersApi();
+    if (!f || !Array.isArray(folders)) return '';
+    var id = f.logic.folderOf(folders, status);
+    var name = '';
+    folders.forEach(function (x) { if (x && x.id === id && id !== null) name = String(x.name); });
+    return name;
+  }
+
+  /**
+   * План обычного выпадающего списка (select[data-status-options]):
+   * [{label, values}] — label null значит «без <optgroup>».
+   * @param {string[]} values статусы в нужном порядке
+   * @param {Array} folders
+   */
+  function selectPlan(values, folders) {
+    var list = Array.isArray(values) ? values.slice() : [];
+    if (!list.length) return [];
+    var groups = folderGroups(list, folders);
+    if (!groups) return [{ label: null, values: list }];
+    return groups.map(function (g) { return { label: g.title, values: g.values }; });
+  }
+
   var logic = {
+    sections: sections,
+    folderName: folderName,
+    selectPlan: selectPlan,
+    NO_FOLDER: NO_FOLDER,
     MAX_LEN: MAX_LEN,
     countLabel: countLabel,
     mergeStatuses: mergeStatuses,
@@ -402,14 +501,12 @@
       items = [];
       list.textContent = '';
 
-      if (res.kind === 'new') items.push({ value: res.value, create: true });
-      names.forEach(function (s) { items.push({ value: s, create: false }); });
+      var folders = currentFolders();
+      var searching = query !== '';
 
-      var recentShown = query === '' ? names.filter(function (s) { return recent.indexOf(s) !== -1; }).length : 0;
-
-      items.forEach(function (it, i) {
-        if (recentShown > 0 && i === 0) list.appendChild(el('li', 'status-picker-group', 'Недавние'));
-        if (recentShown > 0 && i === recentShown) list.appendChild(el('li', 'status-picker-group', 'Все статусы'));
+      function addOption(it) {
+        var i = items.length;
+        items.push(it);
         var li = el('li', 'status-picker-option' + (it.create ? ' is-create' : ''));
         li.id = listId + '-o' + i;
         li.setAttribute('role', 'option');
@@ -420,6 +517,9 @@
           li.appendChild(el('b', null, '«' + it.value + '»'));
         } else {
           li.appendChild(el('span', 'status-picker-name', it.value));
+          // При поиске заголовков папок нет — папку подписываем у строки
+          var fname = searching ? folderName(it.value, folders) : '';
+          if (fname) li.appendChild(el('span', 'status-picker-folder', fname));
           if (counts) {
             var c = el('span', 'status-picker-count', countLabel(counts, it.value));
             c.title = 'Аккаунтов в статусе';
@@ -428,6 +528,12 @@
           if (it.value === res.value && (res.kind === 'existing' || res.kind === 'case')) li.classList.add('is-selected');
         }
         list.appendChild(li);
+      }
+
+      if (res.kind === 'new') addOption({ value: res.value, create: true });
+      sections(names, recent, query, folders).forEach(function (sec) {
+        if (sec.title && sec.values.length) list.appendChild(el('li', 'status-picker-group', sec.title));
+        sec.values.forEach(function (v) { addOption({ value: v, create: false }); });
       });
 
       if (items.length === 0) {
@@ -604,6 +710,14 @@
       var opt = document.createElement('option');
       opt.value = status;
       opt.textContent = status;
+      // Список уже разложен по папкам: пункт внутри <optgroup>, и вставка
+      // «перед соседом» уронила бы insertBefore — раскладываем заново
+      if (sel.querySelector('optgroup')) {
+        sel.appendChild(opt);
+        groupSelect(sel, currentFolders());
+        added++;
+        return;
+      }
       var low = status.toLowerCase();
       var before = null;
       for (var i = 0; i < sel.options.length; i++) {
@@ -617,9 +731,96 @@
     return added;
   }
 
+  /** Сравнение статусов без учёта регистра — как в addToSelects(). */
+  function byName(a, b) {
+    var x = a.toLowerCase();
+    var y = b.toLowerCase();
+    return x < y ? -1 : (x > y ? 1 : 0);
+  }
+
+  /**
+   * Разложить один выпадающий список статусов по папкам (<optgroup>).
+   * Служебные пункты ('' — «не выбрано», '__new__' — «создать») остаются
+   * первым и последним, выбранное значение сохраняется. Внутри групп —
+   * по алфавиту. Папок нет и групп не было — список не трогается вовсе
+   * (порядок с сервера остаётся побайтово прежним).
+   *
+   * @param {HTMLSelectElement} sel
+   * @param {Array} folders
+   * @return {boolean} менялся ли список
+   */
+  function groupSelect(sel, folders) {
+    var hadGroups = !!sel.querySelector('optgroup');
+    var value = sel.value;
+    var head = [];
+    var tail = [];
+    var values = [];
+    var byValue = {};
+    Array.prototype.slice.call(sel.options).forEach(function (o) {
+      if (o.value === '') head.push(o);
+      else if (o.value === '__new__') tail.push(o);
+      else if (!Object.prototype.hasOwnProperty.call(byValue, o.value)) {
+        byValue[o.value] = o;
+        values.push(o.value);
+      }
+    });
+    if (hadGroups) values.sort(byName);
+    var plan = selectPlan(values, folders);
+    var flat = plan.length === 0 || (plan.length === 1 && plan[0].label === null);
+    if (flat && !hadGroups) return false;
+    while (sel.firstChild) sel.removeChild(sel.firstChild);
+    head.forEach(function (o) { sel.appendChild(o); });
+    plan.forEach(function (g) {
+      var parent = sel;
+      if (g.label !== null) {
+        parent = document.createElement('optgroup');
+        parent.label = g.label;
+        sel.appendChild(parent);
+      }
+      g.values.forEach(function (v) { parent.appendChild(byValue[v]); });
+    });
+    tail.forEach(function (o) { sel.appendChild(o); });
+    sel.value = value;
+    return true;
+  }
+
+  /**
+   * Разложить по папкам все выпадающие списки статусов страницы.
+   * @param {Array} [folders] по умолчанию — текущие папки
+   * @return {number} сколько списков изменилось
+   */
+  function groupSelects(folders) {
+    if (typeof document === 'undefined') return 0;
+    var list = Array.isArray(folders) ? folders : currentFolders();
+    var changed = 0;
+    Array.prototype.forEach.call(document.querySelectorAll('select[data-status-options]'), function (sel) {
+      if (groupSelect(sel, list)) changed++;
+    });
+    return changed;
+  }
+
+  var selectsWired = false;
+
+  /**
+   * Запуск (dashboard-main.js): разложить списки окон смены статуса,
+   * переноса и своей карточки по папкам и следить за правкой папок.
+   */
+  function initSelects() {
+    if (typeof document === 'undefined') return;
+    groupSelects();
+    var f = foldersApi();
+    if (!f || !f.EVENT || selectsWired) return;
+    selectsWired = true;
+    document.addEventListener(f.EVENT, function (e) {
+      groupSelects(e && e.detail && Array.isArray(e.detail.folders) ? e.detail.folders : undefined);
+    });
+  }
+
   window.DashboardStatusPicker = {
     attach: attach,
     addToSelects: addToSelects,
+    groupSelects: groupSelects,
+    initSelects: initSelects,
     updateCounts: updateCounts,
     logic: logic
   };

@@ -81,6 +81,7 @@ class AssetBundles
             'assets/js/core/performance.js',
             'assets/js/modules/constants.js',                // ключи localStorage и константы — их читают все остальные
             'assets/js/modules/dialogs.js',                  // свои окна вопросов вместо системных; зовут undo, перенос, проверка, фильтры
+            'assets/js/modules/status-folders.js',           // папки статусов: данные и сохранение; их читают колонка, выбор статуса, своя карточка
             'assets/js/modules/custom-cards.js',             // строго ДО dashboard-init.js: тот зовёт initializeCustomCards() через window
             'assets/js/modules/inline-edit.js',
             'assets/js/modules/columns-cards-settings.js',
@@ -101,6 +102,7 @@ class AssetBundles
             'assets/js/modules/status-cards-toggle.js',      // кнопка «Свернуть статусы»; запускает dashboard-main.js ниже
             'assets/js/modules/status-changes.js',           // «+/− с прошлого захода» на карточках; запускает dashboard-main.js ниже
             'assets/js/modules/sidebar.js',                  // боковая колонка главной; ПОСЛЕ status-filter.js и status-changes.js, запускает dashboard-main.js ниже
+            'assets/js/modules/sidebar-folders.js',          // правка папок в колонке (меню, перетаскивание); запускает sidebar.js
             'assets/js/modules/dashboard-main.js',
             'assets/js/sticky-scrollbar.js',
             'assets/js/table-module.js',

@@ -130,5 +130,7 @@ test('адрес главной: старый фильтр по статусу �
   assert.equal(l.homeHref('index.php?table=t#x', 'new'), 'index.php?table=t&status%5B%5D=new');
   assert.equal(l.homeHref(null, 'x'), 'index.php?status%5B%5D=x');
   assert.equal(l.homeHref('', 'x'), 'index.php?status%5B%5D=x');
+  assert.equal(l.homeHref('index.php?table=t&status%5B%5D=old', ['a', '', 'b c']),
+    'index.php?table=t&status%5B%5D=a&status%5B%5D=b%20c', 'папка — все её статусы, пустой пропускается');
   assert.equal(l.homeHref('index.php?%E0%A4%A=1', 'x'), 'index.php?%E0%A4%A=1&status%5B%5D=x', 'битая кодировка в адресе');
 });

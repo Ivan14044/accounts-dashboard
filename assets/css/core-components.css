@@ -377,6 +377,17 @@
   font-variant-numeric: tabular-nums;
   color: var(--bs-secondary-color);
 }
+/* Папка статуса при поиске (заголовков папок тогда нет) — тихая подпись */
+.status-picker-folder {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: .75rem;
+  color: var(--bs-secondary-color);
+}
 
 /* ========================================
    Кнопка «Свернуть статусы» над карточками (modules/status-cards-toggle.js)

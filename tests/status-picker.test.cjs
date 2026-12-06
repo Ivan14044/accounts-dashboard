@@ -185,3 +185,87 @@ test('без scope ключ недавних прежний, со scope — св
   assert.equal(storageKey('accounts', 'valid'), 'dashboard_status_applied_v1:accounts:valid');
   assert.notEqual(storageKey('accounts', 'valid'), storageKey('accounts'));
 });
+
+// ── Папки статусов (с 06.12.2026) ───────────────────────────────────────
+// Длинный список (на проде ~100 статусов) разбит теми же папками, что в
+// колонке слева: при пустом поле — заголовок на папку, при поиске — подпись
+// папки рядом со статусом. Папки берутся из status-folders.js; без него
+// список прежний.
+
+function loadWithFolders() {
+  const ctx = vm.createContext({ window: {}, console });
+  vm.runInContext(fs.readFileSync('assets/js/modules/constants.js', 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync('assets/js/modules/status-filter.js', 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync('assets/js/modules/status-folders.js', 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync('assets/js/modules/status-picker.js', 'utf8'), ctx);
+  return ctx.window.DashboardStatusPicker.logic;
+}
+const plainJson = (v) => JSON.parse(JSON.stringify(v));
+const FOLDERS = [
+  { id: 'farm', name: 'Фермы', statuses: ['farm_2', 'farm_1'] },
+  { id: 'king', name: 'Кинги', statuses: ['king'] },
+  { id: 'empty', name: 'Пустая', statuses: [] },
+];
+const NAMES = ['ban', 'farm_1', 'farm_2', 'king', 'used'];
+
+test('папки: пустое поле — заголовок на папку по порядку владельца, остальное «Без папки»', () => {
+  const l = loadWithFolders();
+  assert.deepEqual(plainJson(l.sections(NAMES, [], '', FOLDERS)), [
+    { title: 'Фермы', values: ['farm_1', 'farm_2'] },
+    { title: 'Кинги', values: ['king'] },
+    { title: 'Без папки', values: ['ban', 'used'] },
+  ]);
+});
+
+test('папки: недавние остаются наверху, а не прячутся по папкам', () => {
+  const l = loadWithFolders();
+  const names = l.suggest(NAMES, '', ['king', 'used']);
+  assert.deepEqual(plainJson(l.sections(names, ['king', 'used'], '', FOLDERS)), [
+    { title: 'Недавние', values: ['king', 'used'] },
+    { title: 'Фермы', values: ['farm_1', 'farm_2'] },
+    { title: 'Без папки', values: ['ban'] },
+  ]);
+});
+
+test('папок нет — список прежний: без заголовков или «Недавние» + «Все статусы»', () => {
+  const l = loadWithFolders();
+  assert.deepEqual(plainJson(l.sections(NAMES, [], '', [])), [{ title: null, values: NAMES }]);
+  const names = l.suggest(NAMES, '', ['used']);
+  assert.deepEqual(plainJson(l.sections(names, ['used'], '', [])), [
+    { title: 'Недавние', values: ['used'] },
+    { title: 'Все статусы', values: ['ban', 'farm_1', 'farm_2', 'king'] },
+  ]);
+  // папки есть, но ни одного статуса списка в них нет — тоже без папок
+  assert.deepEqual(plainJson(l.sections(['ban', 'used'], [], '', FOLDERS)), [{ title: null, values: ['ban', 'used'] }]);
+});
+
+test('папки: при поиске порядок совпадений не ломается, заголовков нет', () => {
+  const l = loadWithFolders();
+  const names = l.suggest(NAMES, 'farm', []);
+  assert.deepEqual(plainJson(l.sections(names, [], 'farm', FOLDERS)), [{ title: null, values: plainJson(names) }]);
+});
+
+test('папки: подпись папки у статуса при поиске', () => {
+  const l = loadWithFolders();
+  assert.equal(l.folderName('farm_2', FOLDERS), 'Фермы');
+  assert.equal(l.folderName('ban', FOLDERS), '');
+  assert.equal(l.folderName('farm_2', []), '');
+});
+
+test('папки: без модуля папок раскладка прежняя и ничего не падает', () => {
+  const l = load();
+  assert.deepEqual(plainJson(l.sections(NAMES, [], '', FOLDERS)), [{ title: null, values: NAMES }]);
+  assert.equal(l.folderName('farm_2', FOLDERS), '');
+  assert.deepEqual(plainJson(l.selectPlan(NAMES, FOLDERS)), [{ label: null, values: NAMES }]);
+});
+
+test('папки: обычный выпадающий список — группы <optgroup> в порядке папок, остальное «Без папки»', () => {
+  const l = loadWithFolders();
+  assert.deepEqual(plainJson(l.selectPlan(NAMES, FOLDERS)), [
+    { label: 'Фермы', values: ['farm_1', 'farm_2'] },
+    { label: 'Кинги', values: ['king'] },
+    { label: 'Без папки', values: ['ban', 'used'] },
+  ]);
+  assert.deepEqual(plainJson(l.selectPlan(NAMES, [])), [{ label: null, values: NAMES }]);
+  assert.deepEqual(plainJson(l.selectPlan([], FOLDERS)), []);
+});

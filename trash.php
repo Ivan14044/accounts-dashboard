@@ -13,6 +13,7 @@ require_once __DIR__ . '/includes/Config.php';
 require_once __DIR__ . '/includes/Logger.php';
 require_once __DIR__ . '/includes/ErrorHandler.php';
 require_once __DIR__ . '/includes/TrashSettings.php';
+require_once __DIR__ . '/includes/StatusFoldersStore.php';
 
 // Для отладки - проверим, что файл выполняется
 if (!defined('TRASH_PHP_LOADED')) {
@@ -62,6 +63,7 @@ $currentTable = $tableName;
 $availableTables = isset($availableTables) && is_array($availableTables) ? $availableTables : [];
 $byStatus = [];
 $totals = ['all' => 0];
+$statusFolders = ['version' => 0, 'folders' => []];
 
 // Параметры trash-фильтра (для режима "выбрать все по фильтру" и сохранения в форме)
 $trashFilterParams = [];
@@ -143,6 +145,8 @@ try {
     } catch (Throwable $e) {
         Logger::warning('Trash: не удалось посчитать статусы для колонки', ['error' => $e->getMessage()]);
     }
+    // Папки статусов в колонке — те же, что на главной (не бросает)
+    $statusFolders = StatusFoldersStore::load(Database::getInstance()->getConnection(), $tableName);
 
     // Получаем trash-фильтр (поиск + статус + диапазон дат + "только пустые" + deleted-only)
     $filter = $service->createTrashFilterFromRequest($_GET);
