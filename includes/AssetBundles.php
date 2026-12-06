@@ -95,6 +95,7 @@ class AssetBundles
             'assets/js/modules/dashboard-filters.js',
             'assets/js/modules/status-filter.js',            // список статусов; запускает dashboard-main.js ниже
             'assets/js/modules/dashboard-stats.js',
+            'assets/js/modules/window-motion.js',            // плавность внутри открытых окон; запускает dashboard-main.js ниже
             'assets/js/modules/dashboard-modals.js',
             'assets/js/modules/status-picker.js',            // поле «выбери статус или впиши свой»; строго ДО dashboard-validate.js
             'assets/js/modules/validate-motion.js',          // кольцо, лента и галочки окна проверки; строго ДО dashboard-validate.js

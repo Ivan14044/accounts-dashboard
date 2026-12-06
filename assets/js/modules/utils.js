@@ -57,9 +57,14 @@ export function fallbackCopyTextToClipboard(text) {
 // Helper function to escape HTML
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
-  const div = document.createElement('div');
-  div.textContent = String(str);
-  return div.innerHTML;
+  // Кавычки тоже: textContent → innerHTML их не экранирует, а значение
+  // может встать в атрибут (см. escapeHtml в filters-modern.js)
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 // Обертка для showToast (использует класс Toast из toast.js)

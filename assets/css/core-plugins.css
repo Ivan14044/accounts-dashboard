@@ -161,12 +161,20 @@
    АКТИВНЫЕ ФИЛЬТРЫ (CHIPS)
    ======================================== */
 
+/* Без единого фильтра блок спрятан целиком, на любой ширине (06.12.2026).
+   С 09.09.2026 он стоял всегда и держал под чипы высоту заранее (список 48,
+   заголовок 44, строка объявлений 18, отступы) — 121px пустоты на первом
+   экране, жалоба владельца. Тогда так «стабилизировали вёрстку», но сдвиг
+   от появления блока бывает только в ответ на щелчок по фильтру, и он
+   плавный: появление доигрывает window-motion.js, скрытие — сворачиванием
+   (setActiveFiltersShown в filters-modern.js). Класс has-filters сервер
+   ставит сам, поэтому при загрузке страницы прыжка нет. */
 .active-filters-section {
     padding: var(--space-3) var(--space-5) var(--space-2);
     /* Лёгкий серый фон */
     background: var(--bg-secondary);
     border-bottom: 1px solid var(--border-light);
-    display: block;
+    display: none;
 }
 
 .active-filters-section.has-filters {
@@ -210,12 +218,27 @@
     overflow-x: auto;
     gap: var(--space-2);
 }
-.active-filters-list { position: relative; height: 48px; min-height: 48px; align-items: center; }
+.active-filters-list { position: relative; min-height: 48px; align-items: center; }
 .active-filters-list > * { flex-shrink: 0; }
-.active-filters-list:empty::before { content: 'Все аккаунты'; color: var(--gray-500); font-size: 13px; align-self: center; }
 .active-filters-header { min-height: 44px; gap: 8px; }
 .active-filters-reset-btn { flex-shrink: 0; }
-#resultsFeedback { display: block; min-height: 18px; font-size: 12px; font-weight: 400; text-transform: none; letter-spacing: 0; }
+/* Объявления обновления: невидимы глазу, кроме ошибки (см. filters.php) */
+.results-feedback:not(.is-error) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+.results-feedback.is-error {
+    margin: 0;
+    padding: var(--space-2) var(--space-5);
+    font-size: 12px;
+    color: var(--danger, #b42318);
+    border-bottom: 1px solid var(--border-light);
+}
 .active-filters-list .filter-chip { white-space: nowrap; }
 
 /* Filter Chip */

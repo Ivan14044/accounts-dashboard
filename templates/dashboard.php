@@ -1057,7 +1057,7 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
           <div class="mb-2">
             <label class="form-label small">Цвет карточки</label>
             <div class="d-flex align-items-center gap-2">
-              <input type="color" class="form-control form-control-color" id="customCardColor" value="#a65f36" style="width: 60px; height: 35px;">
+              <input type="color" class="form-control form-control-color" id="customCardColor" value="#b35d27" style="width: 60px; height: 35px;">
               <span class="text-muted" style="font-size: 0.75rem;">Выберите цвет для карточки</span>
             </div>
           </div>
@@ -1358,7 +1358,7 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
       <div class="modal-body">
 
         <!-- Шаг 1: Выбор scope -->
-        <div id="vldScopePane">
+        <div id="vldScopePane" data-motion-swap>
           <p class="text-muted mb-3 small">
             Проверка аккаунтов через <strong>check.fb.tools</strong> — определяет, активен аккаунт или заблокирован.
           </p>
@@ -1376,7 +1376,7 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
         </div>
 
         <!-- ═══ Шаг 2: Прогресс ═══ -->
-        <div id="vldProgressPane" class="d-none">
+        <div id="vldProgressPane" class="d-none" data-motion-swap>
           <!-- Stepper: visual pipeline → видно где сейчас процесс -->
           <div class="vld-steps mb-3">
             <div class="vld-step" data-step="count">
@@ -1433,7 +1433,7 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
         </div>
 
         <!-- ═══ Шаг 3: Результаты ═══ -->
-        <div id="vldResultPane" class="d-none">
+        <div id="vldResultPane" class="d-none" data-motion-swap>
 
           <?php
             /*

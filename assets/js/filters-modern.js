@@ -3,12 +3,24 @@
  * Обработка interactions, animations, ripple effects
  */
 
-// Экранирование для безопасного вывода в HTML
+/**
+ * Экранирование для вывода в HTML — и в текст, и В АТРИБУТ.
+ * Прежний вариант (textContent → innerHTML) не трогал кавычки, а значение
+ * статуса из адреса встаёт в data-status-value="…": ссылка с кавычкой в
+ * статусе подсовывала чипу свой обработчик (06.12.2026, стенд). Стережёт
+ * tests/filters-escape.test.cjs.
+ *
+ * @param {*} str любое значение; null/undefined — пустая строка
+ * @return {string}
+ */
 function escapeHtml(str) {
     if (str == null) return '';
-    const div = document.createElement('div');
-    div.textContent = str;
-    return div.innerHTML;
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
 }
 
 // ========================================
@@ -254,13 +266,7 @@ function renderActiveFiltersFromUrl() {
 
     reconcileFilterChips(listEl, chips.join(''));
 
-    if (sectionEl) {
-        if (chips.length > 0) {
-            sectionEl.classList.add('has-filters');
-        } else {
-            sectionEl.classList.remove('has-filters');
-        }
-    }
+    if (sectionEl) setActiveFiltersShown(sectionEl, chips.length > 0);
 
     // Показываем / скрываем кнопку "Сбросить все" вместе с секцией чипов
     var resetBtn = document.getElementById('resetAllFiltersBtn');
@@ -949,7 +955,56 @@ document.addEventListener('DOMContentLoaded', function() {
 // ========================================
 
 /**
- * Обновление видимости секции активных фильтров
+ * Показать или спрятать блок «Активные фильтры» — плавно.
+ *
+ * Без фильтров блок спрятан целиком (с 06.12.2026; раньше он стоял всегда и
+ * держал под чипы 121px пустоты — жалоба владельца). Появление доигрывает
+ * DashboardWindowMotion.reveal (раскрытие по высоте). Скрытие: блок
+ * сворачивается за COLLAPSE_MS, класс снимает таймер — не конец анимации,
+ * поэтому без кадров (скрытая вкладка) блок всё равно исчезнет. Если за это
+ * время фильтр вернулся, таймер ничего не трогает. Решает последнее «надо ли
+ * показывать» (__afShown), а не наличие чипов в разметке: снятый чип ещё
+ * доигрывает своё исчезновение и какое-то время стоит в списке.
+ *
+ * @param {Element} section #activeFiltersSection
+ * @param {boolean} shown есть ли чипы
+ */
+var ACTIVE_FILTERS_COLLAPSE_MS = 220;
+function setActiveFiltersShown(section, shown) {
+    section.__afShown = !!shown;
+    var was = section.classList.contains('has-filters') && !section.__collapsing;
+    var motion = window.DashboardWindowMotion;
+    if (shown) {
+        if (section.__collapsing) {
+            clearTimeout(section.__collapsing);
+            section.__collapsing = null;
+            section.getAnimations().forEach(function (a) { a.cancel(); });
+            section.style.overflow = '';
+        }
+        section.classList.add('has-filters');
+        if (!was && motion && typeof motion.reveal === 'function') motion.reveal(section);
+        return;
+    }
+    if (!section.classList.contains('has-filters') || section.__collapsing) return;
+    var calm = !motion || typeof motion.calm !== 'function' || motion.calm() || typeof section.animate !== 'function';
+    if (calm) { section.classList.remove('has-filters'); return; }
+    var cs = getComputedStyle(section);
+    section.style.overflow = 'hidden';
+    section.animate([
+        { height: section.getBoundingClientRect().height + 'px', paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom, borderBottomWidth: cs.borderBottomWidth, opacity: 1 },
+        { height: '0px', paddingTop: '0px', paddingBottom: '0px', borderBottomWidth: '0px', opacity: 0 }
+    ], { duration: ACTIVE_FILTERS_COLLAPSE_MS, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards' });
+    section.__collapsing = setTimeout(function () {
+        section.__collapsing = null;
+        section.getAnimations().forEach(function (a) { a.cancel(); });
+        section.style.overflow = '';
+        if (!section.__afShown) section.classList.remove('has-filters');
+    }, ACTIVE_FILTERS_COLLAPSE_MS);
+}
+
+/**
+ * Обновление видимости секции активных фильтров (первая загрузка страницы:
+ * без движения — сервер уже отдал верный класс, здесь только сверка)
  */
 function updateActiveFiltersVisibility() {
     const section = document.getElementById('activeFiltersSection');

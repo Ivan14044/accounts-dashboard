@@ -36,7 +36,7 @@
   // не хочет («эти цвета мне не подходят»), а выделение выбранной карточки
   // и вовсе было синим при любом её цвете. Карточки, сохранённые со старым
   // синим по умолчанию, показываем новым цветом: его никто не выбирал.
-  const DEFAULT_CARD_COLOR = '#a65f36';
+  const DEFAULT_CARD_COLOR = '#b35d27';
   const LEGACY_DEFAULT_CARD_COLOR = '#3b82f6';
   function cardColorOf(color) {
     return (!color || String(color).toLowerCase() === LEGACY_DEFAULT_CARD_COLOR) ? DEFAULT_CARD_COLOR : color;
