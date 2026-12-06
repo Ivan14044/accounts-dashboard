@@ -21,6 +21,7 @@ require_once __DIR__ . '/includes/AccountFingerprint.php';
 require_once __DIR__ . '/includes/Validator.php';
 require_once __DIR__ . '/includes/Database.php';
 require_once __DIR__ . '/includes/Logger.php';
+require_once __DIR__ . '/includes/SidebarModel.php'; // значок «Кольцо» в шапке
 
 requireAuth();
 checkSessionTimeout();
@@ -243,7 +244,7 @@ $totalToDelete   = array_sum(array_map(function ($g) { return count($g['ids']) -
 $csrf = getCsrfToken();
 ?>
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" class="mac-ui mac-solo">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -253,59 +254,75 @@ $csrf = getCsrfToken();
       document.documentElement.setAttribute('data-bs-theme',t);}catch(e){}})();
   </script>
   <title>Поиск дублей — Dashboard</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link href="assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
   <link href="assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
+  <link href="assets/css/core-base.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
+  <!-- core-components.css — стили своего окна вопроса (.app-dialog) -->
+  <link href="assets/css/core-components.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
+  <link href="assets/css/core-theme.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
+  <link href="assets/css/core-mobile.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
+  <link href="assets/css/core-design-v2.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
+  <link href="assets/css/core-dark.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
+  <!-- Каркас страниц без колонки: шапка-стекло, листы -->
+  <link href="assets/css/solo-pages.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
   <style>
-    body { background: #f6f8fa; }
-    .header { background:#fff; border-bottom:1px solid #e5e7eb; padding:1rem 1.5rem; margin-bottom:1.5rem; }
-    .group-card { background:#fff; border:1px solid #e5e7eb; border-radius:8px; margin-bottom:1rem; overflow:hidden; }
-    .group-head { padding:.75rem 1rem; background:#f3f4f6; border-bottom:1px solid #e5e7eb; font-weight:600; display:flex; align-items:center; justify-content:space-between; gap:1rem; flex-wrap:wrap; }
-    .group-head .fbids { font-family:monospace; font-size:.85rem; color:#6b7280; word-break:break-all; }
-    .acc-row { padding:.5rem 1rem; border-bottom:1px solid #f3f4f6; display:grid; grid-template-columns: 32px 80px 1.4fr 130px 1.8fr 1.3fr 80px; gap:.75rem; align-items:center; font-size:.9rem; }
-    .acc-row:last-child { border-bottom:none; }
-    .acc-row.keep { background:#ecfdf5; }
-    .acc-row.del  { background:#fff7ed; }
-    .acc-id { font-weight:600; color:#1e40af; }
-    .acc-login { font-weight:500; word-break:break-all; }
-    .acc-meta { color:#6b7280; font-size:.825rem; word-break:break-all; }
-    .badge-keep { background:#10b981; color:#fff; font-size:.7rem; padding:.15rem .4rem; border-radius:4px; }
-    .badge-del  { background:#f59e0b; color:#fff; font-size:.7rem; padding:.15rem .4rem; border-radius:4px; }
-    /* Цветовая семантика статуса — в одном стиле с основной таблицей. */
-    .status-pill { display:inline-block; padding:.2rem .55rem; border-radius:999px; font-size:.72rem; font-weight:600; line-height:1.2; word-break:break-all; max-width:100%; }
-    .status-pill[data-tone="success"] { background:#d1fae5; color:#065f46; }
-    .status-pill[data-tone="danger"]  { background:#fee2e2; color:#991b1b; }
-    .status-pill[data-tone="warning"] { background:#fef3c7; color:#92400e; }
-    .status-pill[data-tone="muted"]   { background:#e5e7eb; color:#374151; }
-    .status-pill.is-empty { background:#f3f4f6; color:#9ca3af; font-style:italic; }
-    .empty-state { text-align:center; padding:4rem; background:#fff; border-radius:8px; border:1px solid #e5e7eb; }
-    .actions-bar { position:sticky; top:0; background:#fff; border-bottom:1px solid #e5e7eb; padding:.75rem 1.5rem; margin-bottom:1.5rem; z-index:10; box-shadow:0 1px 3px rgba(0,0,0,.05); }
-
-    /* ===== Тёмная тема ===== */
-    [data-bs-theme="dark"] body { background:#0A0A0F; color:#C6CBD2; }
-    [data-bs-theme="dark"] .header,
-    [data-bs-theme="dark"] .actions-bar { background:#15161A; border-bottom-color:#2C2E36; }
-    [data-bs-theme="dark"] .group-card,
-    [data-bs-theme="dark"] .empty-state { background:#15161A; border-color:#2C2E36; }
-    [data-bs-theme="dark"] .group-head { background:#1B1C21; border-bottom-color:#2C2E36; }
-    [data-bs-theme="dark"] .group-head .fbids,
-    [data-bs-theme="dark"] .acc-meta { color:#8C929C; }
-    [data-bs-theme="dark"] .acc-row { border-bottom-color:#2C2E36; }
-    [data-bs-theme="dark"] .acc-row.keep { background: rgba(16,185,129,0.10); }
-    [data-bs-theme="dark"] .acc-row.del  { background: rgba(245,158,11,0.10); }
-    [data-bs-theme="dark"] .acc-id { color:#60a5fa; }
-    [data-bs-theme="dark"] .status-pill[data-tone="success"] { background: rgba(16,185,129,0.16); color:#6ee7b7; }
-    [data-bs-theme="dark"] .status-pill[data-tone="danger"]  { background: rgba(248,113,113,0.16); color:#fca5a5; }
-    [data-bs-theme="dark"] .status-pill[data-tone="warning"] { background: rgba(245,158,11,0.16); color:#fcd34d; }
-    [data-bs-theme="dark"] .status-pill[data-tone="muted"]   { background:#23252B; color:#C6CBD2; }
-    [data-bs-theme="dark"] .status-pill.is-empty { background:#1B1C21; color:#8C929C; }
+    /* Дубли — в материале главной (с 06.12.2026). Цвета — только токены
+       --mac-*: готовых цветов и отдельного блока тёмной темы здесь нет.
+       Раньше «оставить» было зелёным, «удалить» — оранжевым, номер — синим.
+       Теперь оставляемая строка — мягкий акцент с полосой слева, удаляемые —
+       обычные строки с плашкой «удалить» цвета «опасно». */
+    .dup-bar {
+      position: sticky; top: 8px; z-index: 10;
+      margin-bottom: 14px; padding: 10px 14px; border-radius: 14px;
+      background: var(--mac-glass-sheen), var(--mac-glass-bg);
+      -webkit-backdrop-filter: var(--mac-blur); backdrop-filter: var(--mac-blur);
+      box-shadow: inset 0 1px 0 var(--mac-glass-hi), inset 0 0 0 1px var(--mac-glass-line),
+        0 0 0 .5px var(--mac-glass-edge), 0 14px 30px -18px var(--mac-sh), 0 2px 6px var(--mac-sh-2);
+    }
+    .dup-bar__count { color: var(--mac-ink); font-size: .875rem; }
+    .dup-bar__count .dup-danger { color: var(--mac-ink); box-shadow: inset 0 -2px 0 var(--mac-danger); }
+    @media (prefers-reduced-transparency: reduce) {
+      .dup-bar { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--mac-surface); }
+    }
+    .group-card { margin-bottom: 12px; overflow: hidden; }
+    .group-head {
+      padding: 10px 16px; background: var(--mac-fill-2); border-bottom: 1px solid var(--mac-sep);
+      font-weight: 600; font-size: .875rem; color: var(--mac-ink);
+      display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
+    }
+    .group-head i { color: var(--mac-ink-2); }
+    .group-head .fbids { font-family: var(--font-family-mono, monospace); font-size: .8125rem; font-weight: 500; color: var(--mac-ink-2); word-break: break-all; }
+    .acc-row {
+      padding: 8px 16px; border-bottom: 1px solid var(--mac-sep);
+      display: grid; grid-template-columns: 32px 80px 1.4fr 130px 1.8fr 1.3fr 80px;
+      gap: 12px; align-items: center; font-size: .875rem; color: var(--mac-ink); cursor: pointer;
+    }
+    .acc-row:last-child { border-bottom: none; }
+    .acc-row.keep { background: var(--mac-accent-soft); box-shadow: inset 2px 0 0 var(--mac-accent); }
+    .acc-row input[type="radio"] { accent-color: var(--mac-accent); }
+    .acc-id { font-weight: 700; color: var(--mac-ink); font-variant-numeric: tabular-nums; }
+    .acc-login { font-weight: 500; word-break: break-all; }
+    .acc-meta { color: var(--mac-ink-2); font-size: .8125rem; word-break: break-all; }
+    .badge-keep, .badge-del { font-size: .6875rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+    .badge-keep { background: var(--mac-accent); color: var(--mac-accent-ink); }
+    .badge-del  { background: var(--mac-danger-soft); color: var(--mac-ink); box-shadow: inset 0 0 0 1px var(--mac-danger-line); }
+    /* Статус — нейтральная плашка с точкой: смысл несёт точка, как в таблице главной. */
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
+      padding: 2px 9px; border-radius: 999px; background: var(--mac-fill-2); color: var(--mac-ink);
+      font-size: .72rem; font-weight: 600; line-height: 1.4; word-break: break-all;
+    }
+    .status-pill::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--mac-ink-3); }
+    .status-pill[data-tone="success"]::before { background: var(--mac-accent); }
+    .status-pill[data-tone="danger"]::before  { background: var(--mac-danger); }
+    .status-pill[data-tone="warning"]::before { background: var(--mac-warn); }
+    .status-pill.is-empty { color: var(--mac-ink-2); font-style: italic; }
 
     /* ===== Мобильная адаптация ===== */
     @media (max-width: 768px) {
-      .header { padding: .85rem 1rem; margin-bottom: 1rem; }
-      .header h1.h4 { font-size: 1.05rem; }
-      .actions-bar { padding: .6rem 1rem; margin-bottom: 1rem; }
-      .container-fluid { padding-left: 12px; padding-right: 12px; }
-      .group-head { padding: .65rem .85rem; font-size: .9rem; }
+      .dup-bar { padding: 10px 12px; }
+      .group-head { padding: .65rem .85rem; }
 
       /* 7-колоночный grid → вертикальный стек, радио в углу */
       .acc-row {
@@ -325,57 +342,56 @@ $csrf = getCsrfToken();
       .acc-row > div:last-child { margin-bottom: 0; }
       .acc-id { font-size: 1rem; }
     }
-
-    @media (max-width: 480px) {
-      .header .d-flex { flex-wrap: wrap; gap: .5rem; }
-      .empty-state { padding: 2.5rem 1rem; }
-    }
   </style>
-  <!-- Мобильный слой: подключается последним, после стилей страницы (см. шапку файла) -->
+  <!-- Мобильный слой: после стилей страницы (см. шапку файла) -->
   <link href="assets/css/core-touch.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
+  <!-- Материал главной (обои, токены --mac-*, окна): последним, как в бандле core.css -->
+  <link href="assets/css/core-mac.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
 </head>
 <body>
 
-<div class="header">
-  <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
-    <div>
-      <h1 class="h4 mb-1"><i class="fas fa-clone me-2 text-warning"></i>Поиск и удаление дублей</h1>
-      <small class="text-muted">Аккаунты с одинаковым FB ID (id_soc_account / c_user в cookies / FB ID в social_url)</small>
-    </div>
-    <div class="d-flex gap-2">
-      <button type="button" id="themeToggle" class="btn btn-sm btn-outline-secondary" title="Тёмная тема" aria-pressed="false" aria-label="Переключить тему"><i class="fas fa-moon"></i></button>
-      <a href="index.php" class="btn btn-sm btn-outline-secondary"><i class="fas fa-arrow-left me-1"></i> К дашборду</a>
-    </div>
+<header class="solo-nav">
+  <a class="solo-nav__brand" href="index.php" title="К таблице аккаунтов" aria-label="К таблице аккаунтов">
+    <span class="solo-nav__mark"><?= SidebarModel::brandMarkSvg('dpLogo') ?></span>
+  </a>
+  <div class="solo-nav__titles">
+    <h1 class="solo-nav__title">Поиск и удаление дублей</h1>
   </div>
-</div>
+  <div class="solo-nav__actions">
+    <button type="button" id="themeToggle" class="btn btn-sm" title="Тёмная тема" aria-pressed="false" aria-label="Переключить тему"><i class="fas fa-moon"></i></button>
+    <a href="index.php" class="btn btn-sm"><i class="fas fa-arrow-left"></i>К дашборду</a>
+  </div>
+</header>
 
-<div class="container-fluid" style="max-width:1400px;">
+<main class="solo-main">
+<p class="solo-lead">Аккаунты с одинаковым FB ID (id_soc_account / c_user в cookies / FB ID в social_url)</p>
 
 <?php if ($flash): ?>
   <div class="alert alert-<?= e_html($flash['type']) ?>"><?= e_html($flash['msg']) ?></div>
 <?php endif; ?>
 
 <?php if ($totalDupGroups === 0): ?>
-  <div class="empty-state">
-    <i class="fas fa-check-circle fa-3x mb-3 text-success"></i>
-    <h3>Дублей не найдено</h3>
-    <p class="text-muted">Все аккаунты в БД уникальны по FB ID.</p>
+  <div class="solo-sheet solo-empty">
+    <i class="fas fa-check-circle fa-3x mb-3" aria-hidden="true"></i>
+    <h2 class="h5">Дублей не найдено</h2>
+    <p class="mb-0">Все аккаунты в БД уникальны по FB ID.</p>
   </div>
 <?php else: ?>
 
-  <form method="POST" id="dupForm">
+  <form method="POST" id="dupForm" data-delete-count="<?= (int)$totalToDelete ?>">
     <input type="hidden" name="csrf" value="<?= e_html($csrf) ?>">
     <input type="hidden" name="action" value="delete">
 
-    <div class="actions-bar">
+    <div class="alert alert-danger" id="dupAskFailed" hidden>Не удалось показать вопрос — обновите страницу. Ничего не удалено.</div>
+    <div class="dup-bar">
       <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
-        <div>
-          <strong><?= $totalDupGroups ?></strong> групп · <strong><?= $totalDupAccounts ?></strong> аккаунтов с дублями · к удалению по умолчанию: <strong class="text-danger"><?= $totalToDelete ?></strong>
+        <div class="dup-bar__count">
+          <strong><?= $totalDupGroups ?></strong> групп · <strong><?= $totalDupAccounts ?></strong> аккаунтов с дублями · к удалению по умолчанию: <strong class="dup-danger"><?= $totalToDelete ?></strong>
         </div>
         <div class="d-flex flex-wrap gap-2">
           <button type="button" id="keepNewest" class="btn btn-sm btn-outline-secondary" title="В каждой группе оставить самый новый">Оставить новые</button>
           <button type="button" id="keepOldest" class="btn btn-sm btn-outline-secondary" title="В каждой группе оставить самый старый (дефолт)">Оставить старые</button>
-          <button type="submit" class="btn btn-danger" onclick="return confirm('Удалить <?= $totalToDelete ?> аккаунтов в корзину?\n\nИх можно будет восстановить из корзины.');">
+          <button type="submit" class="btn btn-sm btn-danger">
             <i class="fas fa-trash me-1"></i> Удалить помеченные
           </button>
         </div>
@@ -384,10 +400,10 @@ $csrf = getCsrfToken();
 
     <?php foreach ($groups as $group): ?>
       <?php $groupKey = $group['key']; $idsCsv = implode(',', $group['ids']); ?>
-      <div class="group-card" data-group="<?= e_html($groupKey) ?>">
+      <div class="solo-sheet group-card" data-group="<?= e_html($groupKey) ?>">
         <div class="group-head">
           <div>
-            <i class="fas fa-users me-1 text-warning"></i>
+            <i class="fas fa-users me-1" aria-hidden="true"></i>
             <?= count($group['ids']) ?> аккаунтов · общий FB ID:
             <span class="fbids"><?= e_html(implode(', ', array_slice($group['fb_ids'], 0, 3))) ?><?= count($group['fb_ids']) > 3 ? ' …' : '' ?></span>
           </div>
@@ -429,7 +445,7 @@ $csrf = getCsrfToken();
               ?>
                 <strong>c_user:</strong> <?= e_html($cUser) ?>
               <?php else: ?>
-                <span class="text-muted">— нет c_user в cookies</span>
+                <span>— нет c_user в cookies</span>
               <?php endif; ?>
             </div>
             <div>
@@ -445,8 +461,10 @@ $csrf = getCsrfToken();
 
 <?php endif; ?>
 
-</div>
+</main>
 
+<!-- Свои окна вопросов: раньше скрипта страницы, который их зовёт -->
+<script src="assets/js/modules/dialogs.js?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>"></script>
 <script>
 // Перерасчёт визуальных подсветок (keep/del) по выбору radio в группе.
 function updateGroup(groupCard) {
@@ -480,6 +498,34 @@ document.getElementById('keepNewest')?.addEventListener('click', () => {
     if (last) { last.checked = true; updateGroup(card); }
   });
 });
+
+// Вопрос перед удалением — своим окном панели, а не системным окошком
+// браузера (до 06.12.2026 был confirm() прямо в onclick кнопки). Отправку
+// формы перехватываем, спрашиваем и только после «да» отправляем её сами:
+// form.submit() события submit не вызывает, второго вопроса не будет.
+(function () {
+  var form = document.getElementById('dupForm');
+  if (!form) return;
+  form.addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var dialogs = window.DashboardDialogs;
+    if (!dialogs || typeof dialogs.confirm !== 'function') {
+      // Модуль окон не загрузился: без вопроса ничего не удаляем.
+      var warn = document.getElementById('dupAskFailed');
+      if (warn) warn.hidden = false;
+      return;
+    }
+    var count = Number(form.getAttribute('data-delete-count')) || 0;
+    dialogs.confirm({
+      title: 'Удалить дубли в корзину?',
+      message: 'В корзину уйдёт аккаунтов: ' + count + '.\nВ каждой группе останется тот, что отмечен. Из корзины их можно восстановить.',
+      confirmText: 'Удалить в корзину',
+      danger: true
+    }).then(function (yes) {
+      if (yes) form.submit();
+    });
+  });
+})();
 </script>
 <script src="assets/js/theme-toggle.js?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" defer></script>
 

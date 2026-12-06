@@ -26,6 +26,7 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/includes/Database.php';
+require_once __DIR__ . '/includes/SidebarModel.php'; // значок «Кольцо» в шапке
 
 requireAuth();
 checkSessionTimeout();
@@ -152,7 +153,7 @@ if ($bundles) {
 }
 ?>
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" class="mac-ui mac-solo">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -162,42 +163,63 @@ if ($bundles) {
       document.documentElement.setAttribute('data-bs-theme',t);}catch(e){}})();
   </script>
   <title>Связки — Dashboard</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link href="assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
   <link href="assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
+  <link href="assets/css/core-base.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
+  <link href="assets/css/core-theme.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
+  <link href="assets/css/core-mobile.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
+  <link href="assets/css/core-design-v2.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
+  <link href="assets/css/core-dark.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
+  <!-- Каркас страниц без колонки: шапка-стекло, листы -->
+  <link href="assets/css/solo-pages.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
   <style>
-    body { background:#f6f8fa; }
-    .header { background:#fff; border-bottom:1px solid #e5e7eb; padding:1rem 1.5rem; margin-bottom:1.5rem; }
-    .bundle-card { background:#fff; border:1px solid #e5e7eb; border-radius:8px; margin-bottom:1rem; }
-    .bundle-head { padding:.75rem 1rem; display:flex; align-items:center; justify-content:space-between; gap:1rem; flex-wrap:wrap; }
-    .bundle-num { font-weight:700; color:#1e40af; }
-    .bundle-meta { color:#6b7280; font-size:.875rem; }
-    .cab-count { font-weight:600; }
-    .cab-count.full { color:#059669; }
-    .empty-state { text-align:center; padding:4rem; background:#fff; border-radius:8px; border:1px solid #e5e7eb; }
-    [data-bs-theme="dark"] body { background:#0A0A0F; color:#C6CBD2; }
-    [data-bs-theme="dark"] .header,
-    [data-bs-theme="dark"] .bundle-card,
-    [data-bs-theme="dark"] .empty-state { background:#15161A; border-color:#2C2E36; }
-    [data-bs-theme="dark"] .bundle-num { color:#60a5fa; }
-    [data-bs-theme="dark"] .bundle-meta { color:#8C929C; }
+    /* Связки — в материале главной (с 06.12.2026). Цвета — только токены
+       --mac-*: готовых цветов и отдельного блока тёмной темы здесь нет.
+       Раньше номер связки был синим, «полный набор кабинетов» — зелёным. */
+    .bundle-card { margin-bottom: 10px; }
+    .bundle-head { padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; }
+    .bundle-num { font-weight: 700; color: var(--mac-ink); letter-spacing: -.01em; }
+    .bundle-name { color: var(--mac-ink); }
+    .bundle-meta { margin-top: 2px; color: var(--mac-ink-2); font-size: .8125rem; }
+    .cab-count { font-weight: 600; }
+    /* Полный набор (9 кабинетов и больше) — основным цветом и с точкой акцента */
+    .cab-count.full { color: var(--mac-ink); }
+    .cab-count.full::before {
+      content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 6px;
+      border-radius: 50%; background: var(--mac-accent); vertical-align: middle;
+    }
   </style>
-  <!-- Мобильный слой: подключается последним, после стилей страницы (см. шапку файла) -->
+  <!-- Мобильный слой: после стилей страницы (см. шапку файла) -->
   <link href="assets/css/core-touch.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
+  <!-- Материал главной (обои, токены --mac-*): последним, как в бандле core.css -->
+  <link href="assets/css/core-mac.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
 </head>
 <body>
-  <div class="header d-flex align-items-center justify-content-between flex-wrap gap-2">
-    <h5 class="mb-0"><i class="fas fa-link me-2"></i>Связки «кинг + рекламные кабинеты»</h5>
-    <a href="index.php" class="btn btn-sm btn-outline-secondary text-nowrap">
-      <i class="fas fa-arrow-left me-1"></i>К аккаунтам
+  <header class="solo-nav">
+    <a class="solo-nav__brand" href="index.php" title="К таблице аккаунтов" aria-label="К таблице аккаунтов">
+      <span class="solo-nav__mark"><?= SidebarModel::brandMarkSvg('bnLogo') ?></span>
     </a>
-  </div>
+    <div class="solo-nav__titles">
+      <h1 class="solo-nav__title">Связки</h1>
+      <p class="solo-nav__sub">Кинг и его рекламные кабинеты</p>
+    </div>
+    <div class="solo-nav__actions">
+      <button type="button" id="themeToggle" class="btn btn-sm" title="Тёмная тема" aria-pressed="false" aria-label="Переключить тему">
+        <i class="fas fa-moon"></i>
+      </button>
+      <a href="index.php" class="btn btn-sm text-nowrap">
+        <i class="fas fa-arrow-left"></i>К аккаунтам
+      </a>
+    </div>
+  </header>
 
-  <div class="container-fluid" style="max-width:1100px">
+  <main class="solo-main solo-main--narrow">
     <?php if (!$bundles): ?>
-      <div class="empty-state">
-        <i class="fas fa-link fa-2x mb-3 text-muted"></i>
-        <p class="mb-1">Связок пока нет.</p>
-        <p class="text-muted mb-0">Они появятся здесь, как только ферма соберёт первую.</p>
+      <div class="solo-sheet solo-empty">
+        <i class="fas fa-link fa-2x mb-3" aria-hidden="true"></i>
+        <p>Связок пока нет.</p>
+        <p class="mb-0">Они появятся здесь, как только ферма соберёт первую.</p>
       </div>
     <?php else: ?>
       <?php foreach ($bundles as $b):
@@ -207,12 +229,12 @@ if ($bundles) {
         $name  = $king ? trim((string)$king['first_name'] . ' ' . (string)$king['last_name']) : '';
         if ($name === '' && $king) { $name = (string)$king['login']; }
       ?>
-        <div class="bundle-card">
+        <div class="solo-sheet bundle-card">
           <div class="bundle-head">
             <div>
               <span class="bundle-num">Связка №<?= e_html($num) ?></span>
               <?php if ($name !== ''): ?>
-                <span class="ms-2"><?= e_html($name) ?></span>
+                <span class="bundle-name ms-2"><?= e_html($name) ?></span>
               <?php endif; ?>
               <div class="bundle-meta">
                 <span class="cab-count<?= $cabs >= 9 ? ' full' : '' ?>">
@@ -225,7 +247,7 @@ if ($bundles) {
               </div>
             </div>
             <div class="d-flex gap-2">
-              <a class="btn btn-sm btn-outline-primary"
+              <a class="btn btn-sm btn-outline-secondary"
                  href="index.php?q=<?= urlencode($num) ?>">
                 <i class="fas fa-search me-1"></i>Показать аккаунты
               </a>
@@ -238,6 +260,7 @@ if ($bundles) {
         </div>
       <?php endforeach; ?>
     <?php endif; ?>
-  </div>
+  </main>
+  <script src="assets/js/theme-toggle.js?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" defer></script>
 </body>
 </html>

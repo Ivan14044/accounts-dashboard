@@ -9,6 +9,9 @@
  *   (confirm / alert / prompt) — они не красятся вообще и выглядели чужими.
  *   Теперь вопросы задаёт window.DashboardDialogs — окно в стиле страницы.
  *
+ *   С 06.12.2026 так же спрашивают страница аккаунта, поиск дублей и
+ *   системный журнал — у двух последних скрипт встроен в саму страницу.
+ *
  *   Этот тест стережёт три вещи, которые легко сломать незаметно:
  *     1. в скриптах этих страниц не появился новый системный вызов;
  *     2. модуль подключён на всех трёх страницах — иначе кнопка, которая
@@ -118,6 +121,23 @@ function native_calls(string $js): array {
     return $m[1];
 }
 
+/**
+ * Скрипты, встроенные в страницу PHP: содержимое всех <script> без src.
+ * Вставки PHP (<?= ... ?>, <?php ... ?>) заменяются нулём — в скриптах они
+ * стоят на месте значений, а их собственные кавычки сбили бы разбор строк.
+ */
+function inline_scripts(string $page): string {
+    $page = (string)preg_replace('~<\?(?:php|=).*?\?>~s', '0', $page);
+    preg_match_all('~<script\b(?![^>]*\bsrc=)[^>]*>(.*?)</script>~s', $page, $m);
+    return implode("\n;\n", $m[1]);
+}
+
+/** Системные вопросы, повешенные прямо на разметку: onclick="return confirm(...)". */
+function markup_calls(string $page): array {
+    preg_match_all('~\bon[a-z]+="[^"]*\b(confirm|alert|prompt)\s*\(~', $page, $m);
+    return $m[1];
+}
+
 echo "Свои окна вопросов вместо системных\n";
 
 // ── 1. Сам модуль ───────────────────────────────────────────────────────────
@@ -174,6 +194,32 @@ foreach ($scripts as $rel) {
         $js === '' ? 'файл не найден' : 'нашлось: ' . implode(', ', $calls));
 }
 
+// Страницы, у которых скрипт встроен в саму страницу. У дублей вопрос висел
+// прямо на кнопке (onclick="return confirm(...)"), у системного журнала было
+// три вызова: вопрос об очистке и два сообщения об ошибке.
+foreach (array(
+    'admin_duplicates.php' => true,   // true — страница сама задаёт вопрос
+    'log.php'              => true,
+    'admin_logs.php'       => false,
+    'bundles.php'          => false,
+    'export_logs.php'      => false,
+    'history.php'          => false,
+    'view.php'             => false,
+) as $rel => $asks) {
+    $page  = read_file($ROOT, $rel);
+    $calls = array_merge(native_calls(inline_scripts($page)), markup_calls($page));
+    check("$rel: системных окошек нет ни во встроенном скрипте, ни на кнопках", $page !== '' && count($calls) === 0,
+        $page === '' ? 'файл не найден' : 'нашлось: ' . implode(', ', $calls));
+    if ($asks) {
+        $posDialogs = strpos($page, 'assets/js/modules/dialogs.js');
+        $posUse     = strpos($page, 'window.DashboardDialogs');
+        check("$rel: модуль своих окон подключён раньше скрипта, который спрашивает",
+            $posDialogs !== false && $posUse !== false && $posDialogs < $posUse);
+        check("$rel: если окно показать нельзя — действие не выполняется молча",
+            (bool)preg_match('~typeof dialogs\.confirm !== \'function\'~', $page));
+    }
+}
+
 // Контроль самого разбора: вызов в коде ловится, слово в строке и в комментарии — нет.
 check('контроль разбора: настоящий вызов ловится',
     native_calls("if (!confirm('x')) return; window.alert(1);") === array('confirm', 'alert'));
@@ -181,6 +227,10 @@ check('контроль разбора: кавычка в шаблоне пои�
     native_calls("var a = s.replace(/\"/g, '&quot;'); if (confirm('x')) { go(); }") === array('confirm'));
 check('контроль разбора: слово в строке и в комментарии — не вызов',
     native_calls("// confirm('x')\nvar s = 'alert(1)'; /* prompt( */ dialogs.confirm({});") === array());
+check('контроль разбора: вызов во встроенном скрипте страницы ловится, вставка PHP его не прячет',
+    native_calls(inline_scripts('<script src="a.js"></script><script>var t = <?= json_encode("it\'s") ?>; if (confirm("x")) { go(); }</script>')) === array('confirm'));
+check('контроль разбора: вопрос на кнопке ловится',
+    markup_calls('<button onclick="return confirm(\'Удалить?\')">x</button>') === array('confirm'));
 
 // ── 4. Необратимое в корзине: два шага, оба «опасные» ───────────────────────
 // Раньше удаление навсегда спрашивалось двумя системными вопросами подряд.

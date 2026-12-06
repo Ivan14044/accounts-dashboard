@@ -281,12 +281,15 @@ $designCss = (string)file_get_contents($ROOT . '/assets/css/core-design-v2.css')
 check('core-design-v2.css: у .sparkline задан color (иначе currentColor = чёрный)',
     preg_match('~\.sparkline\s*\{[^}]*\bcolor:\s*var\(--primary-500\)~', preg_replace('~/\*.*?\*/~s', '', $designCss)) === 1);
 
-// Страницы без колонки (вход, страница аккаунта, история) с 06.12.2026 в
-// том же материале. Их файлы оформления обязаны быть без зелёного и
-// холодных; полная проверка (плюс розовый и фиолетовый, порядок слоёв) —
-// tests/test_solo_pages.php.
+// Страницы без колонки (вход, страница аккаунта, история, журналы, дубли,
+// связки) с 06.12.2026 в том же материале. Их файлы оформления обязаны быть
+// без зелёного и холодных; полная проверка (плюс розовый и фиолетовый,
+// порядок слоёв, встроенные стили только токенами) — tests/test_solo_pages.php.
 echo "── Страницы без колонки: без зелёного и холодных\n";
-foreach (array('assets/css/solo-pages.css', 'assets/css/account-view.css', 'login.php', 'view.php', 'history.php') as $soloRel) {
+foreach (array(
+    'assets/css/solo-pages.css', 'assets/css/account-view.css', 'login.php', 'view.php', 'history.php',
+    'admin_logs.php', 'admin_duplicates.php', 'bundles.php', 'log.php', 'export_logs.php',
+) as $soloRel) {
     $soloText  = is_file($ROOT . '/' . $soloRel) ? (string)file_get_contents($ROOT . '/' . $soloRel) : '';
     $soloGreen = array_values(array_filter(cssColors($soloText), 'isGreenOrCool'));
     check("$soloRel: нет зелёных и холодных цветов", $soloText !== '' && $soloGreen === array(),

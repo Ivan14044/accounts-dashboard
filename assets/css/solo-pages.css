@@ -297,15 +297,20 @@ html.mac-solo .table {
   color: var(--mac-ink);
   border-color: var(--mac-sep);
 }
+/* !important — потому что core-theme.css красит заголовок и наведение через
+   !important (серым --gray-400: контраст 2,4:1 в светлой теме и 3,3:1 в
+   тёмной — поймано сборщиком контраста на журнале выгрузок 06.12.2026). */
 html.mac-solo .table > thead th {
-  background: transparent;
-  color: var(--mac-ink-2);
+  background: transparent !important;
+  color: var(--mac-ink-2) !important;
   font-size: .75rem;
-  font-weight: 600;
+  font-weight: 600 !important;
   letter-spacing: .01em;
-  border-bottom-color: var(--mac-sep-2);
+  text-transform: none;
+  border-bottom: 1px solid var(--mac-sep-2) !important;
 }
 html.mac-solo .table > tbody td { color: var(--mac-ink); }
+html.mac-solo .table > tbody tr:hover { background: var(--mac-fill-2) !important; }
 
 html.mac-solo .nav-tabs {
   --bs-nav-tabs-border-color: transparent;

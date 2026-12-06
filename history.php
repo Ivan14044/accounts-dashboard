@@ -41,6 +41,10 @@ $history = $auditLogger->getAccountHistory($accountId, 200);
         document.documentElement.setAttribute('data-bs-theme',t);}catch(e){}})();
     </script>
     <title>История изменений #<?= $accountId ?> - Dashboard</title>
+    <?php /* Значок вкладки: без него браузер сам просит /favicon.ico, а его на сайте нет
+             (на проде 06.12.2026 страница давала из-за этого неудачный запрос). */ ?>
+    <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+    <link rel="alternate icon" href="assets/favicon.svg">
     <link href="assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
     <link href="assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
     <link href="assets/css/core-base.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">

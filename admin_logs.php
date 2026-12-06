@@ -12,6 +12,7 @@ require_once __DIR__ . '/includes/Utils.php';
 require_once __DIR__ . '/includes/Validator.php';
 require_once __DIR__ . '/includes/Csv.php';
 require_once __DIR__ . '/includes/ExportAudit.php';
+require_once __DIR__ . '/includes/SidebarModel.php'; // значок «Кольцо» в шапке
 
 // Проверяем авторизацию
 requireAuth();
@@ -425,24 +426,28 @@ function fieldIcon(string $field): string {
     return $icons[strtolower($field)] ?? 'fa-edit';
 }
 
-// Хелпер для цвета действия
-function actionColor(string $field): string {
-    $colors = [
-        'status' => '#0d6efd',
-        'email' => '#6f42c1',
-        'password' => '#dc3545',
-        'email_password' => '#dc3545',
-        'login' => '#198754',
-        'cookies' => '#fd7e14',
-        'token' => '#dc3545',
-        'notes' => '#20c997',
-        'description' => '#20c997',
-        'proxy' => '#6610f2',
-        'two_fa' => '#e83e8c',
-        'name' => '#17a2b8',
-        'phone' => '#17a2b8',
+/**
+ * Тон плашки действия и полосы в сводке «по типам изменений».
+ *
+ * До 06.12.2026 у каждого поля был свой готовый цвет Bootstrap (синий,
+ * фиолетовый, зелёный, розовый…) — он шёл прямо в style="" и не менялся в
+ * тёмной теме. В палитре главной таких цветов нет, поэтому тонов три, а
+ * поля различаются значком (см. fieldIcon()):
+ *   accent — смена статуса, самое частое действие;
+ *   danger — секреты (пароли, токен): на них стоит посмотреть внимательнее;
+ *   plain  — всё остальное.
+ *
+ * @param string $field имя поля из account_history
+ * @return string accent|danger|plain
+ */
+function actionTone(string $field): string {
+    $tones = [
+        'status' => 'accent',
+        'password' => 'danger',
+        'email_password' => 'danger',
+        'token' => 'danger',
     ];
-    return $colors[strtolower($field)] ?? '#6c757d';
+    return $tones[strtolower($field)] ?? 'plain';
 }
 
 // Функция для построения URL с текущими фильтрами
@@ -469,7 +474,7 @@ function activePeriod(): string {
 }
 ?>
 <!DOCTYPE html>
-<html lang="ru" data-bs-theme="light">
+<html lang="ru" class="mac-ui mac-solo">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -482,273 +487,248 @@ function activePeriod(): string {
     <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
     <link href="assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
     <link href="assets/vendor/fontawesome/css/all.min.css" rel="stylesheet">
+    <link href="assets/css/core-base.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
     <link href="assets/css/core-theme.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
     <link href="assets/css/core-mobile.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
     <link href="assets/css/core-design-v2.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
+    <link href="assets/css/core-dark.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
+    <!-- Каркас страниц без колонки: шапка-стекло, листы, «было → стало», страницы -->
+    <link href="assets/css/solo-pages.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
 
     <style>
-        :root {
-            --log-bg: #ffffff;
-            --log-border: #e5e7eb;
-            --log-hover: #f8f9fa;
-            --log-stripe: #f8fafc;
-        }
+        /* Журнал действий — в материале главной (с 06.12.2026).
+           Цвета — только токены --mac-*: готовых цветов и отдельного блока
+           тёмной темы здесь нет. Раньше шапка была тёмно-синей в обеих
+           темах, плашки действий — девяти цветов Bootstrap, «было» —
+           красным, «стало» — зелёным.
 
-        body { background: #f0f2f5; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+           Имена .al-stats / .al-stat / .al-table-wrap — свои: прежние
+           .stats-grid / .stat-card / .table-wrapper совпадали с классами
+           главной, и её стили (core-base.css, core-mac.css) перекрашивали бы
+           карточки журнала. */
 
-        /* === Шапка === */
-        .page-header {
-            background: #1e293b;
-            color: #fff;
-            padding: 28px 32px;
-            border-radius: 16px;
-            margin-bottom: 24px;
-            box-shadow: 0 4px 24px rgba(0,0,0,0.12);
-        }
-        .page-header h1 { font-size: 1.6rem; font-weight: 700; margin: 0; }
-        .page-header .subtitle { font-size: 0.9rem; opacity: 0.7; margin-top: 4px; }
-
-        /* === Карточки статистики === */
-        .stats-grid {
+        /* === Числа сверху === */
+        .al-stats {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-            gap: 16px;
-            margin-bottom: 24px;
+            gap: 12px;
+            margin-bottom: 16px;
         }
-        .stat-card {
-            background: var(--log-bg);
-            border: 1px solid var(--log-border);
-            border-radius: 12px;
-            padding: 20px;
-            text-align: center;
-            transition: transform 0.15s, box-shadow 0.15s;
-        }
-        .stat-card:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
-        .stat-card .stat-icon { font-size: 1.4rem; margin-bottom: 8px; }
-        .stat-card .stat-number { font-size: 1.8rem; font-weight: 700; color: #1e293b; }
-        .stat-card .stat-label { font-size: 0.8rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 4px; }
+        .al-stat { padding: 16px; text-align: center; }
+        .al-stat__icon { font-size: 1.1rem; margin-bottom: 6px; color: var(--mac-ink-3); }
+        .al-stat__num { font-size: 1.7rem; font-weight: 700; line-height: 1.15; letter-spacing: -.02em; color: var(--mac-ink); font-variant-numeric: tabular-nums; }
+        .al-stat__label { font-size: 0.75rem; font-weight: 600; color: var(--mac-ink-2); margin-top: 2px; }
 
-        /* === Быстрые периоды === */
-        .period-buttons { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
-        .period-btn {
+        /* === Быстрые периоды: капсулы прямо на обоях === */
+        .period-buttons { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 2px 16px; }
+        .period-buttons .period-btn {
             padding: 6px 14px;
-            border-radius: 20px;
-            font-size: 0.82rem;
+            border-radius: 999px;
+            font-size: 0.8125rem;
             font-weight: 500;
-            border: 1px solid var(--log-border);
-            background: var(--log-bg);
-            color: #475569;
+            background: var(--mac-ctl);
+            color: var(--mac-ink);
             text-decoration: none;
-            transition: all 0.15s;
+            box-shadow: 0 0 0 .5px var(--mac-glass-edge), 0 1px 2px var(--mac-sh-2);
+            transition: background-color 0.15s ease;
         }
-        .period-btn:hover { background: #eff6ff; border-color: #3b82f6; color: #1e40af; }
-        .period-btn.active { background: #1e293b; border-color: #1e293b; color: #fff; }
+        .period-buttons .period-btn:hover { background: var(--mac-hl); color: var(--mac-ink); }
+        .period-buttons .period-btn.active { background: var(--mac-accent); color: var(--mac-accent-ink); box-shadow: none; }
+        .period-buttons .period-btn i { color: var(--mac-ink-2); }
+        .period-buttons .period-btn.active i { color: inherit; }
 
-        /* === Фильтры === */
-        .filters-card {
-            background: var(--log-bg);
-            border: 1px solid var(--log-border);
-            border-radius: 12px;
-            padding: 20px 24px;
-            margin-bottom: 24px;
-        }
-        .filters-card .form-label {
-            font-size: 0.8rem; font-weight: 600; color: #475569;
-            text-transform: uppercase; letter-spacing: 0.3px; margin-bottom: 6px;
-        }
-        .filters-card .form-control,
-        .filters-card .form-select { border-radius: 8px; border-color: #d1d5db; font-size: 0.9rem; }
-        .filters-card .form-control:focus,
-        .filters-card .form-select:focus { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15); }
+        /* === Листы с фильтрами и сводками === */
+        .filters-card { padding: 16px 18px; margin-bottom: 16px; }
+        .al-card-title { font-size: 0.8125rem; font-weight: 700; color: var(--mac-ink); }
+        .al-card-title i { color: var(--mac-ink-2); }
 
-        /* === Таблица логов === */
-        .logs-card {
-            background: var(--log-bg);
-            border: 1px solid var(--log-border);
-            border-radius: 12px;
-            overflow: hidden;
-        }
+        /* === Таблица записей === */
+        .logs-card { overflow: hidden; }
         .logs-card .card-header-custom {
-            background: #f8fafc;
-            padding: 16px 24px;
-            border-bottom: 1px solid var(--log-border);
+            padding: 12px 18px;
+            border-bottom: 1px solid var(--mac-sep);
             display: flex;
             justify-content: space-between;
             align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
         }
 
         .log-table { width: 100%; border-collapse: collapse; }
         .log-table thead th {
-            background: #f1f5f9; padding: 12px 16px;
-            font-size: 0.78rem; font-weight: 600; color: #475569;
-            text-transform: uppercase; letter-spacing: 0.5px;
-            border-bottom: 2px solid var(--log-border);
+            background: var(--mac-surface); padding: 10px 12px;
+            font-size: 0.75rem; font-weight: 600; color: var(--mac-ink-2);
+            border-bottom: 1px solid var(--mac-sep-2);
             white-space: nowrap; position: sticky; top: 0; z-index: 10;
         }
         .log-table tbody tr {
-            border-bottom: 1px solid #f1f5f9;
+            border-bottom: 1px solid var(--mac-sep);
             transition: background 0.1s;
             cursor: pointer;
         }
-        .log-table tbody tr:hover { background: #eef2ff; }
-        .log-table tbody tr:nth-child(even) { background: var(--log-stripe); }
-        .log-table tbody tr:nth-child(even):hover { background: #eef2ff; }
-        .log-table td { padding: 12px 16px; font-size: 0.88rem; vertical-align: middle; }
+        .log-table tbody tr:hover { background: var(--mac-fill-2); }
+        .log-table td { padding: 10px 12px; font-size: 0.875rem; vertical-align: middle; color: var(--mac-ink); }
+        .log-table .al-time { font-size: 0.78rem; color: var(--mac-ink-2); }
 
-        /* === Бейдж поля === */
+        /* === Плашка действия: тон несёт значок, текст всегда основной === */
         .field-badge {
-            display: inline-flex; align-items: center; gap: 5px;
-            padding: 3px 10px; border-radius: 20px;
-            font-size: 0.78rem; font-weight: 600;
-            color: #fff; white-space: nowrap;
-        }
-        .field-badge i { font-size: 0.7rem; }
-
-        /* === Значения === */
-        .value-cell { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
-        .value-old {
-            background: #fef2f2; color: #991b1b;
-            padding: 3px 8px; border-radius: 6px;
-            font-size: 0.82rem; font-family: monospace;
-            display: inline-block; max-width: 200px;
-            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-        }
-        .value-new {
-            background: #f0fdf4; color: #166534;
-            padding: 3px 8px; border-radius: 6px;
-            font-size: 0.82rem; font-family: monospace;
-            display: inline-block; max-width: 200px;
-            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-        }
-
-        /* === Пользователь === */
-        .user-badge {
             display: inline-flex; align-items: center; gap: 6px;
-            padding: 4px 10px; background: #eff6ff;
-            border: 1px solid #bfdbfe; border-radius: 20px;
-            font-size: 0.82rem; font-weight: 500; color: #1e40af; white-space: nowrap;
+            padding: 2px 10px; border-radius: 999px;
+            font-size: 0.75rem; font-weight: 600; white-space: nowrap;
+            background: var(--mac-fill-2); color: var(--mac-ink);
         }
-        .user-badge .user-dot { width: 8px; height: 8px; border-radius: 50%; background: #3b82f6; }
+        .field-badge i { font-size: 0.7rem; color: var(--mac-ink-2); }
+        .field-badge[data-tone="accent"] { background: var(--mac-accent-soft); box-shadow: inset 0 0 0 1px var(--mac-accent-line); }
+        .field-badge[data-tone="accent"] i { color: var(--mac-accent); }
+        .field-badge[data-tone="danger"] { background: var(--mac-danger-soft); box-shadow: inset 0 0 0 1px var(--mac-danger-line); }
+        .field-badge[data-tone="danger"] i { color: var(--mac-danger); }
+
+        /* === Значения: «было» — тихое, «стало» — мягкий акцент === */
+        .value-cell { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+        .value-old,
+        .value-new {
+            padding: 2px 8px; border-radius: 6px;
+            font-size: 0.8125rem; font-family: var(--font-family-mono, monospace);
+            display: inline-block; max-width: 200px; vertical-align: middle;
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
+        .value-old { background: var(--mac-fill-2); color: var(--mac-ink-2); }
+        .value-new { background: var(--mac-accent-soft); color: var(--mac-ink); }
+
+        /* === Сотрудник === */
+        .log-table .user-badge {
+            display: inline-flex; align-items: center; gap: 6px;
+            padding: 3px 10px; background: var(--mac-fill-2);
+            border-radius: 999px;
+            font-size: 0.8125rem; font-weight: 500; color: var(--mac-ink); white-space: nowrap;
+        }
+        .log-table .user-badge:hover { background: var(--mac-fill); color: var(--mac-ink); }
+        .user-badge .user-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--mac-accent); }
 
         /* === Аккаунт === */
-        .account-link {
+        .log-table .account-link {
             display: inline-flex; align-items: center; gap: 4px;
-            font-weight: 600; color: #1e293b; text-decoration: none;
-            padding: 3px 8px; border-radius: 6px;
-            transition: all 0.15s;
+            font-weight: 600; color: var(--mac-ink); text-decoration: none;
+            padding: 2px 8px; border-radius: 6px;
+            font-variant-numeric: tabular-nums;
+            transition: background-color 0.15s;
         }
-        .account-link:hover { background: #e0e7ff; color: #3730a3; }
-        .account-link i { font-size: 0.7rem; opacity: 0.5; }
+        .log-table .account-link:hover { background: var(--mac-fill); color: var(--mac-ink); }
+        .account-link i { font-size: 0.7rem; color: var(--mac-ink-3); }
 
-        /* === Кнопки действий === */
+        /* === Кнопки строки === */
         .action-buttons { display: flex; gap: 4px; }
-        .action-btn {
+        .log-table .action-btn {
             width: 32px; height: 32px;
             display: inline-flex; align-items: center; justify-content: center;
-            border-radius: 8px; border: 1px solid #e2e8f0;
-            background: #fff; color: #64748b;
-            font-size: 0.8rem; transition: all 0.15s;
-            text-decoration: none;
+            border-radius: 8px; border: 1px solid var(--mac-sep-2);
+            background: transparent; color: var(--mac-ink-2);
+            font-size: 0.8rem; text-decoration: none;
+            transition: background-color 0.15s, border-color 0.15s, color 0.15s;
         }
-        .action-btn:hover { border-color: #3b82f6; color: #3b82f6; background: #eff6ff; }
-        .action-btn.view-btn:hover { border-color: #059669; color: #059669; background: #ecfdf5; }
-        .action-btn.history-btn:hover { border-color: #7c3aed; color: #7c3aed; background: #f5f3ff; }
-        .action-btn.filter-btn:hover { border-color: #d97706; color: #d97706; background: #fffbeb; }
+        .log-table .action-btn:hover { border-color: var(--mac-accent-line); color: var(--mac-accent); background: var(--mac-accent-soft); }
 
         /* === IP === */
-        .ip-badge { font-size: 0.78rem; color: #94a3b8; font-family: monospace; }
+        .ip-badge { font-size: 0.78rem; color: var(--mac-ink-2); font-family: var(--font-family-mono, monospace); }
 
-        /* === Пагинация === */
+        /* === Страницы === */
         .pagination-wrapper {
-            padding: 16px 24px; background: #f8fafc;
-            border-top: 1px solid var(--log-border);
+            padding: 12px 18px;
+            border-top: 1px solid var(--mac-sep);
             display: flex; justify-content: space-between; align-items: center;
+            flex-wrap: wrap; gap: 10px;
         }
-        .pagination .page-link {
-            border-radius: 8px; margin: 0 2px;
-            font-size: 0.85rem; border: 1px solid #d1d5db; color: #475569;
-        }
-        .pagination .page-item.active .page-link { background: #1e293b; border-color: #1e293b; }
 
-        /* === Стата по пользователям === */
+        /* === Сотрудники === */
         .user-stats-bar { display: flex; gap: 8px; flex-wrap: wrap; }
-        .user-stat-chip {
+        .user-stats-bar .user-stat-chip {
             display: inline-flex; align-items: center; gap: 6px;
-            padding: 6px 12px; background: var(--log-bg);
-            border: 1px solid var(--log-border); border-radius: 20px;
-            font-size: 0.82rem; cursor: pointer; transition: all 0.15s;
+            padding: 5px 12px; background: var(--mac-fill-2);
+            border-radius: 999px; color: var(--mac-ink);
+            font-size: 0.8125rem; cursor: pointer; transition: background-color 0.15s;
         }
-        .user-stat-chip:hover { background: #eff6ff; border-color: #3b82f6; }
-        .user-stat-chip.active-chip { background: #1e293b; border-color: #1e293b; color: #fff; }
+        .user-stats-bar .user-stat-chip:hover { background: var(--mac-fill); color: var(--mac-ink); }
+        .user-stats-bar .user-stat-chip.active-chip { background: var(--mac-accent); color: var(--mac-accent-ink); }
+        .user-stat-chip i { font-size: 0.7rem; color: var(--mac-ink-2); }
+        .user-stat-chip.active-chip i { color: inherit; }
         .user-stat-chip .chip-count {
-            background: #e2e8f0; padding: 1px 8px;
-            border-radius: 10px; font-weight: 600; font-size: 0.78rem;
+            background: var(--mac-fill); padding: 0 8px;
+            border-radius: 10px; font-weight: 600; font-size: 0.75rem;
+            font-variant-numeric: tabular-nums;
         }
-        .user-stat-chip.active-chip .chip-count { background: rgba(255,255,255,0.2); color: #fff; }
+        .user-stat-chip.active-chip .chip-count { background: transparent; box-shadow: inset 0 0 0 1px currentColor; }
 
-        /* === Scrollable table === */
-        .table-wrapper { max-height: 65vh; overflow-y: auto; }
-
-        .empty-state { text-align: center; padding: 60px 20px; color: #94a3b8; }
-        .empty-state i { font-size: 3rem; margin-bottom: 16px; }
+        /* === Прокрутка таблицы === */
+        .al-table-wrap { max-height: 65vh; overflow-y: auto; }
 
         .value-tooltip { cursor: help; }
 
-        /* === Модальное окно деталей === */
-        .detail-modal .modal-header { background: #f8fafc; border-bottom: 1px solid #e2e8f0; }
+        /* === Сводка по типам изменений === */
+        .al-bars .al-bar {
+            display: flex; align-items: center; gap: 12px;
+            margin-bottom: 4px; padding: 4px 8px; border-radius: 8px;
+            color: var(--mac-ink); text-decoration: none;
+        }
+        .al-bars .al-bar:hover { background: var(--mac-fill-2); }
+        .al-bars .al-bar.is-active { background: var(--mac-accent-soft); }
+        .al-bar__name { flex: none; width: 150px; }
+        .al-bar__track { flex: 1; min-width: 0; height: 14px; border-radius: 4px; background: var(--mac-fill-2); overflow: hidden; }
+        .al-bar__fill { height: 100%; border-radius: 4px; background: var(--mac-ink-3); }
+        /* В тёмной теме --mac-ink-3 светлее листа настолько, что серая полоса
+           читается как светлая плитка (замер: L 0,57). Берём нейтральный цвет точек статусов. */
+        [data-bs-theme="dark"] .al-bar__fill { background: var(--st-gray); }
+        .al-bar__fill[data-tone="accent"] { background: var(--mac-accent); }
+        .al-bar__fill[data-tone="danger"] { background: var(--mac-danger); }
+        .al-bar__num { flex: none; width: 60px; text-align: right; font-weight: 600; font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+        /* Строка сводки — ссылка-фильтр. Под палец ей нужны 44px высоты
+           (замер на 375px: было 26, после перевода в новый вид 31). */
+        @media (pointer: coarse) {
+            .al-bars .al-bar { min-height: 44px; }
+        }
+
+        /* === Окно подробностей (само окно оформляет раздел 9 core-mac.css) === */
         .detail-modal .detail-row {
-            display: flex; gap: 12px; margin-bottom: 12px;
-            padding: 12px; background: #f8fafc; border-radius: 8px;
+            display: flex; gap: 12px; margin-bottom: 8px;
+            padding: 10px 12px; background: var(--mac-fill-2); border-radius: 10px;
         }
-        .detail-modal .detail-label {
-            font-size: 0.8rem; font-weight: 600; color: #64748b;
-            text-transform: uppercase; min-width: 120px;
-        }
-        .detail-modal .detail-value {
-            font-size: 0.9rem; color: #1e293b;
-            word-break: break-all; white-space: pre-wrap; flex: 1;
-        }
-        .detail-modal .value-block {
-            padding: 12px 16px; border-radius: 8px;
-            font-family: monospace; font-size: 0.85rem;
-            word-break: break-all; white-space: pre-wrap;
-            max-height: 200px; overflow-y: auto;
-        }
-        .detail-modal .value-block.old { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
-        .detail-modal .value-block.new { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
+        .detail-modal .detail-label { font-size: 0.75rem; font-weight: 600; color: var(--mac-ink-2); min-width: 120px; }
+        .detail-modal .detail-value { font-size: 0.875rem; color: var(--mac-ink); word-break: break-all; white-space: pre-wrap; flex: 1; }
+        .detail-modal .value-block { white-space: pre-wrap; max-height: 200px; overflow-y: auto; }
 
         /* === Автообновление === */
         .auto-refresh-indicator {
             display: inline-flex; align-items: center; gap: 6px;
-            padding: 4px 12px; border-radius: 20px;
-            font-size: 0.78rem; font-weight: 500;
+            padding: 3px 10px; border-radius: 999px;
+            font-size: 0.75rem; font-weight: 500;
+            background: var(--mac-fill-2); color: var(--mac-ink-2);
         }
-        .auto-refresh-indicator.active { background: #dcfce7; color: #166534; }
-        .auto-refresh-indicator.inactive { background: #f1f5f9; color: #94a3b8; }
+        .auto-refresh-indicator.active { background: var(--mac-accent-soft); color: var(--mac-ink); box-shadow: inset 0 0 0 1px var(--mac-accent-line); }
         .pulse-dot {
-            width: 8px; height: 8px; border-radius: 50%;
-            background: #22c55e; animation: pulse 2s infinite;
+            width: 7px; height: 7px; border-radius: 50%;
+            background: var(--mac-accent); animation: pulse 2s infinite;
         }
         @keyframes pulse {
             0%, 100% { opacity: 1; }
             50% { opacity: 0.3; }
         }
+        @media (prefers-reduced-motion: reduce) {
+            .pulse-dot { animation: none; }
+        }
 
         /* === Мобильная адаптация === */
         @media (max-width: 768px) {
-            .page-header { padding: 20px; }
-            .filters-card { padding: 16px; }
+            .filters-card { padding: 14px; }
             .log-table td, .log-table thead th { padding: 8px 10px; font-size: 0.8rem; }
-            .stats-grid { grid-template-columns: repeat(2, 1fr); }
+            .al-stats { grid-template-columns: repeat(2, 1fr); }
             .action-buttons { flex-direction: column; }
             /* Широкая таблица логов скроллится по горизонтали внутри контейнера */
-            .table-wrapper { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+            .al-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
             .log-table { min-width: 760px; }
+            .al-bar__name { width: 120px; }
         }
 
         @media (max-width: 480px) {
-            .page-header { padding: 16px 14px; }
-            .stats-grid { grid-template-columns: 1fr; }
+            .al-stats { grid-template-columns: 1fr; }
         }
 
         /* === Телефон: записи журнала — карточки, а не таблица ===
@@ -759,7 +739,7 @@ function activePeriod(): string {
            кнопки действий крупно внизу. Разметка та же, меняется только вид.
            Нажатие на карточку, как и на строку, открывает подробности. */
         @media (max-width: 767.98px) {
-            .table-wrapper { max-height: none; overflow: visible; }
+            .al-table-wrap { max-height: none; overflow: visible; }
             .log-table { min-width: 0; display: block; }
             .log-table thead { display: none; }
             .log-table tbody { display: block; }
@@ -776,8 +756,6 @@ function activePeriod(): string {
                 gap: 8px 12px;
                 align-items: center;
                 padding: 14px 16px;
-                background: var(--log-bg, #fff) !important;
-                border-bottom: 8px solid var(--log-page-bg, #f0f2f5);
             }
             .log-table td { display: block; padding: 0 !important; font-size: 0.875rem; min-width: 0; }
             .log-table .log-td-id { grid-area: id; text-align: right; }
@@ -792,7 +770,7 @@ function activePeriod(): string {
             .log-table .log-td-actions { grid-area: actions; justify-self: end; }
             .log-table .value-cell::before {
                 content: attr(data-label) ": ";
-                color: #94a3b8;
+                color: var(--mac-ink-2);
                 font-size: 0.78rem;
                 margin-right: 4px;
             }
@@ -801,12 +779,11 @@ function activePeriod(): string {
             .action-buttons { flex-direction: row; }
             .chip-count, .records-range { white-space: nowrap; }
             .user-stat-chip { overflow-wrap: anywhere; }
-            .stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-            .stats-grid .stat-card { padding: 12px 8px; }
-            .stats-grid .stat-number { font-size: 1.35rem; }
-            .stats-grid .stat-label { font-size: 0.68rem; letter-spacing: 0; }
+            .al-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+            .al-stats .al-stat { padding: 12px 8px; }
+            .al-stats .al-stat__num { font-size: 1.35rem; }
+            .al-stats .al-stat__label { font-size: 0.68rem; }
         }
-        [data-bs-theme="dark"] { --log-page-bg: #0A0A0F; }
 
         /* Планшет и телефон боком (768–991px): колонка «Найти / Сбросить»
            шириной col-md-1 (~60px) не вмещала две кнопки, и «Сбросить» вылезал
@@ -817,146 +794,89 @@ function activePeriod(): string {
             .filters-card form > .col-md-1 { flex: 0 0 auto; width: auto; }
         }
 
-        /* Кнопка «Открыть аккаунт» в окне подробностей была НЕВИДИМОЙ (белый
-           текст на прозрачном фоне) на любой ширине: .btn-primary здесь красит
-           core-theme.css через var(--primary-600), а core-base.css с этими
-           токенами на странице журнала не подключён. Задаём цвет явно.
-           Найдено 2026-09-26 при проверке окна на телефоне. */
-        .detail-modal .btn-primary { background: #2563eb; border-color: #2563eb; color: #fff; }
-        .detail-modal .btn-primary:hover { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
-
         /* Телефон: кнопки окна подробностей — сеткой 2×2, а не четыре узкие
            в ряд с текстом в три строки */
         @media (max-width: 575.98px) {
             #modalActions { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
             #modalActions .btn { display: inline-flex; align-items: center; justify-content: center; white-space: normal; }
         }
-
-        /* ===== Тёмная тема (самодостаточно; Bootstrap-компоненты темит data-bs-theme) ===== */
-        [data-bs-theme="dark"] {
-            --log-bg: #15161A;
-            --log-border: #2C2E36;
-            --log-hover: #1B1C21;
-            --log-stripe: #15161A;
-        }
-        [data-bs-theme="dark"] body { background: #0A0A0F; color: #C6CBD2; }
-        [data-bs-theme="dark"] .stat-card .stat-number { color: #F1F2F4; }
-        [data-bs-theme="dark"] .stat-card .stat-label { color: #8C929C; }
-        [data-bs-theme="dark"] .stat-card:hover { box-shadow: 0 6px 18px rgba(0,0,0,0.55); }
-        [data-bs-theme="dark"] .period-btn { background: var(--log-bg); border-color: var(--log-border); color: #C6CBD2; }
-        [data-bs-theme="dark"] .period-btn:hover { background: rgba(59,130,246,0.14); border-color: #3b82f6; color: #93c5fd; }
-        [data-bs-theme="dark"] .period-btn.active { background: #2563eb; border-color: #2563eb; color: #fff; }
-        [data-bs-theme="dark"] .filters-card .form-label { color: #A9AFB9; }
-        [data-bs-theme="dark"] .filters-card .form-control,
-        [data-bs-theme="dark"] .filters-card .form-select { background: var(--log-bg); border-color: var(--log-border); color: #E0E3E8; }
-        [data-bs-theme="dark"] .filters-card .form-control:focus,
-        [data-bs-theme="dark"] .filters-card .form-select:focus { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,0.25); }
-        [data-bs-theme="dark"] .card-header-custom { background: #1B1C21; }
-        [data-bs-theme="dark"] .log-table thead th { background: #1B1C21; color: #8C929C; border-bottom-color: var(--log-border); }
-        [data-bs-theme="dark"] .log-table tbody tr { border-bottom-color: var(--log-border); }
-        [data-bs-theme="dark"] .log-table tbody tr:hover,
-        [data-bs-theme="dark"] .log-table tbody tr:nth-child(even):hover { background: rgba(59,130,246,0.10); }
-        [data-bs-theme="dark"] .value-old { background: rgba(248,113,113,0.14); color: #fca5a5; }
-        [data-bs-theme="dark"] .value-new { background: rgba(16,185,129,0.14); color: #6ee7b7; }
-        [data-bs-theme="dark"] .user-badge { background: rgba(59,130,246,0.12); border-color: rgba(59,130,246,0.30); color: #93c5fd; }
-        [data-bs-theme="dark"] .user-badge .user-dot { background: #3b82f6; }
-        [data-bs-theme="dark"] .account-link { color: #C6CBD2; }
-        [data-bs-theme="dark"] .account-link:hover { background: rgba(59,130,246,0.14); color: #93c5fd; }
-        [data-bs-theme="dark"] .action-btn { background: var(--log-bg); border-color: var(--log-border); color: #8C929C; }
-        [data-bs-theme="dark"] .action-btn:hover { background: rgba(59,130,246,0.14); border-color: #3b82f6; color: #93c5fd; }
-        [data-bs-theme="dark"] .ip-badge { color: #6E737D; }
-        [data-bs-theme="dark"] .pagination-wrapper { background: #1B1C21; border-top-color: var(--log-border); }
-        [data-bs-theme="dark"] .pagination .page-link { background: var(--log-bg); border-color: var(--log-border); color: #C6CBD2; }
-        [data-bs-theme="dark"] .pagination .page-item.active .page-link { background: #2563eb; border-color: #2563eb; color: #fff; }
-        [data-bs-theme="dark"] .user-stat-chip { background: var(--log-bg); border-color: var(--log-border); color: #C6CBD2; }
-        [data-bs-theme="dark"] .user-stat-chip:hover { background: rgba(59,130,246,0.12); border-color: #3b82f6; }
-        [data-bs-theme="dark"] .user-stat-chip.active-chip { background: #2563eb; border-color: #2563eb; color: #fff; }
-        [data-bs-theme="dark"] .user-stat-chip .chip-count { background: rgba(255,255,255,0.08); color: #C6CBD2; }
-        [data-bs-theme="dark"] .user-stat-chip.active-chip .chip-count { background: rgba(255,255,255,0.2); color: #fff; }
-        [data-bs-theme="dark"] .empty-state { color: #8C929C; }
-        [data-bs-theme="dark"] .detail-modal .modal-header,
-        [data-bs-theme="dark"] .detail-modal .modal-footer { background: #1B1C21 !important; border-color: var(--log-border) !important; }
-        [data-bs-theme="dark"] .detail-modal .detail-row { background: #1B1C21; }
-        [data-bs-theme="dark"] .detail-modal .detail-label { color: #8C929C; }
-        [data-bs-theme="dark"] .detail-modal .detail-value { color: #E0E3E8; }
-        [data-bs-theme="dark"] .detail-modal .value-block.old { background: rgba(248,113,113,0.12); color: #fca5a5; border-color: rgba(248,113,113,0.25); }
-        [data-bs-theme="dark"] .detail-modal .value-block.new { background: rgba(16,185,129,0.12); color: #6ee7b7; border-color: rgba(16,185,129,0.25); }
-        [data-bs-theme="dark"] .auto-refresh-indicator.inactive { background: #1B1C21; color: #8C929C; }
-        [data-bs-theme="dark"] .auto-refresh-indicator.active { background: rgba(16,185,129,0.14); color: #6ee7b7; }
     </style>
-    <!-- Мобильный слой: подключается последним, после стилей страницы (см. шапку файла) -->
+    <!-- Мобильный слой: после стилей страницы (см. шапку файла) -->
     <link href="assets/css/core-touch.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
+    <!-- Материал главной (обои, токены --mac-*, окна): последним, как в бандле core.css -->
+    <link href="assets/css/core-mac.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
 </head>
 <body>
-    <div class="container-fluid py-4" style="max-width: 1600px;">
-
-        <!-- Шапка -->
-        <div class="page-header">
-            <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
-                <div>
-                    <h1><i class="fas fa-shield-alt me-2"></i>Журнал действий сотрудников</h1>
-                    <div class="subtitle">Полный аудит всех операций с аккаунтами</div>
-                </div>
-                <div class="d-flex gap-2 flex-wrap">
-                    <button type="button" id="themeToggle" class="btn btn-sm btn-outline-light" title="Тёмная тема" aria-pressed="false" aria-label="Переключить тему">
-                        <i class="fas fa-moon"></i>
-                    </button>
-                    <button onclick="toggleAutoRefresh()" class="btn btn-sm btn-outline-light" id="autoRefreshBtn" title="Автообновление каждые 30 сек">
-                        <i class="fas fa-sync-alt me-1"></i> Авто
-                    </button>
-                    <form method="post" action="admin_logs.php" class="d-inline">
-                        <input type="hidden" name="export" value="csv">
-                        <input type="hidden" name="csrf" value="<?= e($_SESSION['csrf_token'] ?? '') ?>">
-                        <input type="hidden" name="date_from" value="<?= e($dateFrom) ?>">
-                        <input type="hidden" name="date_to" value="<?= e($dateTo) ?>">
-                        <input type="hidden" name="user" value="<?= e($filterUser) ?>">
-                        <input type="hidden" name="field" value="<?= e($filterField) ?>">
-                        <input type="hidden" name="account_id" value="<?= e($filterAccountId > 0 ? $filterAccountId : '') ?>">
-                        <input type="hidden" name="search" value="<?= e($filterSearch) ?>">
-                        <input type="hidden" name="period" value="<?= e($period) ?>">
-                        <button type="submit" class="btn btn-sm btn-outline-light">
-                            <i class="fas fa-file-csv me-1"></i> CSV
-                        </button>
-                    </form>
-                    <a href="log.php" class="btn btn-sm btn-outline-light">
-                        <i class="fas fa-server me-1"></i> Системные логи
-                    </a>
-                    <a href="export_logs.php" class="btn btn-sm btn-outline-light">
-                        <i class="fas fa-download me-1"></i> Выгрузки
-                    </a>
-                    <a href="index.php" class="btn btn-sm btn-outline-light">
-                        <i class="fas fa-arrow-left me-1"></i> Дашборд
-                    </a>
-                </div>
-            </div>
+    <!-- Шапка — матовое стекло, как у главной (каркас: assets/css/solo-pages.css) -->
+    <header class="solo-nav">
+        <a class="solo-nav__brand" href="index.php" title="К таблице аккаунтов" aria-label="К таблице аккаунтов">
+            <span class="solo-nav__mark"><?= SidebarModel::brandMarkSvg('alLogo') ?></span>
+        </a>
+        <div class="solo-nav__titles">
+            <h1 class="solo-nav__title">Журнал действий</h1>
+            <p class="solo-nav__sub">Полный аудит всех операций с аккаунтами</p>
         </div>
+        <div class="solo-nav__actions">
+            <button type="button" id="themeToggle" class="btn btn-sm" title="Тёмная тема" aria-pressed="false" aria-label="Переключить тему">
+                <i class="fas fa-moon"></i>
+            </button>
+            <button type="button" onclick="toggleAutoRefresh()" class="btn btn-sm" id="autoRefreshBtn" title="Автообновление каждые 30 сек" aria-pressed="false">
+                <i class="fas fa-sync-alt"></i> Авто
+            </button>
+            <form method="post" action="admin_logs.php" class="d-inline">
+                <input type="hidden" name="export" value="csv">
+                <input type="hidden" name="csrf" value="<?= e($_SESSION['csrf_token'] ?? '') ?>">
+                <input type="hidden" name="date_from" value="<?= e($dateFrom) ?>">
+                <input type="hidden" name="date_to" value="<?= e($dateTo) ?>">
+                <input type="hidden" name="user" value="<?= e($filterUser) ?>">
+                <input type="hidden" name="field" value="<?= e($filterField) ?>">
+                <input type="hidden" name="account_id" value="<?= e($filterAccountId > 0 ? $filterAccountId : '') ?>">
+                <input type="hidden" name="search" value="<?= e($filterSearch) ?>">
+                <input type="hidden" name="period" value="<?= e($period) ?>">
+                <button type="submit" class="btn btn-sm">
+                    <i class="fas fa-file-csv"></i> CSV
+                </button>
+            </form>
+            <a href="log.php" class="btn btn-sm">
+                <i class="fas fa-server"></i> Системные логи
+            </a>
+            <a href="export_logs.php" class="btn btn-sm">
+                <i class="fas fa-download"></i> Выгрузки
+            </a>
+            <a href="index.php" class="btn btn-sm">
+                <i class="fas fa-arrow-left"></i> Дашборд
+            </a>
+        </div>
+    </header>
+
+    <main class="solo-main solo-main--wide">
 
         <!-- Статистика -->
-        <div class="stats-grid">
-            <div class="stat-card">
-                <div class="stat-icon" style="color: #3b82f6;"><i class="fas fa-list-alt"></i></div>
-                <div class="stat-number"><?= number_format($totalCount) ?></div>
-                <div class="stat-label">По фильтрам</div>
+        <div class="al-stats">
+            <div class="solo-sheet al-stat">
+                <div class="al-stat__icon"><i class="fas fa-list-alt" aria-hidden="true"></i></div>
+                <div class="al-stat__num"><?= number_format($totalCount) ?></div>
+                <div class="al-stat__label">По фильтрам</div>
             </div>
-            <div class="stat-card">
-                <div class="stat-icon" style="color: #22c55e;"><i class="fas fa-calendar-day"></i></div>
-                <div class="stat-number"><?= number_format($todayCount) ?></div>
-                <div class="stat-label">Сегодня</div>
+            <div class="solo-sheet al-stat">
+                <div class="al-stat__icon"><i class="fas fa-calendar-day" aria-hidden="true"></i></div>
+                <div class="al-stat__num"><?= number_format($todayCount) ?></div>
+                <div class="al-stat__label">Сегодня</div>
             </div>
-            <div class="stat-card">
-                <div class="stat-icon" style="color: #8b5cf6;"><i class="fas fa-users"></i></div>
-                <div class="stat-number"><?= count($statsUsers) ?></div>
-                <div class="stat-label">Сотрудников</div>
+            <div class="solo-sheet al-stat">
+                <div class="al-stat__icon"><i class="fas fa-users" aria-hidden="true"></i></div>
+                <div class="al-stat__num"><?= count($statsUsers) ?></div>
+                <div class="al-stat__label">Сотрудников</div>
             </div>
-            <div class="stat-card">
-                <div class="stat-icon" style="color: #f59e0b;"><i class="fas fa-tags"></i></div>
-                <div class="stat-number"><?= count($statsFields) ?></div>
-                <div class="stat-label">Типов действий</div>
+            <div class="solo-sheet al-stat">
+                <div class="al-stat__icon"><i class="fas fa-tags" aria-hidden="true"></i></div>
+                <div class="al-stat__num"><?= count($statsFields) ?></div>
+                <div class="al-stat__label">Типов действий</div>
             </div>
-            <div class="stat-card">
-                <div class="stat-icon" style="color: #64748b;"><i class="fas fa-copy"></i></div>
-                <div class="stat-number"><?= $totalPages ?></div>
-                <div class="stat-label">Страниц</div>
+            <div class="solo-sheet al-stat">
+                <div class="al-stat__icon"><i class="fas fa-copy" aria-hidden="true"></i></div>
+                <div class="al-stat__num"><?= $totalPages ?></div>
+                <div class="al-stat__label">Страниц</div>
             </div>
         </div>
 
@@ -990,10 +910,10 @@ function activePeriod(): string {
 
         <!-- Активность по пользователям -->
         <?php if (!empty($statsUsers)): ?>
-        <div class="filters-card">
+        <div class="solo-sheet filters-card">
             <div class="d-flex justify-content-between align-items-center mb-3">
-                <strong style="font-size: 0.85rem; color: #475569;">
-                    <i class="fas fa-users me-1"></i> Активность по сотрудникам
+                <strong class="al-card-title">
+                    <i class="fas fa-users me-1" aria-hidden="true"></i> Активность по сотрудникам
                 </strong>
                 <?php if (!empty($filterUser)): ?>
                     <a href="<?= e(buildUrl(['user' => '', 'page' => 1])) ?>" class="btn btn-sm btn-outline-danger">
@@ -1005,7 +925,7 @@ function activePeriod(): string {
                 <?php foreach ($statsUsers as $su): ?>
                     <a href="<?= e(buildUrl(['user' => $su['changed_by'], 'page' => 1])) ?>"
                        class="user-stat-chip text-decoration-none <?= $filterUser === $su['changed_by'] ? 'active-chip' : '' ?>">
-                        <i class="fas fa-user" style="font-size: 0.7rem;"></i>
+                        <i class="fas fa-user" aria-hidden="true"></i>
                         <?= e($su['changed_by']) ?>
                         <span class="chip-count"><?= number_format($su['cnt']) ?></span>
                     </a>
@@ -1015,7 +935,7 @@ function activePeriod(): string {
         <?php endif; ?>
 
         <!-- Фильтры -->
-        <div class="filters-card">
+        <div class="solo-sheet filters-card">
             <form method="get" class="row g-3 align-items-end">
                 <div class="col-md-2 col-sm-6">
                     <label class="form-label">Дата от</label>
@@ -1065,7 +985,7 @@ function activePeriod(): string {
         </div>
 
         <!-- Таблица логов -->
-        <div class="logs-card">
+        <div class="solo-sheet logs-card">
             <div class="card-header-custom">
                 <div class="d-flex align-items-center gap-3">
                     <div>
@@ -1089,20 +1009,20 @@ function activePeriod(): string {
                             </option>
                         <?php endforeach; ?>
                     </select>
-                    <button onclick="location.reload()" class="btn btn-sm btn-outline-secondary" title="Обновить">
+                    <button type="button" onclick="location.reload()" class="btn btn-sm btn-outline-secondary" title="Обновить" aria-label="Обновить">
                         <i class="fas fa-sync-alt"></i>
                     </button>
                 </div>
             </div>
 
             <?php if (empty($logs)): ?>
-                <div class="empty-state">
-                    <i class="fas fa-search"></i>
-                    <h5>Записи не найдены</h5>
+                <div class="solo-empty">
+                    <i class="fas fa-search fa-3x mb-3" aria-hidden="true"></i>
+                    <h2 class="h5">Записи не найдены</h2>
                     <p>Попробуйте изменить фильтры или расширить диапазон дат</p>
                 </div>
             <?php else: ?>
-                <div class="table-wrapper">
+                <div class="al-table-wrap">
                     <table class="log-table">
                         <thead>
                             <tr>
@@ -1123,7 +1043,7 @@ function activePeriod(): string {
                                     <td class="text-muted log-td-id" style="font-size: 0.78rem;"><?= e($log['id']) ?></td>
                                     <td class="log-td-date" style="white-space: nowrap;">
                                         <div style="font-weight: 500;"><?= date('d.m.Y', strtotime($log['changed_at'])) ?></div>
-                                        <div style="font-size: 0.78rem; color: #94a3b8;"><?= date('H:i:s', strtotime($log['changed_at'])) ?></div>
+                                        <div class="al-time"><?= date('H:i:s', strtotime($log['changed_at'])) ?></div>
                                     </td>
                                     <td class="log-td-user">
                                         <a href="<?= e(buildUrl(['user' => $log['changed_by'], 'page' => 1])) ?>"
@@ -1140,7 +1060,7 @@ function activePeriod(): string {
                                         </a>
                                     </td>
                                     <td class="log-td-action">
-                                        <span class="field-badge" style="background: <?= e(actionColor($log['field_name'])) ?>">
+                                        <span class="field-badge" data-tone="<?= e(actionTone($log['field_name'])) ?>">
                                             <i class="fas <?= e(fieldIcon($log['field_name'])) ?>"></i>
                                             <?= e(fieldLabel($log['field_name'])) ?>
                                         </span>
@@ -1234,10 +1154,10 @@ function activePeriod(): string {
 
         <!-- Статистика по типам действий -->
         <?php if (!empty($statsFields)): ?>
-        <div class="filters-card mt-4">
+        <div class="solo-sheet filters-card mt-3">
             <div class="d-flex justify-content-between align-items-center mb-3">
-                <strong style="font-size: 0.85rem; color: #475569;">
-                    <i class="fas fa-chart-bar me-1"></i> Статистика по типам изменений
+                <strong class="al-card-title">
+                    <i class="fas fa-chart-bar me-1" aria-hidden="true"></i> Статистика по типам изменений
                 </strong>
                 <?php if (!empty($filterField)): ?>
                     <a href="<?= e(buildUrl(['field' => '', 'page' => 1])) ?>" class="btn btn-sm btn-outline-danger">
@@ -1245,28 +1165,26 @@ function activePeriod(): string {
                     </a>
                 <?php endif; ?>
             </div>
-            <div class="mt-2">
+            <div class="al-bars">
                 <?php
                 $maxFieldCount = max(array_column($statsFields, 'cnt'));
                 foreach ($statsFields as $sf):
                     $percent = $maxFieldCount > 0 ? ($sf['cnt'] / $maxFieldCount * 100) : 0;
                     $isActive = $filterField === $sf['field_name'];
+                    $tone = actionTone($sf['field_name']);
                 ?>
                 <a href="<?= e(buildUrl(['field' => $sf['field_name'], 'page' => 1])) ?>"
-                   class="d-flex align-items-center gap-3 mb-2 text-decoration-none"
-                   style="<?= $isActive ? 'opacity: 1; background: #eff6ff; padding: 4px 8px; border-radius: 8px;' : 'opacity: 0.9;' ?>">
-                    <div style="width: 140px;">
-                        <span class="field-badge" style="background: <?= e(actionColor($sf['field_name'])) ?>; font-size: 0.75rem;">
+                   class="al-bar<?= $isActive ? ' is-active' : '' ?>">
+                    <div class="al-bar__name">
+                        <span class="field-badge" data-tone="<?= e($tone) ?>">
                             <i class="fas <?= e(fieldIcon($sf['field_name'])) ?>"></i>
                             <?= e(fieldLabel($sf['field_name'])) ?>
                         </span>
                     </div>
-                    <div class="flex-grow-1">
-                        <div style="background: #e2e8f0; border-radius: 4px; height: 22px; overflow: hidden;">
-                            <div style="background: <?= e(actionColor($sf['field_name'])) ?>; width: <?= $percent ?>%; height: 100%; border-radius: 4px; transition: width 0.3s;"></div>
-                        </div>
+                    <div class="al-bar__track">
+                        <div class="al-bar__fill" data-tone="<?= e($tone) ?>" style="width: <?= number_format($percent, 2, '.', '') ?>%"></div>
                     </div>
-                    <div style="width: 60px; text-align: right; font-weight: 600; font-size: 0.85rem; color: #1e293b;">
+                    <div class="al-bar__num">
                         <?= number_format($sf['cnt']) ?>
                     </div>
                 </a>
@@ -1275,21 +1193,21 @@ function activePeriod(): string {
         </div>
         <?php endif; ?>
 
-    </div>
+    </main>
 
     <!-- Модальное окно деталей записи -->
     <div class="modal fade detail-modal" id="detailModal" tabindex="-1">
         <div class="modal-dialog modal-lg">
-            <div class="modal-content" style="border-radius: 16px; overflow: hidden;">
+            <div class="modal-content">
                 <div class="modal-header">
                     <h5 class="modal-title">
-                        <i class="fas fa-info-circle me-2 text-primary"></i>
+                        <i class="fas fa-info-circle me-2" aria-hidden="true"></i>
                         <span id="modalTitle">Детали записи</span>
                     </h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
                 </div>
                 <div class="modal-body" id="modalBody"></div>
-                <div class="modal-footer" style="background: #f8fafc; border-top: 1px solid #e2e8f0;">
+                <div class="modal-footer">
                     <div id="modalActions" class="d-flex gap-2"></div>
                 </div>
             </div>
@@ -1346,17 +1264,15 @@ function activePeriod(): string {
                 body += '<div class="detail-row"><div class="detail-label">IP-адрес</div><div class="detail-value"><code>' + esc(log.ip_address) + '</code></div></div>';
             }
 
-            body += '<hr style="margin: 16px 0; border-color: #e2e8f0;">';
+            body += '<hr class="my-3">';
             body += '<div class="row g-3">';
 
             body += '<div class="col-md-6">';
-            body += '<div class="mb-2" style="font-size: 0.82rem; font-weight: 600; color: #991b1b;"><i class="fas fa-arrow-left me-1"></i> Было:</div>';
-            body += '<div class="value-block old">' + (log.old_value ? esc(log.old_value) : '<span style="color: #94a3b8;">(пусто)</span>') + '</div>';
+            body += '<div class="solo-old value-block"><span class="solo-old__label">Было</span>' + (log.old_value ? esc(log.old_value) : '(пусто)') + '</div>';
             body += '</div>';
 
             body += '<div class="col-md-6">';
-            body += '<div class="mb-2" style="font-size: 0.82rem; font-weight: 600; color: #166534;"><i class="fas fa-arrow-right me-1"></i> Стало:</div>';
-            body += '<div class="value-block new">' + (log.new_value ? esc(log.new_value) : '<span style="color: #94a3b8;">(пусто)</span>') + '</div>';
+            body += '<div class="solo-new value-block"><span class="solo-new__label">Стало</span>' + (log.new_value ? esc(log.new_value) : '(пусто)') + '</div>';
             body += '</div>';
 
             body += '</div>';
@@ -1367,7 +1283,7 @@ function activePeriod(): string {
             let actions = '';
             actions += '<a href="view.php?id=' + log.account_id + '" class="btn btn-primary btn-sm"><i class="fas fa-eye me-1"></i> Открыть аккаунт</a>';
             actions += '<a href="history.php?id=' + log.account_id + '" class="btn btn-outline-secondary btn-sm"><i class="fas fa-history me-1"></i> Вся история аккаунта</a>';
-            actions += '<a href="' + buildFilterUrl(log.account_id) + '" class="btn btn-outline-warning btn-sm"><i class="fas fa-filter me-1"></i> Все действия с этим аккаунтом</a>';
+            actions += '<a href="' + buildFilterUrl(log.account_id) + '" class="btn btn-outline-secondary btn-sm"><i class="fas fa-filter me-1"></i> Все действия с этим аккаунтом</a>';
             actions += '<button type="button" class="btn btn-outline-secondary btn-sm ms-auto" data-bs-dismiss="modal">Закрыть</button>';
 
             document.getElementById('modalActions').innerHTML = actions;
@@ -1428,8 +1344,8 @@ function activePeriod(): string {
                     if (cur && next && cur.innerHTML !== next.innerHTML) cur.innerHTML = next.innerHTML;
                 };
                 // Числа статистики — только текст, карточки не пересоздаются
-                const curNums = document.querySelectorAll('.stats-grid .stat-number');
-                doc.querySelectorAll('.stats-grid .stat-number').forEach((n, i) => {
+                const curNums = document.querySelectorAll('.al-stats .al-stat__num');
+                doc.querySelectorAll('.al-stats .al-stat__num').forEach((n, i) => {
                     if (curNums[i] && curNums[i].textContent !== n.textContent) curNums[i].textContent = n.textContent;
                 });
                 // Новые записи приходят СВЕРХУ списка и подталкивали бы вниз ту
@@ -1476,16 +1392,15 @@ function activePeriod(): string {
             if (autoRefreshInterval) {
                 clearInterval(autoRefreshInterval);
                 autoRefreshInterval = null;
-                btn.classList.remove('active');
-                btn.style.background = '';
-                btn.style.borderColor = '';
+                btn.classList.remove('is-on');
+                btn.setAttribute('aria-pressed', 'false');
                 status.className = 'auto-refresh-indicator inactive';
                 pulse.style.display = 'none';
                 text.textContent = 'Авто: выкл';
             } else {
                 autoRefreshInterval = setInterval(refreshLogsInPlace, 30000);
-                btn.style.background = 'rgba(34,197,94,0.3)';
-                btn.style.borderColor = '#22c55e';
+                btn.classList.add('is-on');
+                btn.setAttribute('aria-pressed', 'true');
                 status.className = 'auto-refresh-indicator active';
                 pulse.style.display = 'block';
                 text.textContent = 'Обновление каждые 30 сек';
