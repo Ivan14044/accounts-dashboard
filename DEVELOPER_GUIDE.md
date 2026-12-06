@@ -281,6 +281,22 @@ $rows = Database::getInstance()->prepare("SELECT * FROM accounts WHERE status = 
     (`initSelects()` из `dashboard-main.js`). Своя карточка на папку хранит
     `filters.status_folder = {id, name}` и снимок статусов; считает и
     фильтрует по `DashboardStatusFolders.cardStatuses()`.
+  - **Движение строк колонки** (с 06.12.2026) — `sidebar-motion.js`, приём
+    FLIP: перерисовка остаётся прежней и мгновенной, а
+    `DashboardSidebarMotion.around(root, fn)` меряет части колонки до и после
+    `fn()` и доигрывает путь (`element.animate`, `fill: 'backwards'`, конца
+    никто не ждёт; тающие копии `.sb-ghost` в `#sbScroll` убирает таймер).
+    Части узнаются по ключу: `p:<статус>` — копия в «Закреплённых»,
+    `r:<статус>` — строка списка, `f:<id>` — папка, `s:pinned`/`s:statuses`
+    — разделы (только едут), `h:pinned` — заголовок. Через `withMotion()`
+    идут `renderPinned()` и `setOpen()` в `sidebar.js`, `relayout()` и
+    `setAllOpen()` в `sidebar-folders.js`; вложенные вызовы движение не
+    дублируют. Повторная перерисовка без изменений раскладки (ответ сервера
+    после правки папок) идущее движение не трогает — см. `signature()`.
+    «Меньше движения» и `body.dashboard-perf-light` модуль проверяет сам.
+    Новое место, которое переставляет строки колонки, — тоже через
+    `withMotion()`, иначе оно будет «прыгать». Стерегут
+    `tests/sidebar-motion.test.cjs` и `tests/test_sidebar_motion_wiring.php`.
   - Числа на главной пишутся по-русски — разряды через неразрывный пробел:
     на сервере `format_count()` из `includes/Utils.php` (не `number_format()`,
     тот ставит запятую), в JS — `formatCount()` в `status-filter.js` и

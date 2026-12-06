@@ -87,6 +87,18 @@
       (window.location.protocol === 'https:' ? '; Secure' : '');
   }
 
+  /**
+   * Перерисовать колонку с движением строк (sidebar-motion.js); нет модуля —
+   * просто перерисовать. Вложенный renderPinned() из sidebar.js движение
+   * не дублирует: его считает внешний вызов.
+   * @param {function(): *} fn
+   */
+  function withMotion(fn) {
+    var m = window.DashboardSidebarMotion;
+    var root = document.getElementById('macSidebar');
+    return m && typeof m.around === 'function' && root ? m.around(root, fn) : fn();
+  }
+
   function folderLis() {
     var ul = list();
     return ul ? Array.prototype.slice.call(ul.querySelectorAll('.sb-folder')) : [];
@@ -147,10 +159,15 @@
   }
 
   /**
-   * Переложить строки колонки по папкам. Узлы строк те же — переезжают.
+   * Переложить строки колонки по папкам. Узлы строк те же — переезжают, а
+   * движение (sidebar-motion.js) доигрывает их путь со старого места.
    * @param {Array} folderList папки
    */
   function relayout(folderList) {
+    withMotion(function () { relayoutNow(folderList); });
+  }
+
+  function relayoutNow(folderList) {
     var ul = list();
     var L = logic();
     if (!ul || !L) return;
@@ -282,7 +299,10 @@
   function setAllOpen(open) {
     var sb = sidebar();
     if (!sb || typeof sb.setFolderOpen !== 'function') return;
-    folderLis().forEach(function (li) { sb.setFolderOpen(li.getAttribute('data-folder'), open); });
+    // Одно движение на все папки сразу, а не по одному на каждую
+    withMotion(function () {
+      folderLis().forEach(function (li) { sb.setFolderOpen(li.getAttribute('data-folder'), open); });
+    });
   }
 
   // ── Меню ───────────────────────────────────────────────────────────────
