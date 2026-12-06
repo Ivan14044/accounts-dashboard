@@ -51,7 +51,6 @@
     const toggleBtn = getElementById('autoRefreshToggle');
     if (toggleBtn) {
       toggleBtn.classList.add('active');
-      toggleBtn.innerHTML = '<i class="fas fa-sync-alt"></i>';
       toggleBtn.title = 'Остановить автообновление';
       toggleBtn.setAttribute('aria-pressed', 'true');
       toggleBtn.setAttribute('aria-label', toggleBtn.title);
@@ -82,7 +81,6 @@
     const toggleBtn = getElementById('autoRefreshToggle');
     if (toggleBtn) {
       toggleBtn.classList.remove('active');
-      toggleBtn.innerHTML = '<i class="fas fa-sync-alt"></i>';
       toggleBtn.title = 'Включить автообновление';
       toggleBtn.setAttribute('aria-pressed', 'false');
       toggleBtn.setAttribute('aria-label', toggleBtn.title);

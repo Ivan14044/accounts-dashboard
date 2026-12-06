@@ -87,9 +87,11 @@ class SavedFiltersManager {
             dropdown.id = 'savedFiltersDropdown';
             dropdown.className = 'dropdown';
             dropdown.style.marginRight = '8px';
+            // Значок — линейная закладка из includes/AnimatedIcons.php, разметка
+            // повторена дословно (совпадение стережёт tests/test_animated_icons.php)
             dropdown.innerHTML = `
                 <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                    <i class="fas fa-bookmark me-1"></i>
+                    <i class="ai ai-bookmark me-1" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path class="ai-bm" d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg></i>
                     Сохранённые фильтры
                 </button>
                 <ul class="dropdown-menu" id="savedFiltersList">

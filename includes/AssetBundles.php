@@ -55,6 +55,7 @@ class AssetBundles
             'assets/css/core-mobile.css',     // мобильные оверрайды — после базовых
             'assets/css/core-design-v2.css',  // слой полировки дизайна
             'assets/css/core-dark.css',       // тёмная тема
+            'assets/css/animated-icons.css',  // значки кнопок с движением (includes/AnimatedIcons.php)
             'assets/css/core-touch.css',      // телефон/планшет: цели под палец, шторки, нижняя панель
             'assets/css/core-mac.css',        // материал «как Почта на Маке» и колонка главной; только под html.mac-ui — самым последним
         ),

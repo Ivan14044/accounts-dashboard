@@ -101,8 +101,10 @@
     btn.setAttribute('aria-pressed', dark ? 'true' : 'false');
     btn.setAttribute('title', dark ? 'Светлая тема' : 'Тёмная тема');
     btn.setAttribute('aria-label', dark ? 'Включить светлую тему' : 'Включить тёмную тему');
+    // Значок с движением (includes/AnimatedIcons.php, «theme») несёт и луну, и
+    // солнце — нужный показывает CSS по data-bs-theme, подменять его нельзя.
     var icon = btn.querySelector('i');
-    if (icon) icon.className = (dark ? 'fas fa-sun' : 'fas fa-moon');
+    if (icon && !icon.classList.contains('ai')) icon.className = (dark ? 'fas fa-sun' : 'fas fa-moon');
   }
 
   /**

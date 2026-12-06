@@ -1,3 +1,4 @@
+<?php require_once __DIR__ . '/../../../includes/AnimatedIcons.php'; /* значки с движением — партиал самодостаточен */ ?>
 <header class="modern-header workspace-header">
   <?php /* Колонка «как Почта на Маке» шторкой — кнопка видна только уже 1200px
            (core-mac.css); шире колонка стоит слева всегда. header-action-btn —
@@ -65,16 +66,16 @@
     <!-- Иконки действий -->
     <div class="header-actions">
       <button class="header-action-btn" id="themeToggle" type="button" title="Тёмная тема" aria-pressed="false" aria-label="Включить тёмную тему">
-        <i class="fas fa-moon" aria-hidden="true"></i>
+        <?= AnimatedIcons::html('theme') ?>
       </button>
       <button class="header-action-btn" id="autoRefreshToggle" title="Автообновление" aria-label="Включить автообновление" aria-pressed="false">
-        <i class="fas fa-sync-alt" aria-hidden="true"></i>
+        <?= AnimatedIcons::html('refresh') ?>
       </button>
       <button class="header-action-btn" data-bs-toggle="modal" data-bs-target="#settingsModal" title="Настройки" aria-label="Настройки">
-        <i class="fas fa-cog" aria-hidden="true"></i>
+        <?= AnimatedIcons::html('settings') ?>
       </button>
       <a href="trash.php<?= !empty($currentTable) && $currentTable !== 'accounts' ? '?table=' . urlencode($currentTable) : '' ?>" class="header-action-btn" title="Корзина">
-        <i class="fas fa-trash-alt" aria-hidden="true"></i>
+        <?= AnimatedIcons::html('trash') ?>
       </a>
     </div>
   </div>

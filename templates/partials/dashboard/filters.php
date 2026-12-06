@@ -1,11 +1,12 @@
 <?php require_once __DIR__ . '/../../../includes/Utils.php'; /* e(), format_count() — партиал самодостаточен */ ?>
+<?php require_once __DIR__ . '/../../../includes/AnimatedIcons.php'; /* значки с движением */ ?>
   <!-- Фильтры (Современный дизайн) -->
   <div class="filters-modern">
     <!-- Заголовок -->
     <div class="filters-modern-header">
       <div class="filters-modern-header-left">
         <div class="filters-modern-icon">
-          <i class="fas fa-filter"></i>
+          <?= AnimatedIcons::html('funnel') ?>
         </div>
         <span class="filters-modern-title">Фильтры</span>
         <span class="filters-modern-badge" style="<?= $activeFiltersCount > 0 ? '' : 'display:none' ?>"><?= (int)$activeFiltersCount ?></span>
@@ -17,7 +18,7 @@
                  «Добавить аккаунт», а два синих пятна спорят друг с другом.
                  Шеврон поворачивается так же, как у «Дополнительных фильтров». */ ?>
         <button class="filters-modern-btn" type="button" data-bs-toggle="collapse" data-bs-target="#filtersBody" aria-expanded="true" aria-controls="filtersBody">
-          <i class="fas fa-sliders-h" aria-hidden="true"></i>
+          <?= AnimatedIcons::html('sliders') ?>
           <span class="d-none d-md-inline">Настроить</span>
           <i class="fas fa-chevron-down filters-modern-btn__chevron" aria-hidden="true"></i>
         </button>
@@ -587,7 +588,7 @@
                     data-bs-toggle="collapse" data-bs-target="#rangeFiltersBody"
                     aria-expanded="true"
                     aria-controls="rangeFiltersBody">
-              <i class="fas fa-sliders-h" aria-hidden="true"></i>
+              <?= AnimatedIcons::html('sliders') ?>
               <span>Дополнительные фильтры</span>
               <?php if ($rangeFiltersActive > 0): ?>
               <span class="range-filters-count"><?= (int)$rangeFiltersActive ?></span>
@@ -998,7 +999,7 @@
               <i class="fas fa-magic" aria-hidden="true"></i>Фильтры применяются автоматически
             </span>
             <button type="submit" class="btn btn-sm btn-outline-primary" title="Принудительное обновление страницы" id="applyFiltersBtn">
-              <i class="fas fa-sync-alt me-1"></i>
+              <?= AnimatedIcons::html('refresh', 'me-1') ?>
               Обновить
             </button>
           </div>

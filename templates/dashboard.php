@@ -3,6 +3,7 @@
 // контроллер уже подключил класс.
 require_once __DIR__ . '/../includes/AssetBundles.php';
 require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «где я» и значок
+require_once __DIR__ . '/../includes/AnimatedIcons.php'; // значки кнопок с движением
 ?>
 <!DOCTYPE html>
 <html lang="ru" data-bs-theme="light" class="mac-ui">
@@ -467,28 +468,28 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
                  дети ряда, ровно как раньше (стережёт test_toolbar_dock.php).
                  title у каждой кнопки: на узком окне в капсуле остаются значки. */ ?>
         <button class="btn btn-sm btn-primary" id="addAccountBtn" data-bs-toggle="modal" data-bs-target="#addAccountModal" title="Добавить аккаунты">
-          <i class="fas fa-plus"></i> Добавить аккаунт
+          <?= AnimatedIcons::html('plus') ?> Добавить аккаунт
         </button>
         <div class="toolbar-capsule">
         <button class="btn btn-sm btn-outline-primary" id="validateAccountsBtn" disabled title="Проверка аккаунтов на валидность (check.fb.tools)">
-          <i class="fas fa-check-double"></i> Проверка на валидность
+          <?= AnimatedIcons::html('check-check') ?> Проверка на валидность
         </button>
         <button class="btn btn-sm btn-outline-secondary" id="transferAccountsBtn" title="Массовый перенос аккаунтов в другой статус">
-          <i class="fas fa-exchange-alt"></i> Перенос
+          <?= AnimatedIcons::html('transfer') ?> Перенос
         </button>
         <button class="btn btn-sm btn-outline-secondary" id="findByListBtn" type="button"
                 data-bs-toggle="modal" data-bs-target="#findByListModal"
                 title="Вставить список логинов, почт или ссылок — найти и отметить эти аккаунты">
-          <i class="fas fa-clipboard-list" aria-hidden="true"></i> Найти по списку
+          <?= AnimatedIcons::html('clipboard-check') ?> Найти по списку
         </button>
         </div>
         <div class="toolbar-history">
         <button class="btn btn-sm btn-outline-warning" id="undoLastActionBtn" style="display: none;" disabled title="Отменить последнее действие">
-          <i class="fas fa-undo"></i> Отменить последнее
+          <?= AnimatedIcons::html('undo') ?> Отменить последнее
         </button>
         <button class="btn btn-sm btn-outline-secondary" id="actionJournalBtn" type="button"
                 aria-controls="actionJournal" title="Последние операции — любую можно отменить">
-          <i class="fas fa-history" aria-hidden="true"></i> Журнал
+          <?= AnimatedIcons::html('history') ?> Журнал
         </button>
         </div>
       </div>
@@ -502,27 +503,27 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
         <span class="toolbar-selected__label">Выбрано:</span>
         <span class="toolbar-selected__count" id="selectedCount">0</span>
         <button class="btn btn-sm btn-outline-dark toolbar-selected__clear" id="clearAllSelectedBtn" style="display: none;" aria-label="Снять выбор" title="Снять выбор">
-          <i class="fas fa-times-circle"></i> Сбросить
+          <?= AnimatedIcons::html('x') ?> Сбросить
         </button>
       </div>
 
       <div class="toolbar-actions__bulk">
         <button class="btn btn-sm btn-outline-secondary" id="changeStatusSelected" disabled>
-          <i class="fas fa-tag"></i> Статус
+          <?= AnimatedIcons::html('tag') ?> Статус
         </button>
         <button class="btn btn-sm btn-outline-secondary" id="bulkEditFieldBtn" disabled>
-          <i class="fas fa-edit"></i> Поле
+          <?= AnimatedIcons::html('square-pen') ?> Поле
         </button>
         <span class="toolbar-bulk-sep" aria-hidden="true"></span>
         <button class="btn btn-sm btn-outline-secondary" id="exportSelectedCsv" disabled>
-          <i class="fas fa-file-csv"></i> CSV
+          <?= AnimatedIcons::html('file-sheet') ?> CSV
         </button>
         <button class="btn btn-sm btn-outline-secondary" id="exportSelectedTxt" disabled>
-          <i class="fas fa-file-alt"></i> TXT
+          <?= AnimatedIcons::html('file-text') ?> TXT
         </button>
         <span class="toolbar-bulk-sep" aria-hidden="true"></span>
         <button class="btn btn-sm btn-outline-danger" id="deleteSelected" disabled>
-          <i class="fas fa-trash"></i> Удалить
+          <?= AnimatedIcons::html('trash') ?> Удалить
         </button>
       </div>
       </div><!-- /.toolbar-row--selection -->
