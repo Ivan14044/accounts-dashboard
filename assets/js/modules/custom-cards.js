@@ -444,10 +444,11 @@
     // Собираем фильтры
     const filters = {};
   
-    // Статусы (множественный выбор)
-    const statusSelect = getElementById('customCardStatuses');
-    if (statusSelect) {
-      const selectedStatuses = Array.from(statusSelect.selectedOptions).map(opt => opt.value);
+    // Статусы — отмеченные галочки (см. initStatusChecklist). Отмеченные, но
+    // спрятанные поиском тоже считаются: поиск только сужает показ.
+    const statusBox = getElementById('customCardStatuses');
+    if (statusBox) {
+      const selectedStatuses = Array.from(statusBox.querySelectorAll('input[type="checkbox"]:checked')).map(input => input.value);
       if (selectedStatuses.length > 0) {
         filters.status = selectedStatuses;
       }
@@ -630,9 +631,84 @@
   }
 
   /**
+   * Статусы в окне своей карточки — галочки с поиском.
+   *
+   * До 06.12.2026 здесь был системный список на пять строк с подсказкой
+   * «Ctrl/Cmd + щелчок»: обычный щелчок снимал все прежние отметки, на
+   * телефоне выбрать несколько было почти нельзя, а среди ~100 статусов
+   * приходилось листать окошко в пять строк. Галочки отмечаются по одной,
+   * поиск понимает русскую раскладку и транслит — тот же, что в фильтре
+   * статусов (DashboardStatusFilter.logic), если он загружен.
+   *
+   * Сброс формы (окно открыли заново или закрыли) снимает галочки сам — они
+   * внутри формы; здесь после сброса возвращается полный список и подпись.
+   * Повторный вызов ничего не навешивает второй раз.
+   */
+  function initStatusChecklist() {
+    const box = getElementById('customCardStatuses');
+    const search = getElementById('customCardStatusSearch');
+    const summary = getElementById('customCardStatusesCount');
+    const clearBtn = getElementById('customCardStatusesClear');
+    const form = getElementById('customCardForm');
+    if (!box || box.dataset.ccBound === '1') return;
+    box.dataset.ccBound = '1';
+    const items = Array.from(box.querySelectorAll('.cc-statuses__item'));
+    const empty = box.querySelector('.cc-statuses__empty');
+
+    const matcher = function (query) {
+      const sf = window.DashboardStatusFilter && window.DashboardStatusFilter.logic;
+      if (sf && typeof sf.queryVariants === 'function' && typeof sf.matchesQuery === 'function') {
+        const variants = sf.queryVariants(query);
+        return function (name) { return sf.matchesQuery(name, variants); };
+      }
+      const q = String(query || '').trim().toLowerCase();
+      return function (name) { return q === '' || String(name).toLowerCase().indexOf(q) !== -1; };
+    };
+    const applySearch = function () {
+      const test = matcher(search ? search.value : '');
+      let shown = 0;
+      items.forEach(function (item) {
+        const nameEl = item.querySelector('.cc-statuses__name');
+        const ok = test(nameEl ? nameEl.textContent : '');
+        item.hidden = !ok;
+        if (ok) shown++;
+      });
+      if (empty) empty.hidden = shown > 0;
+    };
+    const updateSummary = function () {
+      const n = box.querySelectorAll('input[type="checkbox"]:checked').length;
+      if (summary) {
+        summary.textContent = n === 0
+          ? 'Ни один не отмечен — статус не важен'
+          : 'Отмечено: ' + n.toLocaleString('ru-RU');
+      }
+      if (clearBtn) clearBtn.hidden = n === 0;
+    };
+
+    if (search) {
+      search.addEventListener('input', applySearch);
+      // Enter в поиске не должен отправлять форму
+      search.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+    }
+    box.addEventListener('change', updateSummary);
+    if (clearBtn) {
+      clearBtn.addEventListener('click', function () {
+        box.querySelectorAll('input[type="checkbox"]:checked').forEach(function (input) { input.checked = false; });
+        updateSummary();
+        if (search) search.focus();
+      });
+    }
+    // Значения формы сбрасываются ПОСЛЕ события reset — отсюда setTimeout
+    if (form) form.addEventListener('reset', function () { setTimeout(function () { applySearch(); updateSummary(); }, 0); });
+    applySearch();
+    updateSummary();
+  }
+
+  /**
    * Инициализация кастомных карточек
    */
   async function initializeCustomCards() {
+    initStatusChecklist();
     await renderCustomCardsSettings();
     await renderCustomCardsOnDashboard();
   

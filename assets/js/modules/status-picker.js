@@ -27,7 +27,11 @@
  *   - помнит последние применённые статусы и ставит их первыми (localStorage,
  *     своя запись для каждой таблицы — по той же причине, что у фильтра
  *     статусов: все работают под одним входом в базу, «личное» на сервере
- *     оказалось бы общим).
+ *     оказалось бы общим). Несколько полей одной таблицы с разным смыслом
+ *     ведут свои записи через opts.scope (с 06.12.2026 в окне проверки у
+ *     валидных — scope 'valid', у невалидных — без scope, то есть прежняя
+ *     запись), а last()/set() дают вызывающему подставить в поле последний
+ *     статус своей группы.
  *
  * Чего здесь осознанно НЕТ:
  *   - отправки на сервер: поле только решает, какой статус выбран, применяет
@@ -240,19 +244,26 @@
     resolve: resolve,
     suggest: suggest,
     remember: remember,
-    insertSorted: insertSorted
+    insertSorted: insertSorted,
+    storageKey: storageKey
   };
 
   // ── Хранилище недавних ───────────────────────────────────────────────────
 
-  function storageKey(table) {
+  /**
+   * Ключ «недавних» в localStorage. scope — своя запись для поля с другим
+   * назначением в той же таблице: в окне проверки валидные и невалидные
+   * обычно уходят в разные статусы (с 06.12.2026). Без scope ключ прежний —
+   * недавние, накопленные до этого, не теряются.
+   */
+  function storageKey(table, scope) {
     var prefix = window.LS_KEY_STATUS_APPLIED || 'dashboard_status_applied_v1';
-    return prefix + ':' + (table || 'accounts');
+    return prefix + ':' + (table || 'accounts') + (scope ? ':' + scope : '');
   }
 
-  function loadRecent(table) {
+  function loadRecent(table, scope) {
     try {
-      var raw = window.localStorage.getItem(storageKey(table));
+      var raw = window.localStorage.getItem(storageKey(table, scope));
       var arr = raw ? JSON.parse(raw) : [];
       return Array.isArray(arr) ? arr.filter(function (s) { return typeof s === 'string' && s !== ''; }).slice(0, RECENT_MAX) : [];
     } catch (e) {
@@ -260,8 +271,8 @@
     }
   }
 
-  function saveRecent(table, list) {
-    try { window.localStorage.setItem(storageKey(table), JSON.stringify(list)); } catch (e) { /* без недавних */ }
+  function saveRecent(table, scope, list) {
+    try { window.localStorage.setItem(storageKey(table, scope), JSON.stringify(list)); } catch (e) { /* без недавних */ }
   }
 
   // ── Живое поле ───────────────────────────────────────────────────────────
@@ -275,6 +286,7 @@
    * @param {Object} opts
    * @param {string[]} opts.statuses статусы таблицы
    * @param {string} [opts.table] имя таблицы — для недавних
+   * @param {string} [opts.scope] своя запись недавних в этой таблице (см. storageKey)
    * @param {HTMLElement} [opts.hint] куда писать, что будет
    * @param {function(Object)} [opts.onChange] зовётся с результатом resolve()
    * @return {Object|null} управление полем; null — нет input
@@ -285,7 +297,8 @@
     var statuses = Array.isArray(opts.statuses) ? opts.statuses.slice() : [];
     var counts = opts.counts && typeof opts.counts === 'object' ? opts.counts : null;
     var table = opts.table || 'accounts';
-    var recent = loadRecent(table);
+    var scope = opts.scope ? String(opts.scope) : '';
+    var recent = loadRecent(table, scope);
     var hint = opts.hint || null;
     var listId = 'statusPickerList' + (++uid);
     var items = [];       // [{value, create}]
@@ -540,9 +553,13 @@
       applied: function (status) {
         statuses = insertSorted(statuses, status);
         recent = remember(recent, status);
-        saveRecent(table, recent);
+        saveRecent(table, scope, recent);
         notify();
       },
+      /** Последний применённый статус этого поля ('' — не было). */
+      last: function () { return recent.length ? recent[0] : ''; },
+      /** Поставить значение (как выбор из списка): подсказка и onChange — как обычно. */
+      set: function (value) { choose(clean(value)); },
       focus: function () { input.focus(); },
       /** Свежие числа с сервера (byStatus): обновить счётчики и добрать новые статусы. */
       setCounts: function (byStatus) {

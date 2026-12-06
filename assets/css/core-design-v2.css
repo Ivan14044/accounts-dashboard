@@ -880,8 +880,18 @@ body > main.container-fluid, .workspace-subnav { max-width: var(--workspace-max)
 }
 
 /* Шеврон у настоящих <select> — тот же, что у кнопок-списков рядом.
-   Цвет gray-500 (#6b7280) читается и на белом, и на тёмном фоне. */
-.filters-modern .filters-modern-body .form-select {
+   Цвет gray-500 (#6b7280) читается и на белом, и на тёмном фоне.
+   Второй селектор (с 06.12.2026) — все остальные выпадающие списки, прежде
+   всего в окнах. Общие слои задают .form-select сокращённое «background: …
+   !important» (core-theme.css, core-dark.css), и оно стирает картинку
+   Bootstrap со стрелкой: стрелка была только здесь, в фильтрах, а у списков
+   в окнах её не было вовсе (замер на стенде: background-image none, текст
+   подходил к краю) — список не отличался от поля ввода. Правило живёт здесь,
+   а не в core-mac.css: отступ справа под стрелку — размер, а размеры
+   последнему слою менять нельзя (tests/test_mobile_touch_layer.php).
+   Список на несколько строк (multiple/size) — не выпадающий, без стрелки. */
+.filters-modern .filters-modern-body .form-select,
+select.form-select:not([multiple]):not([size]) {
   background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e") !important;
   background-repeat: no-repeat !important;
   background-position: right 10px center !important;

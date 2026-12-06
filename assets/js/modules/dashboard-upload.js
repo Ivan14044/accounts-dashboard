@@ -986,6 +986,19 @@
     const fileInput = cache.getById('accountsFile');
     
     if (uploadForm) uploadForm.addEventListener('submit', e => { e.preventDefault(); handleUpload(e); });
+
+    // Имя выбранного файла пишем сами, по-русски: системное поле выбора
+    // спрятано (оно пишет «Choose File / No file chosen» на языке браузера).
+    // form.reset() после загрузки событие change не шлёт — поэтому и на reset;
+    // значения формы сбрасываются ПОСЛЕ события, отсюда setTimeout.
+    const fileName = cache.getById('accountsFileName');
+    const showFileName = function () {
+      if (!fileName || !fileInput) return;
+      const file = fileInput.files && fileInput.files[0];
+      fileName.textContent = file ? file.name : 'Файл не выбран';
+      fileName.classList.toggle('is-empty', !file);
+    };
+    if (uploadForm) uploadForm.addEventListener('reset', function () { setTimeout(showFileName, 0); });
     
     if (uploadBtn) {
       uploadBtn.addEventListener('click', function(e) {
@@ -1022,6 +1035,7 @@
     // НОВОЕ: Автоматическая валидация при выборе файла
     if (fileInput) {
       fileInput.addEventListener('change', async function(e) {
+        showFileName();
         const errorsDiv = cache.getById('addAccountErrors');
         const previewContainer = cache.getById('csvPreviewContainer');
         
