@@ -230,8 +230,9 @@
       play(pct, [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.8)' }],
         { duration: 220, easing: 'ease-in', fill: 'backwards' });
       drawStroke(mark, 160, 520);
-      play(root, [{ transform: 'scale(1)' }, { transform: 'scale(1.06)' }, { transform: 'scale(1)' }],
-        { duration: 480, delay: 560, easing: 'cubic-bezier(.3,1.6,.5,1)' });
+      // Плавный «вдох» без отскока: пружинящая кривая выглядела дёшево
+      play(root, [{ transform: 'scale(1)' }, { transform: 'scale(1.05)' }, { transform: 'scale(1)' }],
+        { duration: 480, delay: 560, easing: 'cubic-bezier(.45,0,.55,1)' });
       if (kind === 'valid') {
         var canvas = document.getElementById('vldSparks');
         sparkTimer = setTimeout(function () { sparkTimer = 0; sparks(canvas, root); }, 600);
@@ -341,7 +342,7 @@
         list.appendChild(li);
         var d = staggerDelay(i, n);
         play(li, [{ opacity: 0, transform: 'translateY(6px) scale(.94)' }, { opacity: 1, transform: 'none' }],
-          { duration: 300, delay: d, easing: 'cubic-bezier(.2,.9,.3,1.15)', fill: 'backwards' });
+          { duration: 320, delay: d, easing: 'cubic-bezier(.25,1,.5,1)', fill: 'backwards' });
         drawStroke(svg.firstChild, d + 110, 320);
       });
       while (list.children.length > FEED_CAP) list.removeChild(list.firstChild);

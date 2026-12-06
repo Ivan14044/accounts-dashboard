@@ -140,6 +140,17 @@ check('модуль сам проверяет «меньше движения» 
     strpos($motion, 'prefers-reduced-motion: reduce') !== false);
 check('и режим «лёгкая панель»', strpos($motion, 'dashboard-perf-light') !== false);
 
+echo "── Без пружины\n";
+// Кривая с перелётом (y > 1 или < 0) — «пружина»: выглядит дёшево (замечание
+// проверки оформления 06.12.2026). Движение только плавно замедляется.
+$bouncy = array();
+if (preg_match_all('~cubic-bezier\(\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*\)~', $motion . $style, $cm, PREG_SET_ORDER)) {
+    foreach ($cm as $c) {
+        if ((float)$c[2] > 1 || (float)$c[2] < 0 || (float)$c[4] > 1 || (float)$c[4] < 0) $bouncy[] = $c[0];
+    }
+}
+check('ни одной кривой с перелётом в модуле и стилях окна', count($bouncy) === 0, implode(', ', $bouncy));
+
 echo "── Итог не ждёт кадров\n";
 check('модуль не ждёт конца анимации', preg_match('~\.onfinish|\.finished\b~', $motion) === 0);
 check('финал снимается при закрытии окна',
