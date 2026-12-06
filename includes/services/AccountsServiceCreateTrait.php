@@ -4,9 +4,14 @@
  *
  * Делегирует {@see AccountsRepository::createAccount()} /
  * {@see AccountsRepository::createAccountsBulk()} и пишет события в
- * `account_history` через {@see AuditLogger}. Bulk-логи режутся
- * batch-INSERT-ом (одна вставка на все новые/обновлённые аккаунты),
- * чтобы не нагружать БД при импорте десятков тысяч строк.
+ * `account_history` через {@see AuditLogger}. Что именно пишет массовая
+ * загрузка — в {@see ImportJournal}; сам сервис запросов к журналу не
+ * собирает. Раньше собирал — одной вставкой на все аккаунты файла, и она не
+ * работала вовсе: опечатка в строке типов ('issss' на четыре значения)
+ * срывала её на любом файле, а на 5 000 новых аккаунтов она упёрлась бы ещё и
+ * в потолок MySQL в 65 535 значений на команду. Журнал загрузки был пуст с
+ * появления этого кода 15.04.2026 и до 06.12.2026 (стережёт
+ * tests/integration_import_audit_mysql.php).
  *
  * Подключается в {@see AccountsService} через `use`.
  */
@@ -109,8 +114,11 @@ trait AccountsServiceCreateTrait {
      * Делегирует работу в AccountsRepository с логированием в audit log
      *
      * @param array $accountsData Массив массивов данных аккаунтов
-     * @param string $duplicateAction Действие при дубликате: 'skip', 'error'
-     * @return array Статистика создания с деталями
+     * @param string $duplicateAction Действие при дубликате: 'skip', 'error', 'update'
+     * @return array Статистика создания с деталями — как у репозитория, но без
+     *               служебного ключа 'journal'. Если загрузка прошла, а журнал
+     *               записать не удалось, в ответе появляется
+     *               'journal_failed' => true (в обычном ответе ключа нет).
      * @throws InvalidArgumentException При ошибках валидации
      * @throws Exception При ошибках БД
      */
@@ -147,186 +155,122 @@ trait AccountsServiceCreateTrait {
             // Игнорируем ошибки логирования
         }
 
-        // Логируем каждый созданный аккаунт в audit log (история изменений)
-        $createdIds = $result['created_ids'] ?? [];
-        if (!empty($createdIds)) {
-            try {
-                $auditLogger = AuditLogger::getInstance();
-                if ($auditLogger->isEnabled()) {
-                    $changedBy = $_SESSION['username'] ?? 'system';
-                    $ipAddress = $_SERVER['REMOTE_ADDR'] ?? null;
-                    $meta = $this->getColumnMetadata();
-                    $conn = Database::getInstance()->getConnection();
+        // Сведения для журнала — служебные: наружу (в ответ API) не отдаём.
+        $journal = isset($result['journal']) && is_array($result['journal']) ? $result['journal'] : [];
+        unset($result['journal']);
 
-                    // Собираем все audit записи батчем (одна INSERT вставка)
-                    $insertValues = [];
-                    $insertParams = [];
-                    $insertTypes = '';
-
-                    // Строим маппинг login → data из входного массива
-                    $dataByLogin = [];
-                    foreach ($accountsData as $data) {
-                        $login = trim((string)($data['login'] ?? ''));
-                        if ($login !== '') {
-                            $dataByLogin[$login] = $data;
-                        }
-                    }
-
-                    // Получаем login для каждого created_id из БД
-                    if (!empty($createdIds)) {
-                        $placeholders = implode(',', array_fill(0, count($createdIds), '?'));
-                        $stmt = $conn->prepare("SELECT id, login FROM accounts WHERE id IN ($placeholders)");
-                        if ($stmt) {
-                            $stmt->bind_param(str_repeat('i', count($createdIds)), ...$createdIds);
-                            $stmt->execute();
-                            $res = $stmt->get_result();
-                            $idToLogin = [];
-                            while ($row = $res->fetch_assoc()) {
-                                $idToLogin[(int)$row['id']] = $row['login'];
-                            }
-                            $stmt->close();
-
-                            foreach ($createdIds as $newId) {
-                                $login = $idToLogin[$newId] ?? '';
-                                $accountData = $dataByLogin[$login] ?? [];
-
-                                // Логируем событие создания аккаунта
-                                $insertValues[] = "(?, 'account_created', NULL, ?, ?, ?)";
-                                $insertParams[] = $newId;
-                                $insertParams[] = 'Импорт: ' . ($login ?: "ID#$newId");
-                                $insertParams[] = $changedBy;
-                                $insertParams[] = $ipAddress;
-                                $insertTypes .= 'issss';
-
-                                // Логируем ключевые поля (login, status)
-                                foreach (['login', 'status'] as $keyField) {
-                                    $val = $accountData[$keyField] ?? null;
-                                    if ($val !== null && $val !== '') {
-                                        $insertValues[] = "(?, ?, NULL, ?, ?, ?)";
-                                        $insertParams[] = $newId;
-                                        $insertParams[] = $keyField;
-                                        $insertParams[] = (string)$val;
-                                        $insertParams[] = $changedBy;
-                                        $insertParams[] = $ipAddress;
-                                        $insertTypes .= 'issss';
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Массовая вставка всех audit записей
-                    if (!empty($insertValues)) {
-                        $sql = "INSERT INTO account_history (account_id, field_name, old_value, new_value, changed_by, ip_address) VALUES "
-                             . implode(', ', $insertValues);
-                        $insertStmt = $conn->prepare($sql);
-                        if ($insertStmt) {
-                            $insertStmt->bind_param($insertTypes, ...$insertParams);
-                            $insertStmt->execute();
-                            $insertStmt->close();
-                        }
-                    }
-                }
-            } catch (Exception $e) {
-                // Audit log ошибки не должны ломать импорт
-                Logger::warning('Audit logging failed for bulk create', [
-                    'error' => $e->getMessage(),
-                    'created_count' => count($createdIds)
-                ]);
-            }
+        // Журнал пишется ПОСЛЕ того, как аккаунты записаны: номера новых
+        // аккаунтов раньше неизвестны, а репозиторий коммитит по 500 строк.
+        // Поэтому сбой журнала здесь не может «отменить» загрузку, и ронять
+        // запрос нельзя: человек увидел бы ошибку при уже загруженных
+        // аккаунтах. Ловим Throwable, а не Exception: на PHP 8 mysqli бросает
+        // наследников Error (ArgumentCountError, TypeError), и до 06.12.2026
+        // именно такой Error вылетал бы мимо catch (Exception).
+        //
+        // Но и молчать нельзя — журнал загрузки был пуст с самого появления
+        // этого кода (15.04.2026), и никто этого не видел как раз потому, что
+        // сбой нигде не показывался. Поэтому сбой идёт в
+        // системный журнал ошибкой и в ответ отметкой journal_failed
+        // (import_accounts.php показывает её предупреждением).
+        try {
+            $journalWritten = $this->writeImportJournal($accountsData, $journal);
+        } catch (Throwable $e) {
+            $journalWritten = false;
+            Logger::error('Import journal: запись в журнал упала', [
+                'error' => get_class($e) . ': ' . $e->getMessage(),
+                'table' => $this->table,
+            ]);
         }
-
-        // Логируем обновлённые аккаунты (duplicateAction === 'update') в audit log
-        $updatedLogins = $result['updated_logins'] ?? [];
-        if (!empty($updatedLogins)) {
-            try {
-                $auditLogger = AuditLogger::getInstance();
-                if ($auditLogger->isEnabled()) {
-                    $changedBy = $_SESSION['username'] ?? 'system';
-                    $ipAddress = $_SERVER['REMOTE_ADDR'] ?? null;
-                    $conn = Database::getInstance()->getConnection();
-
-                    // Строим маппинг login → data из входного массива
-                    $dataByLogin = [];
-                    foreach ($accountsData as $data) {
-                        $login = trim((string)($data['login'] ?? ''));
-                        if ($login !== '') {
-                            $dataByLogin[$login] = $data;
-                        }
-                    }
-
-                    // Получаем id для каждого обновлённого логина
-                    $placeholders = implode(',', array_fill(0, count($updatedLogins), '?'));
-                    $stmt = $conn->prepare("SELECT id, login FROM accounts WHERE login IN ($placeholders)");
-                    if ($stmt) {
-                        $stmt->bind_param(str_repeat('s', count($updatedLogins)), ...$updatedLogins);
-                        $stmt->execute();
-                        $res = $stmt->get_result();
-                        $loginToId = [];
-                        while ($row = $res->fetch_assoc()) {
-                            $loginToId[$row['login']] = (int)$row['id'];
-                        }
-                        $stmt->close();
-
-                        $insertValues = [];
-                        $insertParams = [];
-                        $insertTypes = '';
-
-                        foreach ($updatedLogins as $login) {
-                            $accountId = $loginToId[$login] ?? null;
-                            if (!$accountId) continue;
-
-                            $accountData = $dataByLogin[$login] ?? [];
-
-                            // Логируем событие обновления
-                            $insertValues[] = "(?, 'bulk_update', NULL, ?, ?, ?)";
-                            $insertParams[] = $accountId;
-                            $insertParams[] = 'Импорт (обновление): ' . $login;
-                            $insertParams[] = $changedBy;
-                            $insertParams[] = $ipAddress;
-                            $insertTypes .= 'issss';
-
-                            // Логируем каждое изменённое поле (кроме login — он ключ поиска)
-                            foreach ($accountData as $field => $val) {
-                                if ($field === 'login') continue;
-                                if ($val === null || $val === '') continue;
-                                if (in_array($field, ['id', 'created_at', 'updated_at', 'deleted_at'], true)) continue;
-
-                                // Для чувствительных полей скрываем значение
-                                $sensitiveFields = ['password', 'email_password', 'token', 'cookies'];
-                                $newVal = in_array($field, $sensitiveFields, true) ? '[СКРЫТО]' : (string)$val;
-
-                                $insertValues[] = "(?, ?, NULL, ?, ?, ?)";
-                                $insertParams[] = $accountId;
-                                $insertParams[] = $field;
-                                $insertParams[] = $newVal;
-                                $insertParams[] = $changedBy;
-                                $insertParams[] = $ipAddress;
-                                $insertTypes .= 'issss';
-                            }
-                        }
-
-                        // Массовая вставка audit записей для обновлённых аккаунтов
-                        if (!empty($insertValues)) {
-                            $sql = "INSERT INTO account_history (account_id, field_name, old_value, new_value, changed_by, ip_address) VALUES "
-                                 . implode(', ', $insertValues);
-                            $insertStmt = $conn->prepare($sql);
-                            if ($insertStmt) {
-                                $insertStmt->bind_param($insertTypes, ...$insertParams);
-                                $insertStmt->execute();
-                                $insertStmt->close();
-                            }
-                        }
-                    }
-                }
-            } catch (Exception $e) {
-                Logger::warning('Audit logging failed for bulk update', [
-                    'error' => $e->getMessage(),
-                    'updated_count' => count($updatedLogins)
-                ]);
-            }
+        if (!$journalWritten) {
+            $result['journal_failed'] = true;
         }
 
         return $result;
+    }
+
+    /**
+     * Записать загрузку файла в журнал (account_history).
+     *
+     * Что пишется — решает {@see ImportJournal}: три строки на созданный
+     * аккаунт, общая строка и по строке на каждое записанное поле — на
+     * обновлённый. Как пишется — {@see AuditLogger::logNewValues()}, пачками.
+     * Строки копятся не больше чем по {@see ImportJournal::FLUSH_ROWS}: файл на
+     * 10 000 аккаунтов в режиме «Обновить» — это сотни тысяч строк журнала.
+     *
+     * Строки идут без номера действия: загрузку нельзя отменить кнопкой, и в
+     * список действий она попадать не должна.
+     *
+     * @param array $accountsData Строки файла — те же, что ушли в репозиторий
+     * @param array $journal      Ключ 'journal' из ответа репозитория:
+     *                            ['created' => [...], 'updated' => [...]]
+     * @return bool true — всё записано (или писать нечего, или журнал
+     *              выключен); false — часть строк журнала не записалась
+     */
+    private function writeImportJournal(array $accountsData, array $journal): bool {
+        $created = isset($journal['created']) && is_array($journal['created']) ? $journal['created'] : [];
+        $updated = isset($journal['updated']) && is_array($journal['updated']) ? $journal['updated'] : [];
+        if (empty($created) && empty($updated)) {
+            return true;
+        }
+
+        $auditLogger = AuditLogger::getInstance();
+        if (!$auditLogger->isEnabled()) {
+            return true;
+        }
+
+        $ok = true;
+        $pending = [];
+
+        foreach ($created as $entry) {
+            $data = isset($accountsData[$entry['row']]) && is_array($accountsData[$entry['row']]) ? $accountsData[$entry['row']] : [];
+            foreach (ImportJournal::createdRows((int)$entry['id'], $data) as $row) {
+                $pending[] = $row;
+            }
+            if (count($pending) >= ImportJournal::FLUSH_ROWS) {
+                $ok = $this->flushImportJournal($auditLogger, $pending) && $ok;
+                $pending = [];
+            }
+        }
+
+        foreach ($updated as $entry) {
+            $data = isset($accountsData[$entry['row']]) && is_array($accountsData[$entry['row']]) ? $accountsData[$entry['row']] : [];
+            $fields = isset($entry['fields']) && is_array($entry['fields']) ? $entry['fields'] : [];
+            foreach (ImportJournal::updatedRows((int)$entry['id'], (string)$entry['login'], $data, $fields) as $row) {
+                $pending[] = $row;
+            }
+            if (count($pending) >= ImportJournal::FLUSH_ROWS) {
+                $ok = $this->flushImportJournal($auditLogger, $pending) && $ok;
+                $pending = [];
+            }
+        }
+
+        if (!empty($pending)) {
+            $ok = $this->flushImportJournal($auditLogger, $pending) && $ok;
+        }
+
+        return $ok;
+    }
+
+    /**
+     * Отдать накопленные строки журнала на запись и проверить, что легли все.
+     *
+     * «Записано меньше, чем передано» считается сбоем наравне с явной ошибкой:
+     * так ловится и неподготовившийся запрос, и упавшая часть вставки.
+     *
+     * @param AuditLogger $auditLogger
+     * @param array       $rows Список [account_id, field_name, new_value]
+     * @return bool true — все строки записаны
+     */
+    private function flushImportJournal(AuditLogger $auditLogger, array $rows): bool {
+        $written = $auditLogger->logNewValues($rows, $this->table);
+        if ($auditLogger->lastWriteFailed() || $written !== count($rows)) {
+            Logger::error('Import journal: записаны не все строки журнала', [
+                'expected' => count($rows),
+                'written' => $written,
+                'table' => $this->table,
+            ]);
+            return false;
+        }
+        return true;
     }
 }

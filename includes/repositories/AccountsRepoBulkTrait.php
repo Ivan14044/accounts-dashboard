@@ -21,8 +21,24 @@ trait AccountsRepoBulkTrait {
      *   'skipped' => int,
      *   'skipped_details' => array, // Детали пропущенных: [{row, login, reason, message}]
      *   'errors' => array,
-     *   'created_ids' => array
+     *   'created_ids' => array,
+     *   'updated_logins' => array,
+     *   'journal' => [               // сведения для журнала, наружу не отдаются
+     *     'created' => [['id' => int, 'row' => ключ строки в $accountsData], ...],
+     *     'updated' => [['id' => int, 'login' => логин в базе,
+     *                    'row' => ключ строки, 'fields' => string[]], ...]
+     *   ]
      * ]
+     *
+     * Зачем 'journal'. Сервис пишет загрузку в account_history, и раньше добывал
+     * для этого номера и логины сам, вторым запросом — причём всегда из таблицы
+     * `accounts`, какую бы ни загружали, а строку файла искал по логину буква в
+     * букву. Аккаунт, найденный по номеру профиля или по логину в другом
+     * регистре, оставался в журнале без полей; загрузка в другую таблицу
+     * цепляла строки журнала к чужим аккаунтам. Здесь всё это уже известно в
+     * момент записи, поэтому отдаём как есть: кто создан, кто обновлён и какие
+     * именно поля ушли в UPDATE.
+     *
      * @throws Exception При ошибках БД
      */
     public function createAccountsBulk(array $accountsData, string $duplicateAction = 'skip'): array {
@@ -41,7 +57,10 @@ trait AccountsRepoBulkTrait {
         $errors = [];
         $skippedDetails = []; // НОВОЕ: Детали пропущенных строк
         $createdIds = [];
-        $updatedLogins = []; // Для audit log: логины обновлённых аккаунтов
+        $updatedLogins = []; // Логины обновлённых аккаунтов (отдаются в ответе API)
+        // Для журнала загрузки — см. докблок, ключ 'journal'
+        $journalCreated = [];
+        $journalUpdated = [];
 
         $supportsSoftDelete = $this->metadata->columnExists('deleted_at');
 
@@ -248,10 +267,16 @@ trait AccountsRepoBulkTrait {
                             // могла быть найдена не по login, а по id_soc_account/cookies).
                             $existingLoginForUpdate = $matchedExisting['login'];
                             try {
-                                $this->updateAccountByLogin($existingLoginForUpdate, $data, $allowedFields, $fieldData);
+                                $updatedFields = $this->updateAccountByLogin($existingLoginForUpdate, $data, $allowedFields, $fieldData);
                                 $conn->release_savepoint($batchSpName);
                                 $updated++;
                                 $updatedLogins[] = $existingLoginForUpdate;
+                                $journalUpdated[] = [
+                                    'id' => (int)$matchedExisting['id'],
+                                    'login' => (string)$existingLoginForUpdate,
+                                    'row' => $rowNum,
+                                    'fields' => $updatedFields,
+                                ];
                                 Logger::info('CREATE ACCOUNTS BULK: Запись обновлена', [
                                     'row' => $rowNum + 1,
                                     'login' => $loginValue,
@@ -414,6 +439,7 @@ trait AccountsRepoBulkTrait {
 
                     $created++;
                     $createdIds[] = $newId;
+                    $journalCreated[] = ['id' => $newId, 'row' => $rowNum];
 
                     // Intra-batch dedup: добавляем все токены новой строки в индекс,
                     // чтобы вторая строка в файле с тем же FB ID (но другим login)
@@ -472,7 +498,11 @@ trait AccountsRepoBulkTrait {
                 'skipped_details' => $skippedDetails, // НОВОЕ: Детали пропущенных
                 'errors' => $errors,
                 'created_ids' => $createdIds,
-                'updated_logins' => $updatedLogins
+                'updated_logins' => $updatedLogins,
+                'journal' => [
+                    'created' => $journalCreated,
+                    'updated' => $journalUpdated,
+                ],
             ];
     }
 
@@ -620,9 +650,10 @@ trait AccountsRepoBulkTrait {
      * @param array $data Исходные данные
      * @param array $allowedFields Список полей для обновления
      * @param array $fieldData Нормализованные данные полей
+     * @return string[] Поля, которые реально ушли в UPDATE (для журнала загрузки)
      * @throws Exception При ошибках обновления
      */
-    private function updateAccountByLogin(string $login, array $data, array &$allowedFields, array &$fieldData): void {
+    private function updateAccountByLogin(string $login, array $data, array &$allowedFields, array &$fieldData): array {
         // Повторно фильтруем и нормализуем данные (на случай если это вызвано до основной обработки)
         if (empty($allowedFields)) {
             $allowedFields = [];
@@ -722,5 +753,7 @@ trait AccountsRepoBulkTrait {
                 'login' => $login
             ]);
         }
+
+        return $updateFields;
     }
 }

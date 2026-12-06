@@ -83,6 +83,25 @@ $rows = Database::getInstance()->prepare("SELECT * FROM accounts WHERE status = 
   делайте по этому образцу; старые `updateStatus()/updateStatusByFilter()`
   остались для переноса и утилит и ошибки журнала по-прежнему глотают.
   Стережёт `tests/integration_bulk_status_mysql.php`.
+- **Журнал загрузки файла** (`includes/ImportJournal.php`,
+  `AuditLogger::logNewValues()`). Что пишется: на созданный аккаунт три строки
+  (`account_created` с подписью «Импорт: логин», `login`, `status`), на
+  обновлённый — `bulk_update` и по строке на каждое поле, которое репозиторий
+  реально записал. Номера, логины и список полей отдаёт сам репозиторий
+  (ключ `journal` в ответе `AccountsRepository::createAccountsBulk()`, наружу
+  сервис его не выпускает) — сервис ничего не добирает вторым запросом, поэтому
+  работает и для другой таблицы, и для аккаунта, найденного по номеру профиля.
+  Секреты скрываются шире общего списка `AuditLogger::sensitiveFields()` — по
+  кускам имени (`pass`, `cookie`, `token`, …): на проде есть `full_cookies` и
+  `passkey`, которых в общем списке нет. Значение длиннее 500 символов
+  обрезается с пометкой настоящей длины. Строки идут без `action_id`: загрузку
+  нельзя отменить, в журнал действий и под «Отменить последнее» она не
+  попадает. Сбой журнала загрузку **не** отменяет (аккаунты к этому моменту
+  уже закоммичены), но и не молчит: ошибка в системном журнале и ключ
+  `journal_failed` в ответе, по которому `import_accounts.php` показывает
+  предупреждение. Новое «поле» у такой записи — добавь подпись в
+  `admin_logs.php` (два списка: PHP и JS). Стерегут
+  `tests/test_import_journal.php` и `tests/integration_import_audit_mysql.php`.
 - **Журнал действий** (`assets/js/modules/action-journal.js`, панель
   `#actionJournal` в `templates/dashboard.php`). Список — `GET undo.php?list=1
   &limit=30&before=<id>` → `UndoService::listActions()`: новые сверху, только

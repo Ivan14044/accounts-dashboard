@@ -4,7 +4,8 @@
  *
  * Делегирует доступ к БД в {@see AccountsRepository}, статистику — в
  * {@see StatisticsService}, аудит — в {@see AuditLogger}. Сам ничего в БД
- * напрямую не пишет (за исключением batch-INSERT в `account_history` для bulk-импорта).
+ * напрямую не пишет: журнал загрузки файла тоже идёт через AuditLogger
+ * (что именно в него пишется — {@see ImportJournal}).
  *
  * Из-за размера реализация раскидана по трейтам в `includes/services/`:
  *   - {@see AccountsServiceFiltersTrait} — createFilterFromRequest, buildOrderBy
@@ -23,6 +24,7 @@ require_once __DIR__ . '/Logger.php';
 require_once __DIR__ . '/Config.php';
 require_once __DIR__ . '/AuditLogger.php';
 require_once __DIR__ . '/BulkStatusPlanner.php';
+require_once __DIR__ . '/ImportJournal.php';
 require_once __DIR__ . '/PastedListMatcher.php';
 require_once __DIR__ . '/AccountsRepository.php';
 require_once __DIR__ . '/StatisticsService.php';

@@ -438,6 +438,58 @@ class AuditLogger {
     }
 
     /**
+     * Записать в журнал готовые события РАЗНЫХ аккаунтов: у каждой строки свой
+     * аккаунт, своё поле и своё новое значение; старое значение неизвестно.
+     *
+     * Нужна загрузке файла ({@see ImportJournal}): там на каждый аккаунт
+     * приходится несколько строк с разными полями, а logBulkChange() и
+     * logBulkKnownChange() умеют только «одно поле и одно значение на всех».
+     * До 06.12.2026 загрузка собирала вставку сама, одной командой на все
+     * строки: опечатка в строке типов срывала её целиком, а на большом файле
+     * она упиралась бы ещё и в потолок MySQL в 65 535 значений на команду
+     * (5 000 новых аккаунтов — уже 70 000). Здесь вставка идёт через общий
+     * {@see insertHistoryRows()} — пачками по 500 строк.
+     *
+     * Старое значение пишется как NULL, а не '': загрузка его не читает, и
+     * пустая строка выглядела бы как «было пусто».
+     *
+     * Значение поля из общего списка секретов заменяется маркером и здесь —
+     * даже если вызывающий код забыл его скрыть.
+     *
+     * @param array       $entries   Список [account_id, field_name, new_value]
+     * @param string      $tableName Таблица, к которой относятся аккаунты
+     * @param string|null $changedBy Автор; по умолчанию — пользователь сессии
+     * @return int Сколько строк записано. Меньше, чем передано, — значит часть
+     *             не записалась: см. {@see lastWriteFailed()}
+     */
+    public function logNewValues(array $entries, string $tableName, string $changedBy = null): int {
+        $this->lastWriteFailed = false;
+        if (!$this->enabled || empty($entries)) {
+            return 0;
+        }
+        if (!$this->isValidTableName($tableName)) {
+            // Писать строки без таблицы нельзя: по номеру аккаунта потом не
+            // понять, чей он. Это сбой записи, а не «нечего писать».
+            $this->lastWriteFailed = true;
+            return 0;
+        }
+
+        $ipAddress = $_SERVER['REMOTE_ADDR'] ?? null;
+        if ($changedBy === null) {
+            $changedBy = $_SESSION['username'] ?? 'system';
+        }
+
+        $rows = [];
+        foreach ($entries as $entry) {
+            $fieldName = (string)$entry[1];
+            $newValue = $this->isSensitiveField($fieldName) ? '[СКРЫТО]' : $this->valueToString($entry[2]);
+            $rows[] = [(int)$entry[0], $fieldName, null, $newValue, $changedBy, $ipAddress];
+        }
+
+        return $this->insertHistoryRows($rows, $tableName);
+    }
+
+    /**
      * Вставить готовые строки журнала пачками по 500 (одна команда на пачку).
      *
      * Пачка — чтобы не упереться в max_allowed_packet на операциях в 10k+
