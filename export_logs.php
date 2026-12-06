@@ -2,6 +2,7 @@
 /** Журнал выдачи данных экспорта. Значения аккаунтов здесь не хранятся. */
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/includes/AnimatedIcons.php'; // значки кнопок с движением
 require_once __DIR__ . '/includes/Database.php';
 require_once __DIR__ . '/includes/SidebarModel.php'; // значок «Кольцо» в шапке
 
@@ -120,6 +121,8 @@ function exportLogPageUrl(int $page): string {
         .xl-pages { margin-top: 14px; color: var(--mac-ink); }
     </style>
     <!-- Мобильный слой: после стилей страницы -->
+    <!-- Значки кнопок с движением (includes/AnimatedIcons.php): до мобильного слоя, как в бандле core.css -->
+    <link href="assets/css/animated-icons.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
     <link href="assets/css/core-touch.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
     <!-- Материал главной (обои, токены --mac-*): последним, как в бандле core.css -->
     <link href="assets/css/core-mac.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
@@ -135,9 +138,9 @@ function exportLogPageUrl(int $page): string {
     </div>
     <div class="solo-nav__actions">
         <button type="button" id="themeToggle" class="btn btn-sm" title="Тёмная тема" aria-pressed="false" aria-label="Переключить тему">
-            <i class="fas fa-moon"></i>
+            <?= AnimatedIcons::html('theme') ?>
         </button>
-        <a class="btn btn-sm" href="admin_logs.php"><i class="fas fa-arrow-left"></i>Журнал действий</a>
+        <a class="btn btn-sm" href="admin_logs.php"><?= AnimatedIcons::html('arrow-left') ?>Журнал действий</a>
     </div>
 </header>
 <main class="solo-main solo-main--wide">

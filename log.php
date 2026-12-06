@@ -4,6 +4,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/includes/AnimatedIcons.php'; // значки кнопок с движением
 require_once __DIR__ . '/includes/Logger.php';
 require_once __DIR__ . '/includes/AuditLogger.php';
 require_once __DIR__ . '/includes/Utils.php';
@@ -309,6 +310,8 @@ function highlightLevel($line) {
     }
   </style>
   <!-- Мобильный слой: после стилей страницы (см. шапку файла) -->
+  <!-- Значки кнопок с движением (includes/AnimatedIcons.php): до мобильного слоя, как в бандле core.css -->
+  <link href="assets/css/animated-icons.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
   <link href="assets/css/core-touch.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
   <!-- Материал главной (обои, токены --mac-*, окна): последним, как в бандле core.css -->
   <link href="assets/css/core-mac.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
@@ -323,10 +326,10 @@ function highlightLevel($line) {
     </div>
     <div class="solo-nav__actions">
       <button type="button" id="themeToggle" class="btn btn-sm" title="Тёмная тема" aria-pressed="false" aria-label="Переключить тему">
-        <i class="fas fa-moon"></i>
+        <?= AnimatedIcons::html('theme') ?>
       </button>
       <a href="index.php" class="btn btn-sm">
-        <i class="fas fa-arrow-left"></i>
+        <?= AnimatedIcons::html('arrow-left') ?>
         Назад к дашборду
       </a>
     </div>
@@ -339,7 +342,7 @@ function highlightLevel($line) {
         <button class="nav-link <?= $logType === 'system' ? 'active' : '' ?>" 
                 onclick="location.href='?type=system&date=<?= e($date) ?>&limit=<?= $limit ?>'" 
                 type="button">
-          <i class="fas fa-server me-2"></i>
+          <?= AnimatedIcons::html('server', 'me-2') ?>
           Системные логи
         </button>
       </li>
@@ -347,7 +350,7 @@ function highlightLevel($line) {
         <button class="nav-link <?= $logType === 'actions' ? 'active' : '' ?>" 
                 onclick="location.href='?type=actions&date=<?= e($date) ?>&limit=<?= $limit ?>'" 
                 type="button">
-          <i class="fas fa-history me-2"></i>
+          <?= AnimatedIcons::html('history', 'me-2') ?>
           История действий
         </button>
       </li>
@@ -416,7 +419,7 @@ function highlightLevel($line) {
         
         <div class="col-md-auto d-flex align-items-end">
           <button type="submit" class="btn btn-primary w-100 text-nowrap">
-            <i class="fas fa-filter me-2"></i>
+            <?= AnimatedIcons::html('funnel', 'me-2') ?>
             Применить
           </button>
         </div>
@@ -517,11 +520,11 @@ function highlightLevel($line) {
               
               <div class="mt-2">
                 <a href="view.php?id=<?= $item['account_id'] ?>" class="btn btn-sm btn-outline-primary">
-                  <i class="fas fa-eye me-1"></i>
+                  <?= AnimatedIcons::html('eye', 'me-1') ?>
                   Просмотр аккаунта
                 </a>
                 <a href="history.php?id=<?= $item['account_id'] ?>" class="btn btn-sm btn-outline-secondary">
-                  <i class="fas fa-history me-1"></i>
+                  <?= AnimatedIcons::html('history', 'me-1') ?>
                   История аккаунта
                 </a>
               </div>
@@ -534,12 +537,12 @@ function highlightLevel($line) {
     <!-- Кнопка обновления -->
     <div class="mt-3 text-center log-actions">
       <button type="button" onclick="location.reload()" class="btn btn-outline-secondary">
-        <i class="fas fa-sync-alt me-2"></i>
+        <?= AnimatedIcons::html('refresh', 'me-2') ?>
         Обновить
       </button>
       <?php if ($logType === 'system'): ?>
         <button type="button" onclick="clearLogs()" class="btn btn-outline-danger ms-2">
-          <i class="fas fa-trash me-2"></i>
+          <?= AnimatedIcons::html('trash', 'me-2') ?>
           Очистить логи за сегодня
         </button>
       <?php endif; ?>

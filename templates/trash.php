@@ -2,6 +2,7 @@
 // Манифест бандлов CSS/JS. Шаблон самодостаточен: не полагаемся на то, что
 // контроллер уже подключил класс.
 require_once __DIR__ . '/../includes/AssetBundles.php';
+require_once __DIR__ . '/../includes/AnimatedIcons.php'; // значки с движением
 require_once __DIR__ . '/../includes/Utils.php'; // format_count()
 
 // Таблица страницы — во все ссылки и в формы поиска. Сервер берёт таблицу
@@ -241,16 +242,16 @@ $pageTableQuery = $pageTable !== 'accounts' ? '?table=' . urlencode($pageTable) 
           ?>
         </span>
         <button type="button" id="themeToggle" class="btn btn-sm btn-outline-secondary rounded-circle" title="Тёмная тема" aria-pressed="false" aria-label="Переключить тему" style="width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center;">
-          <i class="fas fa-moon"></i>
+          <?= AnimatedIcons::html('theme') ?>
         </button>
         <div class="vr mx-1 page-nav-back"></div>
         <a href="index.php<?= e($pageTableQuery) ?>" class="btn btn-sm btn-outline-primary rounded-pill page-nav-back">
-          <i class="fas fa-arrow-left me-1"></i> Назад
+          <?= AnimatedIcons::html('arrow-left', 'me-1') ?> Назад
         </a>
         <form method="POST" action="logout.php" style="margin:0;display:inline">
           <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(getCsrfToken(), ENT_QUOTES, 'UTF-8') ?>">
           <button type="submit" class="btn btn-sm btn-outline-danger rounded-circle" title="Выйти из системы" style="width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center;">
-            <i class="fas fa-sign-out-alt"></i>
+            <?= AnimatedIcons::html('logout') ?>
           </button>
         </form>
       </div>
@@ -426,10 +427,10 @@ $pageTableQuery = $pageTable !== 'accounts' ? '?table=' . urlencode($pageTable) 
             </div>
             <div class="col-md-4 d-flex gap-2">
               <button type="submit" class="btn btn-primary w-100" style="border-radius: var(--radius-lg);">
-                <i class="fas fa-filter me-2"></i> Применить
+                <?= AnimatedIcons::html('funnel', 'me-2') ?> Применить
               </button>
               <a href="trash.php<?= e($pageTableQuery) ?>" class="btn btn-outline-secondary" style="border-radius: var(--radius-lg);" title="Сбросить фильтры">
-                <i class="fas fa-times"></i>
+                <?= AnimatedIcons::html('x') ?>
               </a>
             </div>
           </div>
@@ -450,11 +451,11 @@ $pageTableQuery = $pageTable !== 'accounts' ? '?table=' . urlencode($pageTable) 
       <input type="number" inputmode="numeric" min="1" max="3650" class="form-control form-control-sm" id="retentionDays" value="<?= (int)$retentionDays ?>">
       <span class="small text-muted">дней</span>
       <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" id="saveRetentionBtn">
-        <i class="fas fa-save me-1"></i> Сохранить
+        <?= AnimatedIcons::html('check', 'me-1') ?> Сохранить
       </button>
       <div class="vr"></div>
       <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3" id="purgeOldBtn">
-        <i class="fas fa-broom me-1"></i> Очистить старше N дней сейчас
+        <?= AnimatedIcons::html('sparkles', 'me-1') ?> Очистить старше N дней сейчас
       </button>
       <?php if (!empty($trashSettings['last_purge_at'])): ?>
         <span class="small text-muted ms-auto">Последняя автоочистка: <?= htmlspecialchars(date('d.m.Y H:i', strtotime($trashSettings['last_purge_at'])), ENT_QUOTES, 'UTF-8') ?></span>
@@ -480,15 +481,15 @@ $pageTableQuery = $pageTable !== 'accounts' ? '?table=' . urlencode($pageTable) 
         <div class="trash-bulk-bar">
           <span class="trash-bulk-bar__count">Отмечено: <strong data-selected-count>0</strong></span>
           <button class="btn btn-sm btn-outline-success rounded-pill px-3" id="restoreSelectedBtn" disabled>
-            <i class="fas fa-undo me-1"></i> Восстановить выбранное
+            <?= AnimatedIcons::html('undo', 'me-1') ?> Восстановить выбранное
           </button>
           <button class="btn btn-sm btn-outline-danger rounded-pill px-3" id="deletePermanentlyBtn" disabled>
-            <i class="fas fa-minus-circle me-1"></i> Удалить навсегда
+            <?= AnimatedIcons::html('trash', 'me-1') ?> Удалить навсегда
           </button>
         </div>
         <div class="vr mx-1"></div>
         <button class="btn btn-sm btn-danger rounded-pill px-3 shadow-sm" id="emptyTrashBtn">
-          <i class="fas fa-dumpster-fire me-1"></i> Очистить корзину полностью
+          <?= AnimatedIcons::html('flame', 'me-1') ?> Очистить корзину полностью
         </button>
       </div>
     </div>
@@ -593,13 +594,13 @@ $pageTableQuery = $pageTable !== 'accounts' ? '?table=' . urlencode($pageTable) 
                     <td class="ac-cell--actions text-center">
                       <div class="btn-group btn-group-sm rounded-pill shadow-sm">
                         <button type="button" class="btn btn-outline-secondary history-btn border-end-0" data-id="<?= $rid ?>" title="История изменений">
-                          <i class="fas fa-clock-rotate-left"></i>
+                          <?= AnimatedIcons::html('history') ?>
                         </button>
                         <button type="button" class="btn btn-outline-success restore-btn border-end-0 border-start-0" data-id="<?= $rid ?>" title="Восстановить">
-                          <i class="fas fa-undo"></i> Восстановить
+                          <?= AnimatedIcons::html('undo') ?> Восстановить
                         </button>
                         <button type="button" class="btn btn-outline-danger delete-permanent-btn border-start-0" data-id="<?= $rid ?>" title="Удалить навсегда">
-                          <i class="fas fa-times"></i>
+                          <?= AnimatedIcons::html('x') ?>
                         </button>
                       </div>
                     </td>
@@ -649,7 +650,7 @@ $pageTableQuery = $pageTable !== 'accounts' ? '?table=' . urlencode($pageTable) 
       <h3 class="empty-state-title" style="font-size: 1.5rem;">Корзина пуста</h3>
       <p class="empty-state-desc" style="font-size: 1rem;">Здесь будут храниться удаленные аккаунты. В данный момент корзина абсолютно чиста.</p>
       <a href="index.php<?= e($pageTableQuery) ?>" class="btn btn-primary rounded-pill px-4 mt-2">
-        <i class="fas fa-arrow-left me-2"></i> Вернуться к дашборду
+        <?= AnimatedIcons::html('arrow-left', 'me-2') ?> Вернуться к дашборду
       </a>
     </div>
 
@@ -689,7 +690,7 @@ $pageTableQuery = $pageTable !== 'accounts' ? '?table=' . urlencode($pageTable) 
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена</button>
           <button type="button" class="btn btn-danger" id="confirmDeleteOk" disabled>
-            <i class="fas fa-minus-circle me-1"></i> Удалить навсегда
+            <?= AnimatedIcons::html('trash', 'me-1') ?> Удалить навсегда
           </button>
         </div>
       </div>

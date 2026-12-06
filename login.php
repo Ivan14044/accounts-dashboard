@@ -4,6 +4,7 @@
  */
 
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/includes/AnimatedIcons.php'; // значки кнопок с движением
 require_once __DIR__ . '/includes/Utils.php';
 require_once __DIR__ . '/includes/RateLimitMiddleware.php';
 require_once __DIR__ . '/includes/SidebarModel.php'; // значок «Кольцо» для шапки формы
@@ -166,7 +167,7 @@ function e($string) {
 }
 
 // Версия ассетов (login.php не подключает config.php — отсюда guard)
-$assetV = defined('ASSETS_VERSION') ? ASSETS_VERSION : (string) max(filemtime(__DIR__ . '/assets/css/core-base.css'), filemtime(__DIR__ . '/assets/css/core-dark.css'), filemtime(__DIR__ . '/assets/css/core-touch.css'), filemtime(__DIR__ . '/assets/css/core-mac.css'), filemtime(__DIR__ . '/assets/js/theme-toggle.js'));
+$assetV = defined('ASSETS_VERSION') ? ASSETS_VERSION : (string) max(filemtime(__DIR__ . '/assets/css/core-base.css'), filemtime(__DIR__ . '/assets/css/core-dark.css'), filemtime(__DIR__ . '/assets/css/animated-icons.css'), filemtime(__DIR__ . '/assets/css/core-touch.css'), filemtime(__DIR__ . '/assets/css/core-mac.css'), filemtime(__DIR__ . '/assets/js/theme-toggle.js'));
 ?>
 <!DOCTYPE html>
 <html lang="ru" class="mac-ui mac-solo">
@@ -351,13 +352,15 @@ $assetV = defined('ASSETS_VERSION') ? ASSETS_VERSION : (string) max(filemtime(__
     }
   </style>
   <!-- Мобильный слой: подключается последним, после стилей страницы (см. шапку файла) -->
+  <!-- Значки кнопок с движением (includes/AnimatedIcons.php): до мобильного слоя, как в бандле core.css -->
+  <link href="assets/css/animated-icons.css?v=<?= e($assetV) ?>" rel="stylesheet">
   <link href="assets/css/core-touch.css?v=<?= e($assetV) ?>" rel="stylesheet">
   <!-- Материал главной (обои, токены --mac-*): последним, как в бандле core.css -->
   <link href="assets/css/core-mac.css?v=<?= e($assetV) ?>" rel="stylesheet">
 </head>
 <body>
   <button type="button" id="themeToggle" class="login-theme-toggle" title="Тёмная тема" aria-pressed="false" aria-label="Переключить тему">
-    <i class="fas fa-moon" aria-hidden="true"></i>
+    <?= AnimatedIcons::html('theme') ?>
   </button>
 
   <main class="login-card">

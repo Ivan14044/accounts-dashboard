@@ -4,6 +4,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/includes/AnimatedIcons.php'; // значки кнопок с движением
 require_once __DIR__ . '/includes/Utils.php';
 require_once __DIR__ . '/includes/AccountsService.php';
 require_once __DIR__ . '/includes/AuditLogger.php';
@@ -78,6 +79,8 @@ $history = $auditLogger->getAccountHistory($accountId, 200);
         }
     </style>
     <!-- Мобильный слой: после стилей страницы (см. шапку файла) -->
+    <!-- Значки кнопок с движением (includes/AnimatedIcons.php): до мобильного слоя, как в бандле core.css -->
+    <link href="assets/css/animated-icons.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
     <link href="assets/css/core-touch.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
     <!-- Материал главной (обои, токены --mac-*): последним, как в бандле core.css -->
     <link href="assets/css/core-mac.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
@@ -90,10 +93,10 @@ $history = $auditLogger->getAccountHistory($accountId, 200);
         </a>
         <div class="solo-nav__actions">
             <button type="button" id="themeToggle" class="btn btn-sm" title="Тёмная тема" aria-pressed="false" aria-label="Переключить тему">
-                <i class="fas fa-moon"></i>
+                <?= AnimatedIcons::html('theme') ?>
             </button>
             <a href="view.php?id=<?= $accountId ?>" class="btn btn-sm">
-                <i class="fas fa-arrow-left"></i>
+                <?= AnimatedIcons::html('arrow-left') ?>
                 Назад к аккаунту
             </a>
         </div>

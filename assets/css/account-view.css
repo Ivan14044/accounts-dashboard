@@ -97,7 +97,7 @@
 .av-btn--primary i { color: var(--mac-accent-ink); }
 .av-btn--primary:hover { background: var(--mac-accent-hover); border-color: var(--mac-accent-hover); color: var(--mac-accent-ink); }
 .av-btn .av-done { display: none; }
-.av-btn.is-copied .av-done { display: inline; }
+.av-btn.is-copied .av-done { display: inline-block; }
 .av-btn.is-copied .av-idle { display: none; }
 
 /* ── Полоса над колонками ──────────────────────────────── */
@@ -182,7 +182,7 @@
 .av-copy:hover { background: var(--mac-fill); color: var(--mac-ink); }
 .av-copy .av-done { display: none; }
 .av-copy.is-copied { color: var(--mac-accent); }
-.av-copy.is-copied .av-done { display: inline; }
+.av-copy.is-copied .av-done { display: inline-block; }
 .av-copy.is-copied .av-idle { display: none; }
 .av-copy.is-failed { color: var(--mac-danger); }
 .av-copy:focus-visible, .av-btn:focus-visible, .av-toggle-empty:focus-visible, .av-long-toggle:focus-visible, .av-id-chip:focus-visible {

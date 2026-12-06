@@ -6,6 +6,7 @@
  */
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/includes/AnimatedIcons.php'; // значки кнопок с движением
 require_once __DIR__ . '/includes/Database.php';
 require_once __DIR__ . '/includes/AuditLogger.php';
 require_once __DIR__ . '/includes/Utils.php';
@@ -802,6 +803,8 @@ function activePeriod(): string {
         }
     </style>
     <!-- Мобильный слой: после стилей страницы (см. шапку файла) -->
+    <!-- Значки кнопок с движением (includes/AnimatedIcons.php): до мобильного слоя, как в бандле core.css -->
+    <link href="assets/css/animated-icons.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
     <link href="assets/css/core-touch.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
     <!-- Материал главной (обои, токены --mac-*, окна): последним, как в бандле core.css -->
     <link href="assets/css/core-mac.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
@@ -818,10 +821,10 @@ function activePeriod(): string {
         </div>
         <div class="solo-nav__actions">
             <button type="button" id="themeToggle" class="btn btn-sm" title="Тёмная тема" aria-pressed="false" aria-label="Переключить тему">
-                <i class="fas fa-moon"></i>
+                <?= AnimatedIcons::html('theme') ?>
             </button>
             <button type="button" onclick="toggleAutoRefresh()" class="btn btn-sm" id="autoRefreshBtn" title="Автообновление каждые 30 сек" aria-pressed="false">
-                <i class="fas fa-sync-alt"></i> Авто
+                <?= AnimatedIcons::html('refresh') ?> Авто
             </button>
             <form method="post" action="admin_logs.php" class="d-inline">
                 <input type="hidden" name="export" value="csv">
@@ -834,17 +837,17 @@ function activePeriod(): string {
                 <input type="hidden" name="search" value="<?= e($filterSearch) ?>">
                 <input type="hidden" name="period" value="<?= e($period) ?>">
                 <button type="submit" class="btn btn-sm">
-                    <i class="fas fa-file-csv"></i> CSV
+                    <?= AnimatedIcons::html('file-sheet') ?> CSV
                 </button>
             </form>
             <a href="log.php" class="btn btn-sm">
-                <i class="fas fa-server"></i> Системные логи
+                <?= AnimatedIcons::html('server') ?> Системные логи
             </a>
             <a href="export_logs.php" class="btn btn-sm">
-                <i class="fas fa-download"></i> Выгрузки
+                <?= AnimatedIcons::html('download') ?> Выгрузки
             </a>
             <a href="index.php" class="btn btn-sm">
-                <i class="fas fa-arrow-left"></i> Дашборд
+                <?= AnimatedIcons::html('arrow-left') ?> Дашборд
             </a>
         </div>
     </header>
@@ -917,7 +920,7 @@ function activePeriod(): string {
                 </strong>
                 <?php if (!empty($filterUser)): ?>
                     <a href="<?= e(buildUrl(['user' => '', 'page' => 1])) ?>" class="btn btn-sm btn-outline-danger">
-                        <i class="fas fa-times me-1"></i> Сбросить фильтр
+                        <?= AnimatedIcons::html('x', 'me-1') ?> Сбросить фильтр
                     </a>
                 <?php endif; ?>
             </div>
@@ -975,10 +978,10 @@ function activePeriod(): string {
                 </div>
                 <div class="col-md-1 col-sm-12 d-flex gap-2">
                     <button type="submit" class="btn btn-primary w-100">
-                        <i class="fas fa-search"></i>
+                        <?= AnimatedIcons::html('search') ?>
                     </button>
                     <a href="admin_logs.php" class="btn btn-outline-secondary" title="Сбросить фильтры">
-                        <i class="fas fa-times"></i>
+                        <?= AnimatedIcons::html('x') ?>
                     </a>
                 </div>
             </form>
@@ -1010,7 +1013,7 @@ function activePeriod(): string {
                         <?php endforeach; ?>
                     </select>
                     <button type="button" onclick="location.reload()" class="btn btn-sm btn-outline-secondary" title="Обновить" aria-label="Обновить">
-                        <i class="fas fa-sync-alt"></i>
+                        <?= AnimatedIcons::html('refresh') ?>
                     </button>
                 </div>
             </div>
@@ -1056,7 +1059,7 @@ function activePeriod(): string {
                                         <a href="view.php?id=<?= (int)$log['account_id'] ?>"
                                            class="account-link" onclick="event.stopPropagation()" title="Открыть аккаунт #<?= (int)$log['account_id'] ?>">
                                             #<?= e($log['account_id']) ?>
-                                            <i class="fas fa-external-link-alt"></i>
+                                            <?= AnimatedIcons::html('external-link') ?>
                                         </a>
                                     </td>
                                     <td class="log-td-action">
@@ -1092,15 +1095,15 @@ function activePeriod(): string {
                                         <div class="action-buttons">
                                             <a href="view.php?id=<?= (int)$log['account_id'] ?>"
                                                class="action-btn view-btn" title="Открыть аккаунт">
-                                                <i class="fas fa-eye"></i>
+                                                <?= AnimatedIcons::html('eye') ?>
                                             </a>
                                             <a href="history.php?id=<?= (int)$log['account_id'] ?>"
                                                class="action-btn history-btn" title="История аккаунта">
-                                                <i class="fas fa-history"></i>
+                                                <?= AnimatedIcons::html('history') ?>
                                             </a>
                                             <a href="<?= e(buildUrl(['account_id' => $log['account_id'], 'page' => 1])) ?>"
                                                class="action-btn filter-btn" title="Все действия с этим аккаунтом">
-                                                <i class="fas fa-filter"></i>
+                                                <?= AnimatedIcons::html('funnel') ?>
                                             </a>
                                         </div>
                                     </td>
@@ -1161,7 +1164,7 @@ function activePeriod(): string {
                 </strong>
                 <?php if (!empty($filterField)): ?>
                     <a href="<?= e(buildUrl(['field' => '', 'page' => 1])) ?>" class="btn btn-sm btn-outline-danger">
-                        <i class="fas fa-times me-1"></i> Сбросить
+                        <?= AnimatedIcons::html('x', 'me-1') ?> Сбросить
                     </a>
                 <?php endif; ?>
             </div>
@@ -1244,6 +1247,14 @@ function activePeriod(): string {
             return d.toLocaleDateString('ru-RU') + ' ' + d.toLocaleTimeString('ru-RU');
         }
 
+        // Значки кнопок окна подробностей: разметку отдаёт PHP (includes/AnimatedIcons.php),
+        // чтобы JS не держал своей копии SVG
+        const MODAL_ICONS = <?= json_encode(array(
+            'eye' => AnimatedIcons::html('eye', 'me-1'),
+            'history' => AnimatedIcons::html('history', 'me-1'),
+            'funnel' => AnimatedIcons::html('funnel', 'me-1'),
+        ), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;
+
         // Модальное окно деталей
         function showDetail(idx) {
             const log = logsData[idx];
@@ -1279,11 +1290,12 @@ function activePeriod(): string {
 
             document.getElementById('modalBody').innerHTML = body;
 
-            // Кнопки действий
+            // Кнопки действий. Значки с движением — та же разметка, что у
+            // AnimatedIcons::html() в строках таблицы (MODAL_ICONS собирает PHP)
             let actions = '';
-            actions += '<a href="view.php?id=' + log.account_id + '" class="btn btn-primary btn-sm"><i class="fas fa-eye me-1"></i> Открыть аккаунт</a>';
-            actions += '<a href="history.php?id=' + log.account_id + '" class="btn btn-outline-secondary btn-sm"><i class="fas fa-history me-1"></i> Вся история аккаунта</a>';
-            actions += '<a href="' + buildFilterUrl(log.account_id) + '" class="btn btn-outline-secondary btn-sm"><i class="fas fa-filter me-1"></i> Все действия с этим аккаунтом</a>';
+            actions += '<a href="view.php?id=' + log.account_id + '" class="btn btn-primary btn-sm">' + MODAL_ICONS['eye'] + ' Открыть аккаунт</a>';
+            actions += '<a href="history.php?id=' + log.account_id + '" class="btn btn-outline-secondary btn-sm">' + MODAL_ICONS['history'] + ' Вся история аккаунта</a>';
+            actions += '<a href="' + buildFilterUrl(log.account_id) + '" class="btn btn-outline-secondary btn-sm">' + MODAL_ICONS['funnel'] + ' Все действия с этим аккаунтом</a>';
             actions += '<button type="button" class="btn btn-outline-secondary btn-sm ms-auto" data-bs-dismiss="modal">Закрыть</button>';
 
             document.getElementById('modalActions').innerHTML = actions;

@@ -25,6 +25,7 @@
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/includes/AnimatedIcons.php'; // значки кнопок с движением
 require_once __DIR__ . '/includes/Database.php';
 require_once __DIR__ . '/includes/SidebarModel.php'; // значок «Кольцо» в шапке
 
@@ -191,6 +192,8 @@ if ($bundles) {
     }
   </style>
   <!-- Мобильный слой: после стилей страницы (см. шапку файла) -->
+  <!-- Значки кнопок с движением (includes/AnimatedIcons.php): до мобильного слоя, как в бандле core.css -->
+  <link href="assets/css/animated-icons.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
   <link href="assets/css/core-touch.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
   <!-- Материал главной (обои, токены --mac-*): последним, как в бандле core.css -->
   <link href="assets/css/core-mac.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
@@ -206,10 +209,10 @@ if ($bundles) {
     </div>
     <div class="solo-nav__actions">
       <button type="button" id="themeToggle" class="btn btn-sm" title="Тёмная тема" aria-pressed="false" aria-label="Переключить тему">
-        <i class="fas fa-moon"></i>
+        <?= AnimatedIcons::html('theme') ?>
       </button>
       <a href="index.php" class="btn btn-sm text-nowrap">
-        <i class="fas fa-arrow-left"></i>К аккаунтам
+        <?= AnimatedIcons::html('arrow-left') ?>К аккаунтам
       </a>
     </div>
   </header>
@@ -249,11 +252,11 @@ if ($bundles) {
             <div class="d-flex gap-2">
               <a class="btn btn-sm btn-outline-secondary"
                  href="index.php?q=<?= urlencode($num) ?>">
-                <i class="fas fa-search me-1"></i>Показать аккаунты
+                <?= AnimatedIcons::html('search', 'me-1') ?>Показать аккаунты
               </a>
               <a class="btn btn-sm btn-primary"
                  href="bundles.php?download=<?= urlencode($num) ?>">
-                <i class="fas fa-download me-1"></i>Скачать
+                <?= AnimatedIcons::html('download', 'me-1') ?>Скачать
               </a>
             </div>
           </div>
