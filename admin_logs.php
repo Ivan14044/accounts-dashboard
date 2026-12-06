@@ -398,6 +398,10 @@ function fieldLabel(string $field): string {
         'birthday' => 'Дата рождения',
         'gender' => 'Пол',
         'country' => 'Страна',
+        // Строки, которые пишет загрузка файла (includes/ImportJournal.php):
+        // это не поля аккаунта, а события «создан» / «обновлён».
+        'account_created' => 'Загружен из файла',
+        'bulk_update' => 'Обновлён из файла',
     ];
     return $labels[strtolower($field)] ?? $field;
 }
@@ -1308,6 +1312,8 @@ function activePeriod(): string {
             'notes' => 'Заметки', 'description' => 'Описание', 'proxy' => 'Прокси',
             'user_agent' => 'User Agent', 'id_soc_account' => 'ID соц. аккаунта', 'api_key' => 'API ключ',
             'name' => 'Имя', 'phone' => 'Телефон',
+            // события загрузки файла — те же подписи, что в fieldLabel() выше
+            'account_created' => 'Загружен из файла', 'bulk_update' => 'Обновлён из файла',
         ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?>;
 
         function esc(str) {
