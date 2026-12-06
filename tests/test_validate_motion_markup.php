@@ -117,12 +117,20 @@ echo "── Галочки в итоге\n";
 foreach (array('vldGroupValid' => 'valid', 'vldGroupInvalid' => 'invalid') as $group => $kind) {
     $html = preg_match('~<section\b[^>]*\bid="' . $group . '"[^>]*>(.*?)</section>~s', $modal, $gm) ? $gm[1] : '';
     check("значок группы {$kind} — рисуемый SVG, а не шрифтовая иконка",
-        preg_match('~class="vld-icon"[^>]*>\s*<svg\b[^>]*class="vld-mark vld-mark--' . $kind . '"[^>]*>\s*<path\b[^>]*pathLength="1"~s', $html) === 1
+        preg_match('~class="vld-icon"[^>]*>\s*(?:<span class="vld-ripple"></span>\s*)?<svg\b[^>]*class="vld-mark vld-mark--' . $kind . '"[^>]*>\s*<path\b[^>]*pathLength="1"~s', $html) === 1
         && strpos($html, 'fa-check-circle') === false && strpos($html, 'fa-times-circle') === false);
 }
 
 echo "── Цвета\n";
-check('галочка — цветом акцента', (bool)preg_match('~\.vld-mark--valid\s*\{[^}]*stroke\s*:\s*var\(--mac-accent\)~', $style));
+// С 06.12.2026 «валидное» зелёное (просьба владельца): галочки, итог,
+// плитка группы, доля в полосе. Ход (дуга во время проверки) — акцент.
+check('галочка — зелёным «валидным»', (bool)preg_match('~\.vld-mark--valid\s*\{[^}]*stroke\s*:\s*var\(--mac-ok\)~', $style));
+check('итог «есть валидные» — дуга и галочка кольца зелёные', (bool)preg_match('~\.vld-ring\.is-done--valid \.vld-ring__mark\s*\{[^}]*stroke\s*:\s*var\(--mac-ok\)~', $style));
+check('плитка и число «Валидные» — зелёные', (bool)preg_match('~\.vld-card-valid \.vld-icon\s*\{[^}]*var\(--mac-ok-soft\)[^}]*color\s*:\s*var\(--mac-ok\)~', $style)
+    && (bool)preg_match('~\.vld-card-valid \.vld-num\s*\{[^}]*color\s*:\s*var\(--mac-ok\)~', $style));
+check('у плитки «Валидные» есть слой волны', strpos($modal, '<span class="vld-ripple"></span>') !== false);
+$vjs = (string)file_get_contents(dirname(__DIR__) . '/assets/js/modules/dashboard-validate.js');
+check('волна запускается только когда валидных больше нуля', strpos($vjs, 'v > 0 && M.marks.celebrate') !== false);
 check('крестик — «опасным»', (bool)preg_match('~\.vld-mark--invalid\s*\{[^}]*stroke\s*:\s*var\(--mac-danger\)~', $style));
 // ink-2, а не светлее: ink-3 на плашке давал 2,4–3,0:1 при норме 3:1 для значков (стенд)
 check('«не проверен» — серым, не итоговым цветом', (bool)preg_match('~\.vld-mark--errored\s*\{[^}]*stroke\s*:\s*var\(--mac-ink-2\)~', $style));

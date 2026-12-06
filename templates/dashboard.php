@@ -1194,6 +1194,10 @@ require_once __DIR__ . '/../includes/AnimatedIcons.php'; // значки кно�
     .vld-ring.is-done .vld-ring__pct { opacity: 0; }
     .vld-ring.is-done--invalid .vld-ring__arc,
     .vld-ring.is-done--invalid .vld-ring__mark { stroke: var(--mac-danger); }
+    /* Пока идёт проверка, дуга — акцент (это ход); в итоге «есть валидные»
+       дуга перетекает в зелёный «валидный» (--mac-ok, просьба владельца 06.12.2026) */
+    .vld-ring.is-done--valid .vld-ring__arc,
+    .vld-ring.is-done--valid .vld-ring__mark { stroke: var(--mac-ok); }
     .vld-ring__sparks { position: absolute; left: -45%; top: -45%; width: 190%; height: 190%; pointer-events: none; }
     .vld-run__info { flex: 1; min-width: 0; }
     .vld-run__label { font-size: .95rem; font-weight: 600; color: var(--mac-ink); }
@@ -1219,7 +1223,7 @@ require_once __DIR__ . '/../includes/AnimatedIcons.php'; // значки кно�
       width: 14px; height: 14px; flex: none; fill: none; stroke-width: 2.2;
       stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 0;
     }
-    .vld-mark--valid { stroke: var(--mac-accent); }
+    .vld-mark--valid { stroke: var(--mac-ok); }
     .vld-mark--invalid { stroke: var(--mac-danger); }
     /* ink-2, а не ink-3: серый ink-3 на плашке давал 2,4–3,0:1 при норме 3 для значков */
     .vld-mark--errored { stroke: var(--mac-ink-2); }
@@ -1288,7 +1292,7 @@ require_once __DIR__ . '/../includes/AnimatedIcons.php'; // значки кно�
     }
     /* Доли итога: валидные — акцентом, как их галочки (до 06.12.2026 были
        серыми), невалидные — спокойный «опасный». */
-    .vld-ratio-valid { background: var(--mac-accent); border-radius: 8px 0 0 8px; }
+    .vld-ratio-valid { background: var(--mac-ok); border-radius: 8px 0 0 8px; }
     .vld-ratio-invalid { background: var(--mac-danger); border-radius: 0 8px 8px 0; }
     .vld-res-ratio-track .vld-ratio-seg {
       transition: width .6s cubic-bezier(.4, 0, .2, 1);
@@ -1307,6 +1311,7 @@ require_once __DIR__ . '/../includes/AnimatedIcons.php'; // значки кно�
     }
     .vld-group__sum { display: flex; align-items: center; gap: 14px; }
     .vld-group .vld-icon {
+      position: relative;
       width: 40px; height: 40px; border-radius: 10px;
       display: flex; align-items: center; justify-content: center;
       font-size: 18px; flex-shrink: 0;
@@ -1322,8 +1327,14 @@ require_once __DIR__ . '/../includes/AnimatedIcons.php'; // значки кно�
        валидных акцент (галочка рисуется при показе итога), у невалидных
        «опасный». Значок — SVG, а не шрифтовая иконка: его можно нарисовать. */
     .vld-group .vld-icon .vld-mark { width: 20px; height: 20px; stroke-width: 2.4; }
-    .vld-group.vld-card-valid .vld-icon { background: var(--mac-accent-soft); color: var(--mac-accent); }
-    .vld-group.vld-card-valid .vld-num { color: var(--mac-accent); }
+    .vld-group.vld-card-valid .vld-icon { background: var(--mac-ok-soft); color: var(--mac-ok); }
+    .vld-group.vld-card-valid .vld-num { color: var(--mac-ok); }
+    /* Волна от плитки при появлении итога (validate-motion.js, marks.celebrate).
+       В покое не видна: двигается только анимацией из скрипта. */
+    .vld-group .vld-ripple {
+      position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+      background: var(--mac-ok-soft); box-shadow: 0 0 0 2px var(--mac-ok-glow); opacity: 0;
+    }
     .vld-group.vld-card-invalid .vld-icon { background: var(--mac-danger-soft); color: var(--mac-danger); }
     /* Пустая группа («0 невалидных») — без цвета: цвет только там, где есть что-то */
     .vld-group.is-zero .vld-icon { background: var(--mac-fill); color: var(--mac-ink-2); }
@@ -1479,7 +1490,7 @@ require_once __DIR__ . '/../includes/AnimatedIcons.php'; // значки кно�
           <div class="vld-groups">
             <section class="vld-group vld-card-valid" id="vldGroupValid" aria-labelledby="vldGroupValidTitle">
               <div class="vld-group__sum">
-                <div class="vld-icon" aria-hidden="true"><svg class="vld-mark vld-mark--valid" viewBox="0 0 16 16" focusable="false"><path pathLength="1" d="M3.5 8.5l3 3 6-7"/></svg></div>
+                <div class="vld-icon" aria-hidden="true"><span class="vld-ripple"></span><svg class="vld-mark vld-mark--valid" viewBox="0 0 16 16" focusable="false"><path pathLength="1" d="M3.5 8.5l3 3 6-7"/></svg></div>
                 <div>
                   <div class="vld-num" id="vldResValidNum">0</div>
                   <div class="vld-label" id="vldGroupValidTitle">Валидные <span id="vldResValidPct" class="fw-bold"></span></div>
