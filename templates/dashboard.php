@@ -411,7 +411,9 @@ require_once __DIR__ . '/../includes/SidebarModel.php'; // заголовок «
         $viewStatuses,
         $viewEmpty,
         isset($byStatus) && is_array($byStatus) ? $byStatus : array(),
-        isset($totals['all']) ? $totals['all'] : null
+        isset($totals['all']) ? $totals['all'] : null,
+        // Папки — из раскладки колонки (sidebar.php выше): выбрана вся папка — её имя
+        isset($sbLayout) && is_array($sbLayout) ? SidebarModel::titleGroups($sbLayout) : array()
     );
     ?>
     <section class="workspace-intro" aria-labelledby="workspaceTitle">

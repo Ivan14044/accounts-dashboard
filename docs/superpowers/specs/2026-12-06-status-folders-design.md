@@ -36,7 +36,7 @@
   текущими папками в ответе.
 - `api/routes/status-folders.php`:
   - `GET /status-folders?table=…` → `{version, folders}`;
-  - `PUT /status-folders` `{version, folders, csrf}` → новое состояние или 409
+  - `POST /status-folders` `{version, folders, csrf}` → новое состояние или 409
     `{code: 'version_conflict', version, folders}`;
   - `POST /status-folders/suggest` `{statuses, csrf}` → `{groups}` (ничего не
     пишет).

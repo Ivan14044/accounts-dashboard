@@ -119,6 +119,44 @@ foreach ($viewCases as $c) {
     $got = SidebarModel::viewTitle($c[0], $c[1], $c[2], $c[3]);
     check('«' . $c[4] . '» — ' . $c[5], $got === ['title' => $c[4], 'count' => $c[5]], json_encode($got, JSON_UNESCAPED_UNICODE));
 }
+echo "── Папки: раскладка и заголовок (случаи общие с status-folders.test.cjs)\n";
+$fx = json_decode((string)file_get_contents(__DIR__ . '/fixtures/status_folders_layout.json'), true);
+check('файл общих случаев читается', is_array($fx) && isset($fx['layout'], $fx['title']));
+$names = function (array $rows) {
+    return array_map(function ($r) { return (string)$r['name']; }, $rows);
+};
+foreach ($fx['layout'] as $c) {
+    $rows = [];
+    foreach ($c['rows'] as $r) { $rows[] = ['name' => (string)$r[0], 'count' => (int)$r[1]]; }
+    $got = SidebarModel::folderLayout($rows, $c['folders'], $c['open'], $c['small']);
+    $plain = [
+        'folders' => array_map(function ($f) use ($names) {
+            return ['id' => $f['id'], 'name' => $f['name'], 'count' => $f['count'], 'rows' => $names($f['rows']), 'open' => $f['open']];
+        }, $got['folders']),
+        'loose' => $names($got['loose']),
+        'small' => $got['small'] === null ? null
+            : ['count' => $got['small']['count'], 'rows' => $names($got['small']['rows']), 'open' => $got['small']['open']],
+    ];
+    check('раскладка: ' . $c['name'], $plain === $c['want'], json_encode($plain, JSON_UNESCAPED_UNICODE));
+}
+$tg = $fx['title'];
+foreach ($tg['cases'] as $c) {
+    $got = SidebarModel::viewTitle($c[0], $c[1], $tg['byStatus'], $tg['total'], $tg['groups']);
+    check('заголовок с папками: ' . json_encode($c[0], JSON_UNESCAPED_UNICODE) . ($c[1] ? ' + без статуса' : '') . ' → «' . $c[2] . '»',
+        $got === ['title' => $c[2], 'count' => $c[3]], json_encode($got, JSON_UNESCAPED_UNICODE));
+}
+$lay = SidebarModel::folderLayout(
+    [['name' => 'a', 'count' => 1], ['name' => 'b', 'count' => 2], ['name' => 'c', 'count' => 3]],
+    [['id' => 'f', 'name' => 'F', 'statuses' => ['c', 'gone']]],
+    [],
+    true
+);
+check('группы для заголовка: папка — со всеми своими статусами, «Мелкие» — с теми, что внутри',
+    SidebarModel::titleGroups($lay) === [['name' => 'F', 'statuses' => ['c', 'gone']], ['name' => 'Мелкие', 'statuses' => ['a', 'b']]],
+    json_encode(SidebarModel::titleGroups($lay), JSON_UNESCAPED_UNICODE));
+check('мусор вместо папок не роняет раскладку',
+    SidebarModel::folderLayout([['name' => 'a', 'count' => 5]], ['x', ['name' => 'N'], ['id' => 'q', 'name' => 'Q', 'statuses' => 'a']], ['f'], true)['loose'][0]['name'] === 'a');
+
 $nb = "\u{00A0}";
 foreach ([[0, '0 аккаунтов'], [1, '1 аккаунт'], [2, '2 аккаунта'], [4, '4 аккаунта'], [5, '5 аккаунтов'],
           [11, '11 аккаунтов'], [14, '14 аккаунтов'], [21, '21 аккаунт'], [22, '22 аккаунта'], [111, '111 аккаунтов'],

@@ -110,6 +110,113 @@ class SidebarModel
         return ['rows' => $rows, 'empty' => $empty, 'max' => $max];
     }
 
+    /** «Мелкие»: статусы, где аккаунтов не больше этого… */
+    const SMALL_MAX = 2;
+    /** …собираются в одну папку, только если их хотя бы столько. */
+    const SMALL_MIN_ROWS = 2;
+    /** id папки «Мелкие» — для раскрытости (cookie), у настоящих папок таких нет. */
+    const SMALL_ID = '__small__';
+    const SMALL_NAME = 'Мелкие';
+
+    /**
+     * Раскладка колонки по папкам статусов (с 06.12.2026).
+     *
+     * Порядок: папки в порядке владельца → статусы вне папок по алфавиту →
+     * «Мелкие» (статусы вне папок, где 0–2 аккаунта, если таких хотя бы два).
+     * Внутри папки статусы идут в том же порядке, что пришли строки (по
+     * алфавиту колонки), а не в порядке хранения: глазами ищут по алфавиту.
+     * Статус, которого сейчас нет в таблице, в папке помнится, но строки у
+     * него нет; папка без живых статусов остаётся с числом 0. Статус в двух
+     * папках (сохранённое должно этого не допускать) — в первой.
+     *
+     * Тот же расчёт — logic.layout() в assets/js/modules/status-folders.js:
+     * сервер раскладывает при загрузке, браузер — после правки папок. Случаи
+     * общие: tests/fixtures/status_folders_layout.json.
+     *
+     * @param array $rows    строки statusRows()['rows'] (name, count, …), уже по алфавиту
+     * @param array $folders папки [{id, name, statuses[]}] (StatusFoldersStore::load)
+     * @param array $openIds id раскрытых папок (cookie браузера), SMALL_ID — «Мелкие»
+     * @param bool  $small   собирать ли «Мелкие»
+     * @return array{
+     *   folders: array<int, array{id: string, name: string, statuses: string[], rows: array, count: int, open: bool}>,
+     *   loose: array,
+     *   small: array{id: string, name: string, rows: array, count: int, open: bool}|null
+     * }
+     */
+    public static function folderLayout(array $rows, array $folders, array $openIds = [], bool $small = true): array
+    {
+        $open = [];
+        foreach ($openIds as $id) {
+            if (is_string($id)) {
+                $open[$id] = true;
+            }
+        }
+        $owner = [];   // статус → индекс папки
+        $out = [];
+        foreach ($folders as $f) {
+            if (!is_array($f) || !isset($f['id'], $f['name']) || !is_string($f['id']) || !is_string($f['name'])) {
+                continue;
+            }
+            $stored = [];
+            foreach (isset($f['statuses']) && is_array($f['statuses']) ? $f['statuses'] : [] as $st) {
+                if ((is_string($st) || is_int($st)) && (string)$st !== '' && !isset($owner[(string)$st])) {
+                    $owner[(string)$st] = count($out);
+                    $stored[] = (string)$st;
+                }
+            }
+            $out[] = ['id' => $f['id'], 'name' => $f['name'], 'statuses' => $stored, 'rows' => [], 'count' => 0, 'open' => isset($open[$f['id']])];
+        }
+        $loose = [];
+        $tiny = [];
+        foreach ($rows as $row) {
+            $name = (string)$row['name'];
+            $count = max(0, (int)$row['count']);
+            if (isset($owner[$name])) {
+                $i = $owner[$name];
+                $out[$i]['rows'][] = $row;
+                $out[$i]['count'] += $count;
+            } elseif ($count <= self::SMALL_MAX) {
+                $tiny[] = $row;
+                $loose[] = $row;
+            } else {
+                $loose[] = $row;
+            }
+        }
+        $smallGroup = null;
+        if ($small && count($tiny) >= self::SMALL_MIN_ROWS) {
+            $sum = 0;
+            foreach ($tiny as $row) {
+                $sum += max(0, (int)$row['count']);
+            }
+            $smallGroup = ['id' => self::SMALL_ID, 'name' => self::SMALL_NAME, 'rows' => $tiny, 'count' => $sum, 'open' => isset($open[self::SMALL_ID])];
+            $loose = array_values(array_filter($loose, function ($row) {
+                return max(0, (int)$row['count']) > self::SMALL_MAX;
+            }));
+        }
+        return ['folders' => $out, 'loose' => $loose, 'small' => $smallGroup];
+    }
+
+    /**
+     * Группы для заголовка «где я» из раскладки: папка — со всеми своими
+     * статусами (и теми, которых сейчас нет), «Мелкие» — с теми, что внутри.
+     *
+     * @param array $layout folderLayout()
+     * @return array<int, array{name: string, statuses: string[]}>
+     */
+    public static function titleGroups(array $layout): array
+    {
+        $groups = [];
+        foreach (isset($layout['folders']) && is_array($layout['folders']) ? $layout['folders'] : [] as $f) {
+            $groups[] = ['name' => (string)$f['name'], 'statuses' => array_values($f['statuses'])];
+        }
+        if (!empty($layout['small'])) {
+            $groups[] = ['name' => (string)$layout['small']['name'], 'statuses' => array_map(function ($r) {
+                return (string)$r['name'];
+            }, $layout['small']['rows'])];
+        }
+        return $groups;
+    }
+
     /**
      * Значок панели «Кольцо» (выбран владельцем 05.12.2026 из трёх): кольцо из
      * цветов статусов и силуэт человека на графите. Тот же рисунок — в
@@ -137,9 +244,16 @@ class SidebarModel
      * @param bool  $empty    выбран «Без статуса» (empty_status)
      * @param array $byStatus статус → число, пустой статус под ключом ''
      * @param mixed $total    всего аккаунтов; не число — берётся сумма по статусам
+     * @param array $groups   папки [{name, statuses[]}] (titleGroups()): если
+     *                        выбрано от двух статусов, все они из одной папки и
+     *                        выбраны все её статусы, которые сейчас есть в
+     *                        таблице, — заголовок = имя папки. «Сейчас есть», а
+     *                        не «все сохранённые»: щелчок по папке выбирает
+     *                        только живые статусы (у пустых нет галочки в
+     *                        списке фильтра).
      * @return array{title: string, count: int}
      */
-    public static function viewTitle(array $statuses, bool $empty, array $byStatus, $total): array
+    public static function viewTitle(array $statuses, bool $empty, array $byStatus, $total, array $groups = []): array
     {
         $names = [];
         $count = 0;
@@ -170,6 +284,13 @@ class SidebarModel
             }
             return ['title' => 'Все аккаунты', 'count' => $all];
         }
+        if (!$empty && count($names) >= 2) {
+            foreach ($groups as $g) {
+                if (is_array($g) && isset($g['name']) && self::isWholeGroup($names, $g, $byStatus)) {
+                    return ['title' => (string)$g['name'], 'count' => $count];
+                }
+            }
+        }
         $n = count($labels);
         if ($n === 1) {
             $title = $labels[0];
@@ -198,6 +319,36 @@ class SidebarModel
             $word = 'аккаунтов';
         }
         return format_count($n) . ' ' . $word;
+    }
+
+    /**
+     * Выбранное — это вся папка: каждый выбранный статус в ней, и каждый её
+     * статус, что сейчас есть в таблице, выбран. Им же колонка подсвечивает
+     * строку папки при загрузке (sidebar.php).
+     *
+     * @param array<string, true> $selected выбранные статусы (ключи)
+     * @param array $group    {name, statuses[]}
+     * @param array $byStatus статус → число; «есть в таблице» = есть ключ
+     */
+    public static function isWholeGroup(array $selected, array $group, array $byStatus): bool
+    {
+        $in = [];
+        foreach (isset($group['statuses']) && is_array($group['statuses']) ? $group['statuses'] : [] as $st) {
+            if (is_scalar($st)) {
+                $in[(string)$st] = true;
+            }
+        }
+        foreach ($selected as $st => $_) {
+            if (!isset($in[(string)$st])) {
+                return false;
+            }
+        }
+        foreach ($in as $st => $_) {
+            if (array_key_exists((string)$st, $byStatus) && !isset($selected[(string)$st])) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Число статуса из byStatus; нет ключа или не число — 0. */

@@ -5,7 +5,7 @@
  * аккаунтов (includes/StatusFoldersStore.php).
  *
  *   GET  /status-folders?table=…          → {version, folders}
- *   PUT  /status-folders?table=…          {version, folders, csrf}
+ *   POST /status-folders?table=…          {version, folders, csrf}
  *        → {version, folders}; 409 {code: 'version_conflict', version, folders},
  *          если папки успели поменять в другом окне — ничего не записано
  *   POST /status-folders/suggest?table=…  {statuses, csrf} → {groups}
@@ -24,7 +24,9 @@ $router->get('/status-folders', function () use ($tableName) {
     json_success(['table' => $tableName, 'version' => $state['version'], 'folders' => $state['folders']]);
 });
 
-$router->put('/status-folders', function () use ($tableName) {
+// POST, а не PUT: PUT из браузера панель ещё нигде не шлёт, и проверять, пускает
+// ли его хостинг, ради одной формы незачем.
+$router->post('/status-folders', function () use ($tableName) {
     // 200 папок по 40 знаков и 60 000 байт статусов — с запасом на кавычки и экранирование
     $input = read_json_input(262144);
     if (!is_array($input)) {

@@ -1,0 +1,103 @@
+{
+  "_": "Общие случаи раскладки папок в колонке и заголовка «где я» с папками. Читают tests/test_sidebar_model.php (SidebarModel::folderLayout, viewTitle) и tests/status-folders.test.cjs (logic.layout в status-folders.js, viewTitle в sidebar.js): сервер рисует колонку при загрузке, браузер перекладывает строки после правки папок — правила не должны разойтись.",
+  "layout": [
+    {
+      "name": "без папок; мелкий один — в общем списке",
+      "rows": [["a", 10], ["b", 1], ["c", 5]],
+      "folders": [], "open": [], "small": true,
+      "want": {"folders": [], "loose": ["a", "b", "c"], "small": null}
+    },
+    {
+      "name": "мелкие (1–2 аккаунта) собираются, если их от двух",
+      "rows": [["a", 10], ["b", 1], ["c", 2], ["d", 3]],
+      "folders": [], "open": [], "small": true,
+      "want": {"folders": [], "loose": ["a", "d"], "small": {"count": 3, "rows": ["b", "c"], "open": false}}
+    },
+    {
+      "name": "«Мелкие» выключены — все в общем списке",
+      "rows": [["a", 10], ["b", 1], ["c", 2], ["d", 3]],
+      "folders": [], "open": [], "small": false,
+      "want": {"folders": [], "loose": ["a", "b", "c", "d"], "small": null}
+    },
+    {
+      "name": "папки в порядке владельца, внутри — по алфавиту колонки, число — сумма",
+      "rows": [["ban", 5], ["farm_1", 3], ["farm_2", 7], ["setup_1", 1], ["setup_2", 1], ["sold", 9]],
+      "folders": [
+        {"id": "s", "name": "Setup", "statuses": ["setup_2", "setup_1"]},
+        {"id": "f", "name": "Фермы", "statuses": ["farm_2", "farm_1", "farm_old"]}
+      ],
+      "open": ["f"], "small": true,
+      "want": {
+        "folders": [
+          {"id": "s", "name": "Setup", "count": 2, "rows": ["setup_1", "setup_2"], "open": false},
+          {"id": "f", "name": "Фермы", "count": 10, "rows": ["farm_1", "farm_2"], "open": true}
+        ],
+        "loose": ["ban", "sold"],
+        "small": null
+      }
+    },
+    {
+      "name": "папка без живых статусов остаётся (число 0)",
+      "rows": [["a", 4]],
+      "folders": [{"id": "x", "name": "Пусто", "statuses": ["gone"]}],
+      "open": [], "small": true,
+      "want": {"folders": [{"id": "x", "name": "Пусто", "count": 0, "rows": [], "open": false}], "loose": ["a"], "small": null}
+    },
+    {
+      "name": "«Мелкие» раскрыты по cookie",
+      "rows": [["a", 1], ["b", 1], ["c", 9]],
+      "folders": [], "open": ["__small__"], "small": true,
+      "want": {"folders": [], "loose": ["c"], "small": {"count": 2, "rows": ["a", "b"], "open": true}}
+    },
+    {
+      "name": "статус из папки в «Мелкие» не уходит, даже с одним аккаунтом",
+      "rows": [["a", 1], ["b", 1], ["c", 1]],
+      "folders": [{"id": "f", "name": "F", "statuses": ["a"]}],
+      "open": [], "small": true,
+      "want": {
+        "folders": [{"id": "f", "name": "F", "count": 1, "rows": ["a"], "open": false}],
+        "loose": [],
+        "small": {"count": 2, "rows": ["b", "c"], "open": false}
+      }
+    },
+    {
+      "name": "статус из цифр и повтор в двух папках (первая побеждает)",
+      "rows": [["1", 4], ["2", 6]],
+      "folders": [
+        {"id": "a", "name": "A", "statuses": ["1"]},
+        {"id": "b", "name": "B", "statuses": ["1", "2"]}
+      ],
+      "open": ["b", "нет-такой"], "small": true,
+      "want": {
+        "folders": [
+          {"id": "a", "name": "A", "count": 4, "rows": ["1"], "open": false},
+          {"id": "b", "name": "B", "count": 6, "rows": ["2"], "open": true}
+        ],
+        "loose": [],
+        "small": null
+      }
+    }
+  ],
+  "title": {
+    "groups": [
+      {"name": "Фермы", "statuses": ["farm_1", "farm_2", "farm_old"]},
+      {"name": "Мелкие", "statuses": ["b", "c"]},
+      {"name": "Одна", "statuses": ["x", "y"]}
+    ],
+    "byStatus": {"farm_1": 3, "farm_2": 7, "b": 1, "c": 2, "sold": 9, "x": 4, "": 5},
+    "total": 31,
+    "cases": [
+      [["farm_1", "farm_2"], false, "Фермы", 10],
+      [["farm_2", "farm_1"], false, "Фермы", 10],
+      [["farm_1", "farm_2", "farm_old"], false, "Фермы", 10],
+      [["farm_1"], false, "farm_1", 3],
+      [["farm_1", "farm_2", "sold"], false, "farm_1, farm_2 и ещё 1", 19],
+      [["farm_1", "farm_2"], true, "farm_1, farm_2 и ещё 1", 15],
+      [["b", "c"], false, "Мелкие", 3],
+      [["x"], false, "x", 4],
+      [["x", "y"], false, "Одна", 4],
+      [["b", "x"], false, "b, x", 5],
+      [[], false, "Все аккаунты", 31]
+    ]
+  }
+}

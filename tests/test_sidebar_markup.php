@@ -104,6 +104,76 @@ check('empty_status — подсвечен «Без статуса»', $x->query
 $x = domOf(renderSidebar($data, ['status' => [['x']]]));
 check('мусор в адресе не роняет колонку', $x->query('//*[@id="sbAll"]')->length === 1);
 
+echo "── Папки статусов (с 06.12.2026)\n";
+$fData = $data;
+$fData['byStatus']['tiny'] = 1;
+$fData['statusFolders'] = ['version' => 3, 'folders' => [
+    ['id' => 'f1', 'name' => 'Фермы </script><i>', 'statuses' => ['sold', 'active', 'gone']],
+    ['id' => 'f2', 'name' => 'Пустая', 'statuses' => ['нет_такого']],
+]];
+/** Дети #sbStatuses по порядку: «folder:<id>» или «row:<статус>». */
+function topOrder(DOMXPath $x): array {
+    $out = [];
+    foreach ($x->query('//ul[@id="sbStatuses"]/li') as $li) {
+        $out[] = $li->hasAttribute('data-folder') ? 'folder:' . $li->getAttribute('data-folder') : 'row:' . $li->getAttribute('data-status');
+    }
+    return $out;
+}
+$_COOKIE = [];
+$html = renderSidebar($fData);
+$x = domOf($html);
+check('порядок: папки владельца → статусы вне папок → «Мелкие» → «Без статуса»',
+    topOrder($x) === ['folder:f1', 'folder:f2', 'row:1', 'folder:__small__', 'row:'], json_encode(topOrder($x), JSON_UNESCAPED_UNICODE));
+$inF1 = [];
+foreach ($x->query('//li[@data-folder="f1"]//li[contains(@class,"sb-row")]') as $li) { $inF1[] = $li->getAttribute('data-status'); }
+check('в папке — её статусы по алфавиту (опустевший «gone» строки не получил)', $inF1 === ['active', 'sold'], json_encode($inF1));
+check('число папки — сумма её статусов',
+    trim($x->query('//button[@data-folder="f1"]//*[contains(@class,"sb-fold-count")]')->item(0)->textContent) === "1\u{00A0}686");
+check('имя папки экранировано', strpos($html, '</script><i>') === false && strpos($html, 'Фермы &lt;/script&gt;&lt;i&gt;') !== false);
+check('у всех статусов по-прежнему своя строка с числом (updateCounts находит их и в папках)',
+    $x->query('//ul[@id="sbStatuses"]//button[contains(@class,"sb-status")]')->length === 6);
+check('свёрнуто по умолчанию: aria-expanded=false и тело скрыто',
+    $x->query('//button[@data-folder="f1"][@aria-expanded="false"]')->length === 1
+    && $x->query('//ul[@id="sbFold-f1"][@hidden]')->length === 1
+    && $x->query('//button[@data-folder="f1"][@aria-controls="sbFold-f1"]')->length === 1);
+check('строка папки — в общей остановке Tab (не булавка)', $x->query('//button[contains(@class,"sb-fold")][@tabindex]')->length === 0);
+$small = [];
+foreach ($x->query('//li[@data-folder="__small__"]//li[contains(@class,"sb-row")]') as $li) { $small[] = $li->getAttribute('data-status'); }
+check('«Мелкие»: статусы с 1–2 аккаунтами', $small === ['<b>x</b>', 'tiny'], json_encode($small, JSON_UNESCAPED_UNICODE));
+check('у пустой папки — подсказка вместо строк', $x->query('//ul[@id="sbFold-f2"]/li[contains(@class,"sb-fold-empty")]')->length === 1);
+$json = $x->query('//script[@id="sbFoldersData"][@type="application/json"]')->item(0);
+$decoded = $json ? json_decode($json->textContent, true) : null;
+check('данные папок для браузера — те же, что пришли', is_array($decoded) && $decoded['version'] === 3
+    && $decoded['folders'][0]['name'] === 'Фермы </script><i>' && $decoded['folders'][1]['statuses'] === ['нет_такого'],
+    $json ? $json->textContent : 'нет');
+check('в данных нет живого «</script>»', substr_count($html, '</script>') === 1);
+check('заготовка папки для браузера', $x->query('//template[@id="sbFolderTpl"]')->length === 1
+    && strpos($html, 'id="sbFolderTpl"') !== false && preg_match('~<template id="sbFolderTpl">\s*<li class="sb-folder"~', $html) === 1);
+check('кнопка «Папки» у заголовка статусов', $x->query('//button[@id="sbFoldersBtn"][@aria-haspopup="menu"]')->length === 1);
+
+$_COOKIE = ['sbOpen_accounts_2' => 'f1,__small__,<x>', 'sbSmall' => '1'];
+$x = domOf(renderSidebar($fData));
+check('раскрытые по cookie — раскрыты сразу',
+    $x->query('//button[@data-folder="f1"][@aria-expanded="true"]')->length === 1 && $x->query('//ul[@id="sbFold-f1"][@hidden]')->length === 0
+    && $x->query('//button[@data-folder="__small__"][@aria-expanded="true"]')->length === 1
+    && $x->query('//button[@data-folder="f2"][@aria-expanded="false"]')->length === 1);
+$_COOKIE = ['sbSmall' => '0'];
+$x = domOf(renderSidebar($fData));
+check('«Мелкие» выключены cookie — их статусы в общем списке',
+    topOrder($x) === ['folder:f1', 'folder:f2', 'row:1', 'row:<b>x</b>', 'row:tiny', 'row:'], json_encode(topOrder($x), JSON_UNESCAPED_UNICODE));
+$_COOKIE = [];
+$x = domOf(renderSidebar($fData, ['status' => ['sold', 'active']]));
+check('выбраны все статусы папки — подсвечена папка', $x->query('//button[@data-folder="f1"][@aria-current="true"]')->length === 1);
+$x = domOf(renderSidebar($fData, ['status' => ['sold']]));
+check('выбран один статус свёрнутой папки — на папке метка «внутри выбранное»',
+    $x->query('//button[@data-folder="f1"][@aria-current]')->length === 0
+    && $x->query('//button[@data-folder="f1"][contains(@class,"has-current")]')->length === 1);
+$x = domOf(renderSidebar(['byStatus' => ['a' => 1], 'statusFolders' => 'мусор']));
+check('мусор вместо папок — колонка без папок', $x->query('//ul[@id="sbStatuses"]//li[@data-folder]')->length === 0
+    && $x->query('//li[@data-status="a"]')->length === 1);
+$tpl = src('templates/dashboard.php');
+check('заголовок «где я» знает про папки', strpos($tpl, 'SidebarModel::titleGroups(') !== false);
+
 echo "── Без данных партиал не падает\n";
 $html = renderSidebar([]);
 $x = domOf($html);
@@ -154,7 +224,7 @@ check('после обновления счётчиков колонка пол�
 
 echo "── Связи с соседними модулями\n";
 $filter = src('assets/js/modules/status-filter.js');
-foreach (['selectOnlyStatus', 'clearStatuses', 'togglePinStatus', 'pinnedStatuses', 'statusesInUrl'] as $fn) {
+foreach (['selectOnlyStatus', 'selectOnlyStatuses', 'clearStatuses', 'togglePinStatus', 'pinnedStatuses', 'statusesInUrl'] as $fn) {
     check("DashboardStatusFilter.{$fn} отдаётся наружу", preg_match('/window\.DashboardStatusFilter = \{[^}]*\b' . $fn . '\b/s', $filter) === 1);
 }
 check('список фильтра сообщает о смене закреплённых', substr_count($filter, 'notifyQuick()') >= 3);
@@ -177,6 +247,13 @@ check('уважает «уменьшить прозрачность»', strpos($
 check('заголовок «где я» — только на широком экране',
     preg_match('/html\.mac-ui \.wt-view \{ display: none; \}/', $mac) === 1
     && preg_match('/@media \(min-width: 1200px\) \{.*html\.mac-ui [^{]*\.wt-view \{[^}]*display: inline/s', $mac) === 1);
+// Окно «Предложить раскладку» на телефоне — шторка во всю ширину, как все
+// окна вопросов (core-components.css). Своя ширина без медиазапроса
+// перебивала её: окно вставало у левого края и не доходило до правого
+// на 24px (замер на стенде 06.12.2026, 375px).
+$sbSuggestWidthOk = preg_match('/@media \(min-width: 576px\) \{\s*html\.mac-ui \.sb-suggest \{ width:/', $mac) === 1;
+$sbSuggestBare = preg_match('/^html\.mac-ui \.sb-suggest \{[^}]*\bwidth:/m', $mac) === 1;
+check('окно «Предложить раскладку»: своя ширина только от 576px, на телефоне — шторка', $sbSuggestWidthOk && !$sbSuggestBare);
 check('нет синих и фиолетовых оттенков Tailwind из старой палитры',
     !preg_match('/#(2563eb|3b82f6|1d4ed8|6366f1|4f46e5|8b5cf6|7c3aed)/i', $mac));
 

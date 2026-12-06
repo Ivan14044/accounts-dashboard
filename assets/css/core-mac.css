@@ -1169,6 +1169,161 @@ html.mac-ui .sb-search input::placeholder { color: var(--mac-ink-2); }
 html.mac-ui .sb-search:focus-within { box-shadow: 0 0 0 2px color-mix(in srgb, var(--mac-ink) 35%, transparent); }
 html.mac-ui .sb-nothing { margin: 6px 10px; font-size: 12.5px; color: var(--mac-ink-2); }
 
+/* ── Папки статусов (с 06.12.2026): sidebar.php, sidebar.js, sidebar-folders.js ──
+   Папка — та же строка .sb-item: стрелка (только раскрыть), значок, имя,
+   сумма. Статусы внутри — те же строки со сдвигом и тонкой линией слева,
+   как вложенные ящики «Почты». */
+html.mac-ui .sb-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 10px 2px 4px 0;
+  border-radius: 9px;
+}
+html.mac-ui .sb-heading-row .sb-heading { margin: 4px 10px; }
+html.mac-ui .sb-heading-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mac-ink-2);
+  cursor: pointer;
+  transition: background .15s, color .15s;
+}
+html.mac-ui .sb-heading-btn .sb-i { width: 15px; height: 15px; }
+html.mac-ui .sb-heading-btn:hover,
+html.mac-ui .sb-heading-btn[aria-expanded="true"] { background: var(--mac-fill-2); color: var(--mac-ink); }
+html.mac-ui .sb-item,
+html.mac-ui .sb-heading-btn { -webkit-touch-callout: none; }
+
+html.mac-ui .sb-fold { gap: 6px; padding-left: 2px; }
+html.mac-ui .sb-fold-chev {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 30px;
+  margin-right: -2px;
+  border-radius: 7px;
+  color: var(--mac-ink-2);
+  transition: background .15s, color .15s;
+}
+html.mac-ui .sb-fold-chev .sb-i { width: 13px; height: 13px; transform: rotate(-90deg); transition: transform .22s var(--mac-ease); }
+html.mac-ui .sb-fold[aria-expanded="true"] .sb-fold-chev .sb-i { transform: none; }
+html.mac-ui .sb-fold-chev:hover { color: var(--mac-ink); background: var(--mac-fill); }
+html.mac-ui .sb-fold .sb-fold-i { width: 17px; height: 17px; }
+html.mac-ui .sb-fold .sb-name { font-weight: 560; }
+/* Внутри свёрнутой папки выбран статус — значок папки акцентом, иначе выбор не видно */
+html.mac-ui .sb-fold.has-current .sb-fold-i { color: var(--mac-accent); }
+html.mac-ui .sb-fold.has-current .sb-name { font-weight: 650; }
+html.mac-ui .sb-folder--small > .sb-fold .sb-name { font-weight: 500; color: var(--mac-ink-2); }
+html.mac-ui .sb-fold-body { position: relative; padding-left: 14px; }
+html.mac-ui .sb-fold-body::before {
+  content: "";
+  position: absolute;
+  left: 13px;
+  top: 3px;
+  bottom: 7px;
+  width: 1px;
+  background: var(--mac-sep-2);
+}
+html.mac-ui .sb-fold-empty { padding: 5px 10px 8px 14px; font-size: 12.5px; color: var(--mac-ink-2); }
+/* Перетаскивание статуса: куда упадёт — подсвечено */
+html.mac-ui .sb-folder.is-drop > .sb-fold,
+html.mac-ui .sb-heading-row.is-drop,
+html.mac-ui .sb-list.is-drop {
+  background: var(--mac-accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--mac-accent-line);
+}
+html.mac-ui .sb-list.is-drop { border-radius: 10px; }
+html.mac-ui .sb-row.is-dragging { opacity: .45; }
+
+/* Меню папок — живёт в <body> (как список status-picker.js): внутри колонки
+   его обрезала бы прокрутка, а стекло колонки сделало бы его рамкой отсчёта */
+html.mac-ui .sb-menu {
+  position: fixed;
+  z-index: 1085;
+  min-width: 220px;
+  max-width: min(320px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  padding: 5px;
+  border-radius: 12px;
+  background: var(--mac-win);
+  color: var(--mac-ink);
+  box-shadow: var(--mac-pop-shadow);
+  font-size: 13.5px;
+}
+html.mac-ui .sb-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: var(--mac-ink);
+  cursor: pointer;
+}
+html.mac-ui .sb-menu-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Пункт под мышью и в фокусе — акцентом, как меню macOS (контраст 4,87 / 6,76) */
+html.mac-ui .sb-menu-item:not(:disabled):hover,
+html.mac-ui .sb-menu-item:focus-visible { outline: none; background: var(--mac-accent); color: var(--mac-accent-ink); }
+html.mac-ui .sb-menu-item.is-danger { color: var(--mac-danger); }
+html.mac-ui .sb-menu-item.is-danger:not(:disabled):hover,
+html.mac-ui .sb-menu-item.is-danger:focus-visible { background: var(--mac-danger); color: var(--mac-danger-ink); }
+html.mac-ui .sb-menu-item:disabled { color: var(--mac-ink-3); cursor: default; }
+html.mac-ui .sb-menu-check { width: 14px; flex: none; font-weight: 700; }
+html.mac-ui .sb-menu-item[aria-checked="true"] .sb-menu-check::before { content: "\2713"; }
+html.mac-ui .sb-menu-sep { height: 1px; margin: 5px 8px; background: var(--mac-sep-2); }
+@media (pointer: coarse) {
+  html.mac-ui .sb-menu-item { min-height: 44px; font-size: 15px; }
+}
+
+/* «Предложить раскладку» — окно на основе app-dialog (dialogs.js). Шире
+   обычного вопроса только от 576px: на телефоне app-dialog — шторка во всю
+   ширину, и своя ширина её бы перебила. */
+@media (min-width: 576px) {
+  html.mac-ui .sb-suggest { width: min(560px, calc(100vw - 32px)); }
+}
+html.mac-ui .sb-suggest-list {
+  display: grid;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: min(52vh, 460px);
+  margin: 4px -6px 0;
+  padding: 2px 6px;
+  overflow: auto;
+}
+html.mac-ui .sb-suggest-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--mac-fill-2);
+}
+html.mac-ui .sb-suggest-item.is-off { background: none; box-shadow: inset 0 0 0 1px var(--mac-sep-2); }
+html.mac-ui .sb-suggest-cb { flex: none; margin: 7px 0 0; }
+html.mac-ui .sb-suggest-main { flex: 1; min-width: 0; }
+html.mac-ui .sb-suggest-name { font-weight: 600; }
+html.mac-ui .sb-suggest-into { display: block; padding-top: 4px; font-weight: 600; }
+html.mac-ui .sb-suggest-statuses { margin: 4px 0 0; font-size: 12.5px; color: var(--mac-ink-2); overflow-wrap: anywhere; }
+html.mac-ui .sb-suggest-err { margin: 4px 0 0; font-size: 12.5px; color: var(--mac-danger); }
+
 html.mac-ui .sb-foot {
   display: flex;
   align-items: center;
@@ -2004,7 +2159,8 @@ html.mac-ui .find-list__group.is-warning .find-list__group-title { color: var(--
   html.mac-ui.sb-drawer-open .sb { transition: none; }
   html.mac-ui .sb-scrim { animation: none; }
   html.mac-ui .sb-mag i,
-  html.mac-ui .sb-seg-thumb { transition: none; }
+  html.mac-ui .sb-seg-thumb,
+  html.mac-ui .sb-fold-chev .sb-i { transition: none; }
   html.mac-ui .sb-item:active,
   html.mac-ui input[type="checkbox"]:active { transform: none; }
   html.mac-ui input[type="checkbox"] { transition: none; }
