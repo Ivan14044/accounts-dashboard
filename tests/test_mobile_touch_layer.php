@@ -147,9 +147,12 @@ check('самостоятельные страницы подключают core
             continue;
         }
         $s    = src($p);
-        $link = strpos($s, 'assets/css/core-touch.css');
+        // Ищем именно <link>: путь к файлу встречается и раньше, в PHP-коде —
+        // login.php берёт из него время правки для версии ассетов, и по
+        // первому вхождению пути проверка считала, что слой стоит «до стилей».
+        $link = strpos($s, 'href="assets/css/core-touch.css');
         $sty  = strrpos(substr($s, 0, strpos($s, '</head>')), '</style>');
-        if ($sty !== false && $link < $sty) {
+        if ($link === false || ($sty !== false && $link < $sty)) {
             $bad[] = $p;
         }
     }

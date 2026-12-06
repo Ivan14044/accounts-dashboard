@@ -48,7 +48,8 @@ set_error_handler(static function ($no, $str, $file, $line) {
     throw new ErrorException($str, 0, $no, $file, $line);
 });
 
-$ROOT = dirname(__DIR__);
+// TEST_ROOT — чтобы прогнать тот же тест по старому дереву и увидеть его красным.
+$ROOT = getenv('TEST_ROOT') ? rtrim((string)getenv('TEST_ROOT'), '/') : dirname(__DIR__);
 $failures = 0;
 $passed   = 0;
 
@@ -279,6 +280,18 @@ check('stats-cards.php: заливка графика — currentColor, а не 
 $designCss = (string)file_get_contents($ROOT . '/assets/css/core-design-v2.css');
 check('core-design-v2.css: у .sparkline задан color (иначе currentColor = чёрный)',
     preg_match('~\.sparkline\s*\{[^}]*\bcolor:\s*var\(--primary-500\)~', preg_replace('~/\*.*?\*/~s', '', $designCss)) === 1);
+
+// Страницы без колонки (вход, страница аккаунта, история) с 06.12.2026 в
+// том же материале. Их файлы оформления обязаны быть без зелёного и
+// холодных; полная проверка (плюс розовый и фиолетовый, порядок слоёв) —
+// tests/test_solo_pages.php.
+echo "── Страницы без колонки: без зелёного и холодных\n";
+foreach (array('assets/css/solo-pages.css', 'assets/css/account-view.css', 'login.php', 'view.php', 'history.php') as $soloRel) {
+    $soloText  = is_file($ROOT . '/' . $soloRel) ? (string)file_get_contents($ROOT . '/' . $soloRel) : '';
+    $soloGreen = array_values(array_filter(cssColors($soloText), 'isGreenOrCool'));
+    check("$soloRel: нет зелёных и холодных цветов", $soloText !== '' && $soloGreen === array(),
+        $soloText === '' ? 'файл не найден' : implode(', ', $soloGreen));
+}
 
 echo "── Значок «Кольцо» — сегменты в той же палитре\n";
 require_once $ROOT . '/includes/SidebarModel.php';

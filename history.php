@@ -7,6 +7,7 @@ require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/includes/Utils.php';
 require_once __DIR__ . '/includes/AccountsService.php';
 require_once __DIR__ . '/includes/AuditLogger.php';
+require_once __DIR__ . '/includes/SidebarModel.php'; // значок «Кольцо» в шапке
 
 // Проверяем авторизацию
 requireAuth();
@@ -30,7 +31,7 @@ $auditLogger = AuditLogger::getInstance();
 $history = $auditLogger->getAccountHistory($accountId, 200);
 
 ?><!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" class="mac-ui mac-solo">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -47,80 +48,64 @@ $history = $auditLogger->getAccountHistory($accountId, 200);
     <link href="assets/css/core-mobile.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
     <link href="assets/css/core-design-v2.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
     <link href="assets/css/core-dark.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
+    <!-- Каркас страниц без колонки: шапка-стекло, лист, «было → стало» -->
+    <link href="assets/css/solo-pages.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
     <style>
+        /* Цвета — только токены материала главной (--mac-*): готовых цветов
+           и отдельного блока тёмной темы здесь нет. До 06.12.2026 запись
+           была с синей полосой слева, «было» — жёлтым, «стало» — зелёным. */
         .history-item {
-            border-left: 3px solid #0d6efd;
-            padding-left: 1rem;
-            margin-bottom: 1rem;
+            padding: 14px 0;
+            border-top: 1px solid var(--mac-sep);
         }
-        .history-item.old-value {
-            background: #fff3cd;
-        }
-        .history-item.new-value {
-            background: #d1e7dd;
-        }
-        .field-name {
-            font-weight: 600;
-            color: #0d6efd;
-        }
-        .old-value { background: #fff3cd; }
-        .new-value { background: #d1e7dd; }
+        .history-item:first-child { border-top: 0; padding-top: 2px; }
+        .history-item:last-child { padding-bottom: 2px; }
+        .history-who { color: var(--mac-ink-2); font-size: .8125rem; }
+        .history-when { color: var(--mac-ink-2); font-size: .8125rem; font-variant-numeric: tabular-nums; }
         /* Длинные значения (токены, cookies) переносятся, а не ломают вёрстку */
         .old-value code,
         .new-value code {
             display: block;
+            color: inherit;
+            font-size: inherit;
             white-space: pre-wrap;
             word-break: break-all;
             overflow-wrap: anywhere;
         }
-
-        @media (max-width: 480px) {
-            main.container { padding-left: 12px; padding-right: 12px; }
-            .history-item { padding-left: .75rem; }
-        }
-
-        /* ===== Тёмная тема ===== */
-        [data-bs-theme="dark"] .old-value { background: rgba(245,158,11,0.14); }
-        [data-bs-theme="dark"] .new-value { background: rgba(16,185,129,0.14); }
-        [data-bs-theme="dark"] .old-value code,
-        [data-bs-theme="dark"] .new-value code { color: #E0E3E8; }
-        [data-bs-theme="dark"] .field-name { color: #60a5fa; }
-        [data-bs-theme="dark"] .history-item { border-left-color: #3b82f6; }
     </style>
-    <!-- Мобильный слой: подключается последним, после стилей страницы (см. шапку файла) -->
+    <!-- Мобильный слой: после стилей страницы (см. шапку файла) -->
     <link href="assets/css/core-touch.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
+    <!-- Материал главной (обои, токены --mac-*): последним, как в бандле core.css -->
+    <link href="assets/css/core-mac.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
 </head>
 <body>
-    <nav class="navbar navbar-expand-lg">
-        <div class="container-fluid">
-            <a class="navbar-brand" href="index.php">
-                <i class="fas fa-chart-line text-primary me-2"></i>
-                Dashboard
+    <header class="solo-nav">
+        <a class="solo-nav__brand" href="index.php" title="К таблице аккаунтов">
+            <span class="solo-nav__mark"><?= SidebarModel::brandMarkSvg('hsLogo') ?></span>
+            <span>Dashboard</span>
+        </a>
+        <div class="solo-nav__actions">
+            <button type="button" id="themeToggle" class="btn btn-sm" title="Тёмная тема" aria-pressed="false" aria-label="Переключить тему">
+                <i class="fas fa-moon"></i>
+            </button>
+            <a href="view.php?id=<?= $accountId ?>" class="btn btn-sm">
+                <i class="fas fa-arrow-left"></i>
+                Назад к аккаунту
             </a>
-            <div class="d-flex align-items-center gap-2 ms-auto">
-                <button type="button" id="themeToggle" class="btn btn-sm btn-outline-secondary" title="Тёмная тема" aria-pressed="false" aria-label="Переключить тему">
-                    <i class="fas fa-moon"></i>
-                </button>
-                <a href="view.php?id=<?= $accountId ?>" class="btn btn-sm btn-outline-primary">
-                    <i class="fas fa-arrow-left me-1"></i>
-                    Назад к аккаунту
-                </a>
-            </div>
         </div>
-    </nav>
+    </header>
 
-    <main class="container py-4">
-        <div class="card">
-            <div class="card-header">
-                <h4 class="mb-0">
-                    <i class="fas fa-history me-2"></i>
-                    История изменений аккаунта #<?= $accountId ?>
-                </h4>
+    <main class="solo-main solo-main--narrow">
+        <section class="solo-sheet">
+            <div class="solo-sheet__head">
+                <h1 class="solo-sheet__title">
+                    <i class="fas fa-history me-2" aria-hidden="true"></i>История изменений аккаунта #<?= $accountId ?>
+                </h1>
             </div>
-            <div class="card-body">
+            <div class="solo-sheet__body">
                 <?php if (empty($history)): ?>
-                    <div class="text-center text-muted py-5">
-                        <i class="fas fa-history fa-3x mb-3"></i>
+                    <div class="solo-empty">
+                        <i class="fas fa-history fa-3x mb-3" aria-hidden="true"></i>
                         <p>История изменений пуста</p>
                     </div>
                 <?php else: ?>
@@ -129,46 +114,45 @@ $history = $auditLogger->getAccountHistory($accountId, 200);
                             <div class="history-item">
                                 <div class="d-flex justify-content-between align-items-start flex-wrap gap-1 mb-2">
                                     <div>
-                                        <span class="field-name"><?= htmlspecialchars($item['field_name']) ?></span>
-                                        <small class="text-muted ms-2">
+                                        <span class="solo-pill field-name"><?= htmlspecialchars($item['field_name']) ?></span>
+                                        <span class="history-who ms-2">
                                             <?= htmlspecialchars($item['changed_by']) ?>
-                                        </small>
+                                        </span>
                                     </div>
-                                    <small class="text-muted text-nowrap">
+                                    <span class="history-when text-nowrap">
                                         <?= date('d.m.Y H:i:s', strtotime($item['changed_at'])) ?>
-                                    </small>
+                                    </span>
                                 </div>
-                                
+
                                 <?php if (!empty($item['old_value'])): ?>
-                                    <div class="old-value p-2 rounded mb-2">
-                                        <small class="text-muted d-block mb-1">Было:</small>
+                                    <div class="old-value solo-old mb-2">
+                                        <span class="solo-old__label">Было</span>
                                         <code><?= htmlspecialchars($item['old_value']) ?></code>
                                     </div>
                                 <?php endif; ?>
-                                
+
                                 <?php if (!empty($item['new_value'])): ?>
-                                    <div class="new-value p-2 rounded">
-                                        <small class="text-muted d-block mb-1">Стало:</small>
+                                    <div class="new-value solo-new">
+                                        <span class="solo-new__label">Стало</span>
                                         <code><?= htmlspecialchars($item['new_value']) ?></code>
                                     </div>
                                 <?php endif; ?>
-                                
+
                                 <?php if (!empty($item['ip_address'])): ?>
-                                    <small class="text-muted d-block mt-2">
-                                        <i class="fas fa-network-wired me-1"></i>
+                                    <span class="history-who d-block mt-2">
+                                        <i class="fas fa-network-wired me-1" aria-hidden="true"></i>
                                         IP: <?= htmlspecialchars($item['ip_address']) ?>
-                                    </small>
+                                    </span>
                                 <?php endif; ?>
                             </div>
                         <?php endforeach; ?>
                     </div>
                 <?php endif; ?>
             </div>
-        </div>
+        </section>
     </main>
-    
+
     <script src="assets/vendor/bootstrap/bootstrap.bundle.min.js"></script>
     <script src="assets/js/theme-toggle.js?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" defer></script>
 </body>
 </html>
-
