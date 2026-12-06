@@ -248,11 +248,32 @@ $dark   = cssBlock($macCss, 'html.mac-ui[data-bs-theme="dark"]');
 
 echo "── Слой главной без зелёного и холодных\n";
 check('блоки токенов светлой и тёмной темы на месте', $light !== '' && $dark !== '');
-$green = array_values(array_filter(cssColors($macCss), 'isGreenOrCool'));
-check('в core-mac.css нет зелёных и холодных цветов', $green === array(), implode(', ', $green));
+// Единственное исключение — токены «валидного» --mac-ok* (просьба владельца
+// 06.12.2026: зелёная галочка у «Валидных» в окне проверки). Их объявления
+// вырезаем перед проверкой, а ниже отдельно стережём, что зелёный живёт
+// только в них и читается в обеих темах.
+$macNoOk = preg_replace('~--mac-ok(?:-[a-z]+)?\s*:[^;]*;~', '', $macCss);
+$green = array_values(array_filter(cssColors($macNoOk), 'isGreenOrCool'));
+check('в core-mac.css нет зелёных и холодных цветов (кроме токенов --mac-ok*)', $green === array(), implode(', ', $green));
 foreach (array('green', 'mint', 'teal', 'cyan', 'blue') as $gone) {
     check("токена --st-{$gone} нет", strpos($macCss, "--st-{$gone}:") === false);
 }
+
+echo "── «Валидный» — зелёный только в токенах --mac-ok*\n";
+foreach (array('light' => $light, 'dark' => $dark) as $theme => $block) {
+    $ok   = tokenValue($block, '--mac-ok');
+    $surf = themeToken('--mac-surface', $block, $light);
+    check("{$theme}: --mac-ok задан и зелёный", $ok !== null && isGreen($ok), (string)$ok);
+    check("{$theme}: заданы --mac-ok-soft и --mac-ok-glow",
+        tokenValue($block, '--mac-ok-soft') !== null && tokenValue($block, '--mac-ok-glow') !== null);
+    $cr = $ok === null ? null : contrastRatio($ok, (string)$surf);
+    check("{$theme}: число «Валидные» читается на листе (≥ 4,5:1)", $cr !== null && $cr >= 4.5,
+        "{$ok} на {$surf}: " . ($cr === null ? '?' : round($cr, 2)));
+}
+// Зелёный по-прежнему не расползается: «валидный» цвет берут только части
+// окна проверки (галочки, итог, искры, полоса доли).
+preg_match_all('~var\(--mac-ok[^)]*\)~', $macNoOk, $okUse);
+check('в core-mac.css токены --mac-ok* нигде не используются (только объявлены)', $okUse[0] === array(), implode(', ', $okUse[0]));
 
 echo "── «Успех» на главной — графит, а не зелёный\n";
 // Bootstrap и старые слои красят «успех» своими переменными; слой главной

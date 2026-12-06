@@ -1,7 +1,9 @@
 /**
  * Движение в окне «Проверка на валидность»: кольцо хода, лента последних
  * проверенных аккаунтов с рисованной галочкой/крестиком и итоговая галочка
- * с искрами (06.12.2026, по просьбе владельца; цвет — тёплый акцент панели).
+ * с искрами (06.12.2026, по просьбе владельца). Ход — тёплым акцентом панели,
+ * всё «валидное» (галочки, итог, искры, плитка группы) — зелёным --mac-ok:
+ * вторая просьба владельца того же дня.
  *
  * Чего здесь сознательно НЕТ:
  *   - бизнес-логики проверки. Что проверять, как считать и куда переносить —
@@ -266,7 +268,7 @@
   }
 
   /**
-   * Короткий разлёт искр цвета акцента вокруг кольца (~0,9 с). Чистое
+   * Короткий разлёт зелёных искр («валидный», --mac-ok) вокруг кольца (~0,9 с). Чистое
    * украшение: не дорисовалось — ничего не потеряно.
    */
   function sparks(canvas, root) {
@@ -279,7 +281,8 @@
     var ctx = canvas.getContext('2d');
     if (!ctx) return;
     var css = getComputedStyle(root || canvas);
-    var accent = (css.getPropertyValue('--mac-accent') || '').trim() || 'currentColor';
+    var accent = (css.getPropertyValue('--mac-ok') || '').trim() ||
+      (css.getPropertyValue('--mac-accent') || '').trim() || 'currentColor';
     // Рождаются сразу за краем кольца (радиус дуги — 50 из 120 его ширины):
     // искры прямо на дуге выглядели бусинами на кольце (стенд, 390px).
     var ringR = (root ? root.clientWidth : w / 1.9) * 50 / 120 + 7;
@@ -368,6 +371,28 @@
       if (!container) return;
       Array.prototype.forEach.call(container.querySelectorAll('.vld-icon .vld-mark path'), function (p, i) {
         drawStroke(p, (delay || 0) + i * 120, 480);
+      });
+    },
+
+    /**
+     * Появление плитки «Валидные»: плитка мягко вырастает, от неё расходятся
+     * две зелёные волны. Галочку внутри рисует drawIn() — его зовут рядом, с
+     * той же задержкой, поэтому штрих идёт поверх растущей плитки.
+     * Конечный вид плитка имеет сама; здесь только путь к нему.
+     *
+     * @param {HTMLElement} group #vldGroupValid
+     * @param {number} [delay] мс, как у drawIn()
+     */
+    celebrate: function (group, delay) {
+      if (!group || calm()) return;
+      var d = delay || 0;
+      var icon = group.querySelector('.vld-icon');
+      play(icon, [{ transform: 'scale(.55)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }],
+        { duration: 420, delay: Math.max(0, d - 120), easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
+      var ripple = group.querySelector('.vld-ripple');
+      [0, 220].forEach(function (lag) {
+        play(ripple, [{ transform: 'scale(1)', opacity: 0.9 }, { transform: 'scale(1.9)', opacity: 0 }],
+          { duration: 760, delay: d + 300 + lag, easing: 'cubic-bezier(.2,.8,.2,1)' });
       });
     }
   };

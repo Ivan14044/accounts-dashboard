@@ -102,6 +102,14 @@ html.mac-ui {
   --mac-accent-ink: #ffffff;
   --mac-accent-soft: rgba(179, 93, 39, 0.1);
   --mac-accent-line: rgba(179, 93, 39, 0.36);
+  /* «Валидный» — единственный зелёный на главной: просьба владельца
+     06.12.2026 (зелёная галочка у «Валидных» в окне проверки). Остальной
+     «успех» по-прежнему графит, см. «Палитра главной» в CLAUDE.md.
+     #2f7a45 на белом — 5,26:1, на своей плитке — 4,2:1.
+     Стережёт tests/test_mac_palette.php: зелёный разрешён только здесь. */
+  --mac-ok: #2f7a45;
+  --mac-ok-soft: rgba(47, 122, 69, 0.12);
+  --mac-ok-glow: rgba(47, 122, 69, 0.32);
   /* Выбранная строка — СПЛОШНОЙ цвет: залипающие ячейки (галочка, кнопки
      справа) обязаны закрывать текст, уезжающий под них при прокрутке. */
   --mac-row-sel: color-mix(in srgb, var(--mac-accent) 9%, var(--mac-surface));
@@ -310,6 +318,10 @@ html.mac-ui[data-bs-theme="dark"] {
   --mac-accent-ink: #1d1d1f;
   --mac-accent-soft: rgba(228, 143, 79, 0.12);
   --mac-accent-line: rgba(228, 143, 79, 0.36);
+  /* «Валидный» в тёмной: на листе 9,6:1, на своей плитке 5,8:1. */
+  --mac-ok: #6fcf8a;
+  --mac-ok-soft: rgba(111, 207, 138, 0.16);
+  --mac-ok-glow: rgba(111, 207, 138, 0.38);
   --mac-row-sel: color-mix(in srgb, var(--mac-accent) 12%, var(--mac-surface));
 
   --mac-wall: #09090a;

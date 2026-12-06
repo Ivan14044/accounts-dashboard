@@ -741,6 +741,9 @@
     // Значки групп уже стоят целиком; если можно двигаться — дорисовываются
     var M = motion();
     if (M) M.marks.drawIn($('vldResultPane'), 180);
+    // Есть валидные — плитка группы «вырастает» с зелёной волной (просьба
+    // владельца 06.12.2026); при нуле валидных праздновать нечего
+    if (M && v > 0 && M.marks.celebrate) M.marks.celebrate($('vldGroupValid'), 180);
 
     toggle('vldValidActions', 'd-none', v === 0);
     toggle('vldActionsBlock', 'd-none', inv === 0);
