@@ -253,6 +253,17 @@
 
   var searching = false;
 
+  /**
+   * Перерисовать колонку с движением строк (sidebar-motion.js): до — где
+   * стояли, после — где встали, путь доигрывается. Нет модуля — просто
+   * перерисовать, как раньше.
+   * @param {function(): *} fn
+   */
+  function withMotion(fn) {
+    var m = window.DashboardSidebarMotion;
+    return m && typeof m.around === 'function' && root ? m.around(root, fn) : fn();
+  }
+
   function folderItems() {
     return root ? Array.prototype.slice.call(root.querySelectorAll('#sbStatuses .sb-folder')) : [];
   }
@@ -307,8 +318,10 @@
   function setOpen(li, open) {
     var b = foldBtn(li);
     if (!b || isOpen(li) === open) return;
-    b.setAttribute('aria-expanded', open ? 'true' : 'false');
-    applyFolderVisibility(li);
+    withMotion(function () {
+      b.setAttribute('aria-expanded', open ? 'true' : 'false');
+      applyFolderVisibility(li);
+    });
     saveOpen();
     markFolders();
     lists.forEach(resetRoving);
@@ -511,17 +524,21 @@
     var f = filter();
     var pinned = f && typeof f.pinnedStatuses === 'function' ? f.pinnedStatuses() : [];
     var pinnedSet = {};
-    while (box.firstChild) box.removeChild(box.firstChild);
-    pinned.forEach(function (status) {
-      pinnedSet[status] = true;
-      var src = rowOf(status);
-      if (!src) return; // опустевший закреплённый — в колонке его нет
-      var copy = src.cloneNode(true);
-      copy.hidden = false;
-      copy.classList.add('sb-row--pinned');
-      box.appendChild(copy);
+    // Копии собираются заново целиком; движение (sidebar-motion.js) узнаёт
+    // их по статусу и доигрывает путь: новая вылетает из списка, снятая тает.
+    withMotion(function () {
+      while (box.firstChild) box.removeChild(box.firstChild);
+      pinned.forEach(function (status) {
+        pinnedSet[status] = true;
+        var src = rowOf(status);
+        if (!src) return; // опустевший закреплённый — в колонке его нет
+        var copy = src.cloneNode(true);
+        copy.hidden = false;
+        copy.classList.add('sb-row--pinned');
+        box.appendChild(copy);
+      });
+      section.hidden = !box.children.length;
     });
-    section.hidden = !box.children.length;
     Array.prototype.forEach.call(root.querySelectorAll('.sb-pin'), function (pin) {
       var on = !!pinnedSet[pin.getAttribute('data-status')];
       var name = pin.getAttribute('data-status');
