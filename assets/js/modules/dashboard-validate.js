@@ -868,28 +868,58 @@
   /**
    * Что показать под полем после расчёта.
    *
+   * Пока переносить есть кого — НИЧЕГО (с 07.12.2026): число и так на
+   * кнопке («Перенести 26 невалидных»), а строки «Переедут 26 → «X»» и
+   * «Сейчас: «Y» — 26» владелец попросил убрать — появляясь и меняясь на
+   * каждый выбор статуса, они дёргали окно. Строка остаётся, только когда
+   * нажимать нечего: тогда кнопка выключена, и надо сказать почему.
+   *
    * @param {Object} summary сложенный расчёт (mergeSummaries)
    * @param {string} status куда переносим
    * @return {{head: string, from: string, meta: string, canApply: boolean}}
-   *   canApply = false, когда менять нечего (все уже там или никого не нашли)
+   *   canApply = false, когда менять нечего (все уже там или никого не нашли);
+   *   from и meta всегда пустые — оставлены, чтобы не менять форму ответа
    */
   function planText(summary, status) {
     var s = summary || {};
     var change = Math.max(0, Number(s.change) || 0);
     var already = Math.max(0, Number(s.already) || 0);
-    var missing = Math.max(0, Number(s.missing) || 0);
-    var head;
-    if (change > 0) head = 'Переедут ' + fmt(change) + ' → ' + statusName(status);
-    else if (already > 0) head = 'Менять нечего — все найденные уже в ' + statusName(status);
-    else head = 'Менять нечего — ни одного аккаунта не нашлось (удалены или в корзине)';
-    var from = Array.isArray(s.from) ? s.from : [];
-    var parts = from.slice(0, 3).map(function (f) { return statusName(f.status) + ' — ' + fmt(f.count); });
-    var rest = from.length - parts.length;
-    var fromText = change > 0 && parts.length ? 'Сейчас: ' + parts.join(', ') + (rest > 0 ? ' и ещё ' + rest + ' стат.' : '') : '';
-    var meta = [];
-    if (already > 0 && change > 0) meta.push('уже там: ' + fmt(already) + ' (не трогаем)');
-    if (missing > 0) meta.push('не найдено: ' + fmt(missing) + ' (удалены или в корзине)');
-    return { head: head, from: fromText, meta: meta.join(' · '), canApply: change > 0 };
+    var head = '';
+    if (change === 0) {
+      head = already > 0
+        ? 'Менять нечего — все найденные уже в ' + statusName(status)
+        : 'Менять нечего — ни одного аккаунта не нашлось (удалены или в корзине)';
+    }
+    return { head: head, from: '', meta: '', canApply: change > 0 };
+  }
+
+  /**
+   * Статусы невалидных «на момент проверки» после СВОЕГО переноса в окне.
+   *
+   * «В корзину» сверяет статус каждого аккаунта с тем, что был при проверке,
+   * чтобы не удалить того, кого после проверки перевела дальше внешняя
+   * программа (DeletePlanner, moved). Свой перенос окно раньше не учитывало:
+   * проверка → «Перенести в X» → «В корзину» давало «Ничего не удалено. Не
+   * тронуты 17 — после проверки им сменили статус» — жалоба владельца
+   * 07.12.2026 «в корзину не работает». Перенос части подтверждён сервером
+   * по отпечатку набора, поэтому все найденные из этой части теперь в
+   * status — их сверочный статус и меняем. Чужие правки по-прежнему ловятся.
+   *
+   * @param {Object|null} statusById id → статус при проверке (не меняется)
+   * @param {Array<Array<number>>} appliedParts части, которые сервер применил
+   * @param {string} status куда перенесли
+   * @return {Object} новая карта; трогает только id, которые в ней уже были
+   */
+  function afterOwnMove(statusById, appliedParts, status) {
+    var out = {};
+    var src = statusById || {};
+    Object.keys(src).forEach(function (k) { out[k] = src[k]; });
+    (Array.isArray(appliedParts) ? appliedParts : []).forEach(function (part) {
+      (Array.isArray(part) ? part : []).forEach(function (id) {
+        if (Object.prototype.hasOwnProperty.call(out, id)) out[id] = status;
+      });
+    });
+    return out;
   }
 
   /**
@@ -1056,6 +1086,7 @@
     countFrame: countFrame,
     moveLabel: moveLabel,
     planText: planText,
+    afterOwnMove: afterOwnMove,
     resultText: resultText,
     deleteQuestion: deleteQuestion,
     deleteResultText: deleteResultText,
@@ -1112,6 +1143,11 @@
     var seq = 0;
     var timer = null;
     var busy = false;
+    // Объяснять ли «Менять нечего». Да — когда статус выбрал человек: кнопка
+    // выключена, и надо сказать почему. Нет — при пересчёте после своего
+    // переноса или удаления: итог уже написан строкой ниже, а «все уже в X»
+    // сразу под ним повторяло бы его другими словами.
+    var explainNothing = true;
     var btn = $(cfg.button);
     var planEl = $(cfg.plan);
     var resultEl = $(cfg.result);
@@ -1128,21 +1164,21 @@
       resultEl.className = 'vld-action-result' + (text ? ' is-' + kind : ' d-none');
     }
 
+    /**
+     * Строка под полем. Пусто — места под неё нет вовсе (hidden): окно не
+     * растёт от каждого выбора статуса.
+     */
     function renderPlan(p, alert) {
       if (!planEl) return;
       planEl.textContent = '';
-      planEl.classList.remove('is-loading');
-      if (!p && !alert) { planEl.hidden = true; return; }
+      var head = p && explainNothing ? planText(p.summary, p.status).head : '';
+      if (!head && !alert) { planEl.hidden = true; return; }
       planEl.hidden = false;
-      if (p) {
-        var t = planText(p.summary, p.status);
-        [['vld-plan__head', t.head], ['vld-plan__from', t.from], ['vld-plan__meta', t.meta]].forEach(function (row) {
-          if (!row[1]) return;
-          var d = document.createElement('div');
-          d.className = row[0];
-          d.textContent = row[1];
-          planEl.appendChild(d);
-        });
+      if (head) {
+        var d = document.createElement('div');
+        d.className = 'vld-plan__head';
+        d.textContent = head;
+        planEl.appendChild(d);
       }
       if (alert) {
         var a = document.createElement('div');
@@ -1151,13 +1187,6 @@
         a.textContent = alert.text;
         planEl.appendChild(a);
       }
-    }
-
-    function renderLoading() {
-      if (!planEl) return;
-      planEl.hidden = false;
-      planEl.classList.add('is-loading');
-      planEl.textContent = 'Считаю, сколько аккаунтов переедет…';
     }
 
     function wantedStatus() {
@@ -1169,7 +1198,8 @@
     function requestPlan(status) {
       var my = ++seq;
       var parts = chunkIds(ids, ACTION_BATCH);
-      renderLoading();
+      // Расчёт идёт молча: строка «Считаю…» появлялась и исчезала на каждый
+      // выбор статуса и двигала всё под собой
       var summaries = [];
       var prints = [];
       var chain = Promise.resolve();
@@ -1205,28 +1235,42 @@
       return p;
     }
 
-    function schedulePlan(delay) {
+    /**
+     * @param {number} delay пауза перед расчётом, мс
+     * @param {boolean} [quiet] пересчёт после своего действия — «Менять
+     *   нечего» не объяснять (итог уже в строке ниже)
+     */
+    function schedulePlan(delay, quiet) {
       clearTimeout(timer);
       plan = null;
       seq++; // ответ прежнего расчёта уже не про это поле
+      explainNothing = !quiet;
       if (btn && !busy) btn.disabled = false;
       setLabel(ids.length);
+      // Прежняя строка была про прежний статус
+      renderPlan(null);
       var status = wantedStatus();
-      if (!status || !ids.length) { renderPlan(null); return; }
+      if (!status || !ids.length) return;
       timer = setTimeout(function () { requestPlan(status); }, delay);
+    }
+
+    /** Подсказка под полем вместо всплывающего сообщения. */
+    function warnHere(text) {
+      explainNothing = true;
+      renderPlan(null, { kind: 'warning', text: text });
     }
 
     function apply() {
       if (busy) return;
-      if (!ids.length) { toast('В этой группе нет аккаунтов', 'warning'); return; }
+      if (!ids.length) { warnHere('В этой группе нет аккаунтов'); return; }
       var res = picker ? picker.getResolution() : { kind: 'empty', value: '' };
       if (res.kind === 'empty') {
-        toast('Выберите статус или впишите новый', 'warning');
+        warnHere('Выберите статус или впишите новый');
         if (picker) picker.focus();
         return;
       }
       if (res.kind === 'invalid') {
-        toast(res.error, 'warning');
+        // Причина уже написана красным под полем — второй раз не повторяем
         if (picker) picker.focus();
         return;
       }
@@ -1234,6 +1278,7 @@
       var created = res.kind === 'new';
       busy = true;
       if (btn) {
+        holdWidth(btn, true);
         btn.disabled = true;
         btn.setAttribute('aria-busy', 'true');
       }
@@ -1253,6 +1298,7 @@
         if (!planText(p.summary, status).canApply) return null;
         var changed = 0;
         var stopped = null;
+        var appliedParts = []; // части, которые сервер применил целиком
         var chain = Promise.resolve();
         p.parts.forEach(function (part, i) {
           chain = chain.then(function () {
@@ -1269,14 +1315,22 @@
                 return;
               }
               changed += typeof r.json.affected === 'number' ? r.json.affected : 0;
+              appliedParts.push(part);
             });
           });
         });
-        return chain.then(function () { return { p: p, changed: changed, stopped: stopped }; });
+        return chain.then(function () { return { p: p, changed: changed, stopped: stopped, appliedParts: appliedParts }; });
       }).then(function (out) {
         if (!out) return;
         var p = out.p;
+        // Свой перенос — не «чужая правка после проверки» для «В корзину»
+        if (out.appliedParts.length && window.__validateInvalidStatus) {
+          window.__validateInvalidStatus = afterOwnMove(window.__validateInvalidStatus, out.appliedParts, status);
+        }
         if (out.changed > 0) {
+          // Итог — строкой в этом окне; журнал отмен не дублирует его
+          // всплывающим «Можно отменить: …» (жалоба владельца 07.12.2026)
+          if (window.UndoManager && typeof window.UndoManager.claim === 'function') window.UndoManager.claim();
           // Новый статус applied() сам раздаёт остальным полям и спискам страницы
           if (picker) picker.applied(status);
           if (typeof window.refreshDashboardData === 'function') window.refreshDashboardData();
@@ -1285,9 +1339,7 @@
           }
         }
         if (!out.stopped) {
-          var msg = resultText(cfg.group, status, out.changed, p.summary, created);
-          toast(msg, 'success');
-          showResult(msg, 'success');
+          showResult(resultText(cfg.group, status, out.changed, p.summary, created), 'success');
           return 'replan';
         }
         if (out.stopped.kind === 'changed' && out.changed === 0 && p.parts.length === 1) {
@@ -1305,24 +1357,24 @@
         var why = out.stopped.kind === 'changed'
           ? 'Остальные не тронуты: пока окно было открыто, набор аккаунтов изменился. Нажмите ещё раз.'
           : 'Остальные не тронуты: ' + out.stopped.text + '.';
-        toast(head + why, out.changed > 0 ? 'warning' : 'error');
         showResult(head + why, out.changed > 0 ? 'warning' : 'error');
         return 'replan';
       }).catch(function (err) {
-        var text = 'Статус не изменён: ' + (err && err.message ? err.message : 'нет связи с сервером');
-        toast(text, 'error');
-        showResult(text, 'error');
+        showResult('Статус не изменён: ' + (err && err.message ? err.message : 'нет связи с сервером'), 'error');
         return 'replan';
       }).then(function (next) {
         busy = false;
         if (btn) btn.removeAttribute('aria-busy');
         if (span && span.textContent === 'Переношу…') span.textContent = label;
+        if (btn) holdWidth(btn, false);
         if (next === 'keep') {
           var can = planText(plan.summary, status).canApply;
           if (btn) btn.disabled = !can;
           setLabel(can ? plan.summary.change : ids.length);
         } else if (next === 'replan') {
-          // Свежий расчёт: после переноса строка честно скажет «все уже там»
+          // Свежий расчёт — чтобы кнопка знала, что переносить больше
+          // некого. Молча: итог уже написан строкой ниже
+          explainNothing = false;
           if (wantedStatus()) requestPlan(wantedStatus()); else if (btn) btn.disabled = false;
         } else if (btn) {
           // Нет расчёта (ошибка сети) — кнопка доступна, чтобы попробовать снова
@@ -1365,13 +1417,14 @@
         pending = null;
         busy = false;
         if (picker) picker.clear();
+        explainNothing = true;
         renderPlan(null);
         showResult('', null);
         if (btn) btn.disabled = false;
         setLabel(0);
       },
-      /** Набор строк мог измениться (удалили в корзину) — посчитать заново. */
-      replan: function () { if (!busy) schedulePlan(0); }
+      /** Набор строк мог измениться (удалили в корзину) — посчитать заново, молча. */
+      replan: function () { if (!busy) schedulePlan(0, true); }
     };
   }
 
@@ -1442,7 +1495,7 @@
   function deleteInvalid() {
     if (deleting) return;
     var ids = window.__validateInvalidIds;
-    if (!ids || !ids.length) { toast('Нет невалидных', 'warning'); return; }
+    if (!ids || !ids.length) { showDeleteResult('Нет невалидных', 'warning'); return; }
     ids = ids.slice(); // список берётся ДО вопроса: пока окно ждёт ответа, страница живёт
     var byId = window.__validateInvalidStatus || {};
     var parts = chunkIds(ids, ACTION_BATCH).map(function (part) {
@@ -1481,9 +1534,7 @@
         danger: true
       }).then(function (agreed) { return agreed ? runDeleteInvalid(parts, plan, btn) : null; });
     }).catch(function (err) {
-      var text = deleteFailText('Не удалось посчитать, кого удалять', err && err.message, 0);
-      showDeleteResult(text, 'error');
-      toast(text, 'error');
+      showDeleteResult(deleteFailText('Не удалось посчитать, кого удалять', err && err.message, 0), 'error');
     }).then(function () {
       deleting = false;
       btnLoading(btn, false, DELETE_BTN_HTML);
@@ -1539,10 +1590,12 @@
           kind: 'error'
         };
       }
+      // Итог — строкой в окне. Всплывающее сообщение повторяло его, а журнал
+      // отмен следом всплывал третьим («Можно отменить: …») — claim() его глушит
       showDeleteResult(r.text, r.kind);
-      toast(r.text, r.kind);
       if (deleted > 0) {
         try {
+          if (window.UndoManager && typeof window.UndoManager.claim === 'function') window.UndoManager.claim();
           if (typeof window.refreshDashboardData === 'function') window.refreshDashboardData();
           if (window.DashboardSelection && typeof window.DashboardSelection.clearSelection === 'function') {
             window.DashboardSelection.clearSelection();
@@ -1556,8 +1609,26 @@
 
   function btnLoading(btn, on, html) {
     if (!btn) return;
+    if (on) holdWidth(btn, true);
     btn.disabled  = on;
     btn.innerHTML = html;
+    if (!on) holdWidth(btn, false);
+  }
+
+  /**
+   * Не дать кнопке сжаться, пока на ней «Переношу…» / «Считаю…» /
+   * «Удаляю…»: поле статуса рядом тянется на освободившееся место, и весь
+   * ряд дёргался туда-обратно на каждое нажатие.
+   *
+   * @param {HTMLElement} btn
+   * @param {boolean} on true — запомнить текущую ширину, false — отпустить
+   */
+  function holdWidth(btn, on) {
+    if (!btn || !btn.style) return;
+    if (!on) { btn.style.minWidth = ''; return; }
+    if (btn.style.minWidth) return; // уже держим (Считаю… → Удаляю…)
+    var w = btn.getBoundingClientRect ? btn.getBoundingClientRect().width : 0;
+    if (w > 0) btn.style.minWidth = Math.ceil(w) + 'px';
   }
 
   function toast(msg, type) {

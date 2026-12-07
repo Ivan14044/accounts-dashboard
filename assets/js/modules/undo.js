@@ -9,6 +9,19 @@
  * Отменяются: правки полей/статусов (в т.ч. массовые), удаление в корзину,
  * массовый перенос. Строки, изменённые после действия, при откате не трогаются.
  *
+ * Одно действие — одно сообщение (с 07.12.2026). Раньше после смены статуса,
+ * переноса или удаления всплывали ДВА сообщения: своё от окна («Статус «sold»:
+ * изменено 3») и следом это («Можно отменить: …» с кнопкой) — модуль видел
+ * новое действие и не знал, что о нём уже сказали. Жалоба владельца «два вида
+ * всплывающих окна, непонятно зачем». Теперь:
+ *   - notify(текст, вид) — окно говорит о своём действии ОДНИМ сообщением, и
+ *     кнопка «Отменить» стоит в нём же;
+ *   - claim() — окно сказало о действии у себя (строкой внутри окна), журнал
+ *     отмен о нём молчит.
+ * Оба предупреждают только о СЛЕДУЮЩЕМ новом действии и не дольше CLAIM_TTL:
+ * правку из другой вкладки или внешней программы модуль по-прежнему
+ * предлагает отменить сам. Стережёт tests/one-message-per-action.test.cjs.
+ *
  * Тосты зовутся строго как `window.Toast.*`, а не `Toast.*`. Голое имя `Toast`
  * резолвится в КЛАСС из assets/js/toast.js (top-level `class Toast` — лексическая
  * привязка, она приоритетнее свойства window), а у класса нет методов
@@ -23,6 +36,11 @@
 
   let lastKnownActionId = null; // null = ещё не загружали
   let undoInProgress = false;
+  // Когда окно последний раз сказало о своём действии само (claim/notify).
+  // 0 — никто ничего не говорил. Срок нужен, чтобы предупреждение о действии,
+  // которое так и не дошло до базы, не съело сообщение о чужом через час.
+  let claimedAt = 0;
+  const CLAIM_TTL = 2 * 60 * 1000;
 
   function getCsrf() {
     return (window.DashboardConfig && window.DashboardConfig.csrfToken) || '';
@@ -59,6 +77,20 @@
   }
 
   /**
+   * Действие новее прежнего последнего? Номера действий растут, поэтому
+   * «другой номер» ≠ «новое действие»: после отмены последним отменяемым
+   * становится ПРЕЖНЕЕ действие (номер меньше), и до 07.12.2026 модуль
+   * предлагал «Можно отменить: …» про него — сразу после «Отменено
+   * изменений». Номер не число — сравниваем как раньше, на неравенство.
+   */
+  function isNewer(id, prev) {
+    const a = Number(id);
+    const b = Number(prev);
+    if (isFinite(a) && isFinite(b)) return a > b;
+    return id !== prev;
+  }
+
+  /**
    * Обновить состояние кнопки. offerToast=true — если с прошлой проверки
    * появилось новое действие, предложить отмену в тосте.
    */
@@ -74,15 +106,56 @@
     lastKnownActionId = action ? action.id : null;
     updateButton(action);
 
+    const isNew = !!(action && prevId !== null && isNewer(action.id, prevId));
+    // О новом действии окно уже сказало само — предупреждение тратится здесь,
+    // при ЛЮБОЙ проверке, а не только при той, что предлагает тост: иначе
+    // проверка без тоста (после отмены) оставила бы его висеть и оно съело
+    // бы сообщение о следующем, чужом действии.
+    let announced = false;
+    if (isNew && claimedAt) {
+      announced = Date.now() - claimedAt < CLAIM_TTL;
+      claimedAt = 0;
+    }
+
     // Журнал действий открыт — новая операция и так видна в нём сверху, а
     // тост встал бы поверх самой панели (тот же правый верхний угол)
     const journal = document.getElementById('actionJournal');
     const journalOpen = !!(journal && journal.classList.contains('show'));
-    if (opts.offerToast && !journalOpen && action && prevId !== null && action.id !== prevId && window.Toast) {
+    if (opts.offerToast && !journalOpen && isNew && !announced && window.Toast) {
       window.Toast.info('Можно отменить: ' + action.description, {
         duration: 8000,
         action: { label: 'Отменить', onClick: performUndo }
       });
+    }
+  }
+
+  /**
+   * Окно сказало о своём действии само (строкой внутри себя) — следующее новое
+   * действие журнал отмен в отдельном сообщении не предлагает.
+   * Звать ПОСЛЕ успешного ответа сервера и ДО обновления таблицы.
+   */
+  function claim() {
+    claimedAt = Date.now();
+  }
+
+  /**
+   * Одно сообщение о своём действии — с кнопкой «Отменить» в нём же.
+   * Второго сообщения («Можно отменить: …») после обновления таблицы не будет.
+   *
+   * @param {string} message Текст итога, например «Статус «sold»: изменено 3».
+   * @param {string} [type]  Вид сообщения: success (по умолчанию), warning…
+   */
+  function notify(message, type) {
+    claim();
+    const kind = type || 'success';
+    if (window.Toast && typeof window.Toast.show === 'function') {
+      window.Toast.show(message, {
+        type: kind,
+        duration: 8000,
+        action: { label: 'Отменить', onClick: performUndo }
+      });
+    } else if (typeof window.showToast === 'function') {
+      window.showToast(message, kind);
     }
   }
 
@@ -178,7 +251,7 @@
     refresh();
   }
 
-  window.UndoManager = { refresh: refresh, performUndo: performUndo };
+  window.UndoManager = { refresh: refresh, performUndo: performUndo, claim: claim, notify: notify };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);

@@ -496,9 +496,10 @@
   .status-cards-toggle, .status-cards-toggle-icon { transition: none; }
 }
 
-/* ─── Окно «Изменить статус»: расчёт до нажатия ───────────────────────────
-   Число, разбивка «откуда» и предупреждение, если набор строк изменился,
-   пока окно было открыто (см. initStatusModal в dashboard-modals.js). */
+/* ─── Окно «Изменить статус»: строка под полем ─────────────────────────────
+   Только «Менять нечего — …», ошибка или предупреждение, если набор строк
+   изменился, пока окно было открыто (см. initStatusModal в
+   dashboard-modals.js). Число и «откуда» с 07.12.2026 не показываются. */
 .status-preview__scope {
   margin: 0 0 12px;
   font-size: 0.875rem;
@@ -519,19 +520,6 @@
   color: var(--color-text);
   font-variant-numeric: tabular-nums;
 }
-.status-preview.is-loading .status-preview__head {
-  font-weight: 400;
-  color: var(--color-text-secondary);
-}
-.status-preview__from,
-.status-preview__meta {
-  margin-top: 4px;
-  color: var(--color-text-secondary);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-.status-preview__from:empty,
-.status-preview__meta:empty,
 .status-preview__head:empty { display: none; }
 .status-preview__alert {
   margin-bottom: 8px;

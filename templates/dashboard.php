@@ -1115,13 +1115,13 @@ require_once __DIR__ . '/../includes/AnimatedIcons.php'; // значки кно�
                  aria-describedby="statusInputHint statusPreview">
           <div class="status-picker-hint is-muted" id="statusInputHint" aria-live="polite"></div>
         </div>
-        <!-- Расчёт до нажатия: сколько строк изменится и откуда уйдут.
-             Заполняет initStatusModal() в dashboard-modals.js (запрос preview). -->
+        <!-- Под полем — только когда нажимать нечего («Менять нечего — …»),
+             ошибка или «набор изменился». Пока менять есть что, блока нет
+             (с 07.12.2026: строки «Изменится N → …» и «Сейчас: …» убраны).
+             Заполняет initStatusModal() в dashboard-modals.js. -->
         <div class="status-preview" id="statusPreview" aria-live="polite" hidden>
           <div class="status-preview__alert" id="statusPreviewAlert" role="alert" hidden></div>
           <div class="status-preview__head" id="statusPreviewHead"></div>
-          <div class="status-preview__from" id="statusPreviewFrom"></div>
-          <div class="status-preview__meta" id="statusPreviewMeta"></div>
         </div>
       </div>
       <div class="modal-footer">
@@ -1362,15 +1362,17 @@ require_once __DIR__ . '/../includes/AnimatedIcons.php'; // значки кно�
     .vld-group__row .btn { display: inline-flex; align-items: center; white-space: nowrap; }
     .vld-group__note { margin: 8px 0 0; font-size: 12.5px; color: var(--mac-ink-2); }
     .vld-plan { margin-top: 8px; font-size: 13px; line-height: 1.45; color: var(--mac-ink); }
-    .vld-plan.is-loading { color: var(--mac-ink-2); }
     .vld-plan__head { font-weight: 600; }
-    .vld-plan__from, .vld-plan__meta { color: var(--mac-ink-2); font-size: 12.5px; }
     .vld-plan__alert { margin-top: 6px; padding: 6px 10px; border-radius: 8px; font-size: 12.5px; }
     .vld-plan__alert.is-warning { background: var(--mac-fill); color: var(--mac-ink); }
     .vld-plan__alert.is-error { background: var(--mac-danger-soft); color: var(--mac-ink); }
     #validateAccountsModal .vld-action-result.is-warning { background: var(--mac-fill); color: var(--mac-ink); }
   </style>
-  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+  <?php /* Без modal-dialog-centered (с 07.12.2026): по центру каждая новая
+           строка внутри (итог переноса, «Менять нечего») поднимала верх окна
+           на половину своей высоты, и окно «прыгало». Сверху окно растёт
+           только вниз. Стережёт tests/test_validate_move_markup.php. */ ?>
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
     <div class="modal-content">
 
       <?php /* Шапка, тело и подвал — те же, что у остальных окон (до 06.12.2026

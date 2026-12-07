@@ -98,7 +98,9 @@ check('окно проверки шлёт столько id, сколько пр
     $serverMax > 0 && $clientBatch === $serverMax, "клиент $clientBatch, сервер $serverMax");
 
 echo "── Окно «Изменить статус»: сначала расчёт\n";
-foreach (['statusScopeLine', 'statusPreview', 'statusPreviewAlert', 'statusPreviewHead', 'statusPreviewFrom', 'statusPreviewMeta'] as $id) {
+// statusPreviewFrom / statusPreviewMeta («Сейчас: …», «уже в этом статусе…»)
+// убраны 07.12.2026 по просьбе владельца — расчёт идёт молча
+foreach (['statusScopeLine', 'statusPreview', 'statusPreviewAlert', 'statusPreviewHead'] as $id) {
     check("в разметке есть #$id", strpos($template, 'id="' . $id . '"') !== false);
     check("скрипт окна использует #$id", strpos($statusHandler, "getElementById('$id')") !== false);
 }

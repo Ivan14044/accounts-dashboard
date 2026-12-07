@@ -57,14 +57,39 @@ function pickedStatus(picker, input) {
   return { value: ((input && input.value) || '').trim(), error: null };
 }
 
+/**
+ * Сказать об итоге действия ОДНИМ сообщением. Если действие можно отменить,
+ * кнопка «Отменить» стоит в этом же сообщении (UndoManager.notify), и журнал
+ * отмен второе сообщение «Можно отменить: …» после обновления таблицы не
+ * показывает. Раньше их было два (жалоба владельца 07.12.2026).
+ *
+ * @param {string} message текст итога
+ * @param {boolean} undoable действие дошло до базы и попало в журнал
+ * @param {string} [type] вид сообщения, по умолчанию success
+ */
+function announceDone(message, undoable, type) {
+  const kind = type || 'success';
+  if (undoable && window.UndoManager && typeof window.UndoManager.notify === 'function') {
+    window.UndoManager.notify(message, kind);
+    return;
+  }
+  if (typeof showToast === 'function') showToast(message, kind);
+}
+
 // Инициализация модального окна изменения статуса.
 //
 // Окно сначала СЧИТАЕТ, потом меняет. Как только выбран или вписан статус,
-// уходит запрос с preview:true, и под полями появляется: сколько строк
-// изменится, из каких статусов, сколько уже стоят в этом статусе и сколько
-// не найдено (удалены или в корзине). «Применить» шлёт отпечаток этого
-// расчёта (expect): если за это время набор строк изменился, сервер ничего
-// не меняет, отвечает 409 со свежим расчётом, и окно показывает новое число.
+// уходит запрос с preview:true. Пока менять есть что, окно о расчёте молчит
+// (с 07.12.2026): строки «Изменится 3 → «sold»» и «Сейчас: «ban» — 3»
+// владелец попросил убрать, а их появление и смена на каждый набранный знак
+// дёргали окно. Под полем строка появляется только когда нажимать нечего
+// («Менять нечего — …»), при ошибке и при «набор изменился». «Применить»
+// шлёт отпечаток этого расчёта (expect): если за это время набор строк
+// изменился, сервер ничего не меняет, отвечает 409 со свежим расчётом, и
+// окно показывает «было N, стало M».
+//
+// Итог — ОДНО сообщение с кнопкой «Отменить» (UndoManager.notify). Раньше
+// следом всплывало второе, «Можно отменить: …», от журнала отмен.
 //
 // Весь выбор уходит ОДНИМ запросом — значит, одна операция в журнале и одна
 // отмена. Раньше выбор больше 1000 резался на запросы по 1000, неудачные
@@ -92,8 +117,6 @@ function initStatusModal() {
   const previewBox = getElementById('statusPreview');
   const previewAlert = getElementById('statusPreviewAlert');
   const previewHead = getElementById('statusPreviewHead');
-  const previewFrom = getElementById('statusPreviewFrom');
-  const previewMeta = getElementById('statusPreviewMeta');
   const applyLabel = applyStatusBtn.innerHTML;
 
   // Последний расчёт: для какого статуса, его сводка и обещание ответа
@@ -137,11 +160,20 @@ function initStatusModal() {
     return msg;
   }
 
+  /** Блок под полем виден, только когда в нём есть что прочитать. */
+  function syncPreviewBox() {
+    if (!previewBox) return;
+    const hasHead = !!(previewHead && previewHead.textContent);
+    const hasAlert = !!(previewAlert && !previewAlert.hidden);
+    previewBox.hidden = !(hasHead || hasAlert);
+  }
+
   function setAlert(text, kind) {
     if (!previewAlert) return;
     previewAlert.textContent = text || '';
     previewAlert.hidden = !text;
     previewAlert.className = 'status-preview__alert' + (kind ? ' is-' + kind : '');
+    syncPreviewBox();
   }
 
   function renderScope() {
@@ -152,38 +184,24 @@ function initStatusModal() {
       : 'Выбрано строк: ' + fmt(DS ? DS.getSelectedIds().size : 0);
   }
 
-  /** Показать расчёт. Возвращает true, если есть что менять. */
+  /**
+   * Показать расчёт. Возвращает true, если есть что менять.
+   * Есть что менять — под полем ничего (итог скажет сообщение после
+   * «Применить»); нечего — одна строка «Менять нечего — …».
+   */
   function renderSummary(status, s) {
-    if (!previewBox) return true;
-    previewBox.hidden = false;
-    previewBox.classList.remove('is-loading');
-    if (s.change > 0) {
-      previewHead.textContent = 'Изменится ' + fmt(s.change) + ' → ' + statusName(status);
-    } else {
-      previewHead.textContent = 'Менять нечего — ' + (s.already > 0 ? 'все найденные уже в ' + statusName(status) : 'ни одной строки не найдено');
+    if (previewHead) {
+      previewHead.textContent = s.change > 0
+        ? ''
+        : 'Менять нечего — ' + (s.already > 0 ? 'все найденные уже в ' + statusName(status) : 'ни одной строки не найдено');
     }
-    const parts = (s.from || []).slice(0, 4).map((f) => statusName(f.status) + ' — ' + fmt(f.count));
-    const rest = (s.from || []).length - parts.length;
-    previewFrom.textContent = parts.length ? 'Сейчас: ' + parts.join(', ') + (rest > 0 ? ' и ещё ' + rest + ' стат.' : '') : '';
-    const meta = [];
-    if (s.already > 0 && s.change > 0) meta.push('уже в этом статусе: ' + fmt(s.already) + ' (не трогаем)');
-    if (s.missing > 0) meta.push('не найдено: ' + fmt(s.missing) + ' (удалены или в корзине)');
-    previewMeta.textContent = meta.length ? meta.join(' · ') : '';
+    syncPreviewBox();
     return s.change > 0;
-  }
-
-  function renderLoading() {
-    if (!previewBox) return;
-    previewBox.hidden = false;
-    previewBox.classList.add('is-loading');
-    previewHead.textContent = 'Считаю, сколько строк изменится…';
-    previewFrom.textContent = '';
-    previewMeta.textContent = '';
   }
 
   function resetPreview() {
     preview = { status: '', summary: null, pending: null, pendingStatus: '', seq: preview.seq + 1 };
-    if (previewBox) previewBox.hidden = true;
+    if (previewHead) previewHead.textContent = '';
     setAlert('');
     applyStatusBtn.disabled = false;
   }
@@ -194,14 +212,15 @@ function initStatusModal() {
     setAlert('');
     if (!status) { resetPreview(); return null; }
     const seq = ++preview.seq;
-    renderLoading();
+    // Пока считается — прежняя строка «Менять нечего» к новому статусу
+    // не относится; сам расчёт ничего не пишет, чтобы окно не дёргалось
+    if (previewHead) previewHead.textContent = '';
+    syncPreviewBox();
     const p = postStatus(Object.assign(selectionBody(), { status: status, preview: true }))
       .then((r) => {
         if (seq !== preview.seq) return null; // устарел: статус успели поменять
         if (!r.ok || !r.json || !r.json.success) {
           preview.summary = null;
-          previewBox.classList.remove('is-loading');
-          previewHead.textContent = '';
           setAlert('Не удалось посчитать: ' + humanError(r.json, r.status), 'error');
           return null;
         }
@@ -213,8 +232,6 @@ function initStatusModal() {
       .catch((err) => {
         if (seq !== preview.seq) return null;
         preview.summary = null;
-        previewBox.classList.remove('is-loading');
-        previewHead.textContent = '';
         setAlert('Не удалось посчитать: нет связи с сервером', 'error');
         if (typeof logger !== 'undefined') logger.warn('status preview failed', err);
         return null;
@@ -278,7 +295,7 @@ function initStatusModal() {
     const picked = pickedStatus(statusPicker, statusInput);
     const newStatus = picked.value;
     if (!newStatus) {
-      if (typeof showToast === 'function') showToast(picked.error || 'Укажите статус', 'error');
+      setAlert(picked.error || 'Укажите статус', 'error');
       return;
     }
 
@@ -324,9 +341,7 @@ function initStatusModal() {
       if (s.already > 0) tail.push('уже были в нём: ' + fmt(s.already));
       if (s.missing > 0) tail.push('не найдено: ' + fmt(s.missing));
       if (typeof s.change === 'number' && s.change > changed) tail.push('успели измениться без нас: ' + fmt(s.change - changed));
-      if (typeof showToast === 'function') {
-        showToast('Статус ' + statusName(newStatus) + ': изменено ' + fmt(changed) + (tail.length ? '. ' + tail.join(', ') : ''), 'success');
-      }
+      announceDone('Статус ' + statusName(newStatus) + ': изменено ' + fmt(changed) + (tail.length ? '. ' + tail.join(', ') : ''), changed > 0);
       // В недавние этого окна; новый статус сразу узнают поля других окон
       if (statusPicker && changed > 0) statusPicker.applied(newStatus);
 
@@ -342,8 +357,8 @@ function initStatusModal() {
       if (modalInstance) modalInstance.hide();
     } catch (error) {
       if (typeof logger !== 'undefined') logger.error('Ошибка изменения статуса:', error);
+      // Окно остаётся открытым — ошибка видна в нём, второе сообщение поверх не нужно
       setAlert('Статус не изменён: ' + error.message, 'error');
-      if (typeof showToast === 'function') showToast('Ошибка обновления статуса: ' + error.message, 'error');
     } finally {
       applying = false;
       if (applyStatusBtn.innerHTML !== applyLabel) applyStatusBtn.innerHTML = applyLabel;
@@ -484,9 +499,7 @@ function initBulkEditModal() {
             throw new Error(json.error || 'Ошибка массового обновления поля');
           }
 
-          if (typeof showToast === 'function') {
-            showToast(`Поле "${field}" обновлено для ${json.affected || 0} записей`, 'success');
-          }
+          announceDone(`Поле "${field}" обновлено для ${json.affected || 0} записей`, (json.affected || 0) > 0);
         } else {
           // Весь выбор одним запросом: одна операция в журнале и одна отмена.
           // Раньше части по 1000 шли отдельными действиями, а при сбое на
@@ -506,11 +519,9 @@ function initBulkEditModal() {
 
           const done = json.affected || 0;
           const fmt = (n) => Number(n).toLocaleString('ru-RU');
-          if (typeof showToast === 'function') {
-            showToast(`Поле "${field}": изменено ${fmt(done)}` +
-              (done < allIds.length ? ` из ${fmt(allIds.length)} (остальные в корзине, удалены или уже с таким значением)` : ''),
-              'success');
-          }
+          announceDone(`Поле "${field}": изменено ${fmt(done)}` +
+            (done < allIds.length ? ` из ${fmt(allIds.length)} (остальные в корзине, удалены или уже с таким значением)` : ''),
+            done > 0);
         }
         
         if (typeof refreshDashboardData === 'function') {
@@ -683,9 +694,7 @@ function initTransferModal() {
         throw new Error(json.error || 'Ошибка массового переноса');
       }
       
-      if (typeof showToast === 'function') {
-        showToast(`Перенос завершён. Обновлено записей: ${json.affected ?? 0}`, 'success');
-      }
+      announceDone(`Перенос завершён. Обновлено записей: ${json.affected ?? 0}`, (json.affected ?? 0) > 0);
       if (transferPicker && (json.affected ?? 0) > 0) transferPicker.applied(status);
       
       if (typeof refreshDashboardData === 'function') {
