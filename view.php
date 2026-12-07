@@ -253,6 +253,7 @@ foreach (['left', 'right'] as $side) {
   <link href="assets/css/core-mac.css?v=<?= ASSETS_VERSION ?>" rel="stylesheet">
 </head>
 <body>
+<div class="mac-wall" aria-hidden="true"></div>
 <!-- Шапка — матовое стекло, как у главной (каркас: assets/css/solo-pages.css) -->
 <header class="solo-nav">
   <a class="solo-nav__brand" href="index.php" title="К таблице аккаунтов">

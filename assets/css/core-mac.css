@@ -18,7 +18,8 @@
         проекта (--primary-*, --gray-*, поверхности) — синий исчезает везде,
         где он шёл через токены. Свои токены — с приставкой --mac-*, цвета
         статусов — --st-*.
-     2. Обои и зерно под стеклом: body::before / body::after.
+     2. Обои и зерно под стеклом: элемент .mac-wall первым в <body> (не
+        псевдоэлементы <body> — почему, см. сам раздел).
      3. Стекло — только на плавающих слоях (шапка, колонка): blur дорогой, а
         под таблицей он ничего не даёт.
      4. Поверхности и кнопки. 4а — шапки и листы избранного и корзины.
@@ -429,12 +430,22 @@ html.mac-ui[data-bs-theme="dark"] {
 
 /* ── 2. Обои и зерно ───────────────────────────────────────────────────── */
 
+/* Обои — отдельный элемент <div class="mac-wall" aria-hidden="true">
+   первым в <body> каждой страницы, а НЕ body::before / body::after.
+   До 07.12.2026 они были псевдоэлементами <body>, и любая правка <body>
+   пересчитывала их и перерисовывала во весь экран вместе со стеклом
+   поверх. Правят <body> часто: первая отметка строки (has-selection,
+   dashboard-selection.js), открытие любого окна (Bootstrap ставит
+   modal-open и overflow: hidden), отступ под панель выбранных. Замер на
+   проде (200 строк, 1707×1213): класс на <body> — 0,226 с до кадра,
+   открытие окна — 0,252 с; с обоями отдельным элементом — 0,011 и 0,026 с.
+   Элемент <body> не трогают, поэтому и перерисовывать нечего. Стережёт
+   tests/test_mac_wall_layer.php. */
 html.mac-ui body,
 html.mac-ui[data-bs-theme="dark"] body {
   background: var(--mac-wall);
 }
-html.mac-ui body::before {
-  content: "";
+html.mac-ui .mac-wall {
   position: fixed;
   inset: 0;
   z-index: -2;
@@ -446,12 +457,10 @@ html.mac-ui body::before {
     radial-gradient(50% 45% at 72% 100%, var(--mac-wall-d), transparent 72%),
     var(--mac-wall);
 }
-html.mac-ui body::after {
+html.mac-ui .mac-wall::after {
   content: "";
-  position: fixed;
+  position: absolute;
   inset: 0;
-  z-index: -1;
-  pointer-events: none;
   background: var(--mac-grain);
   opacity: calc(var(--mac-grain-o) * .6);
 }
@@ -2632,7 +2641,7 @@ html.mac-ui .find-list__group.is-warning .find-list__group-title { color: var(--
   html.mac-ui .sb::before,
   html.mac-ui .toolbar-row--selection::before,
   html.mac-ui .workspace-header.modern-header::before,
-  html.mac-ui body::after { display: none; }
+  html.mac-ui .mac-wall::after { display: none; }
   html.mac-ui .filters-modern,
   html.mac-ui .stats-grid .stat-card,
   html.mac-ui[data-bs-theme="dark"] .filters-modern,

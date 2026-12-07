@@ -88,6 +88,7 @@ $pageTableQuery = $pageTable !== 'accounts' ? '?table=' . urlencode($pageTable) 
   </style>
 </head>
 <body class="favorites-page">
+<div class="mac-wall" aria-hidden="true"></div>
 
   <?php include __DIR__ . '/partials/dashboard/sidebar.php'; ?>
 

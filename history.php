@@ -86,6 +86,7 @@ $history = $auditLogger->getAccountHistory($accountId, 200);
     <link href="assets/css/core-mac.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
 </head>
 <body>
+<div class="mac-wall" aria-hidden="true"></div>
     <header class="solo-nav">
         <a class="solo-nav__brand" href="index.php" title="К таблице аккаунтов">
             <span class="solo-nav__mark"><?= SidebarModel::brandMarkSvg('hsLogo') ?></span>

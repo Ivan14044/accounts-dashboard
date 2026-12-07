@@ -364,6 +364,7 @@ require_once __DIR__ . '/../includes/AnimatedIcons.php'; // значки кно�
   </style>
 </head>
 <body>
+<div class="mac-wall" aria-hidden="true"></div>
   <?php /* Боковая колонка «как Почта на Маке» — видна только от 1200px (core-mac.css) */ ?>
   <?php include __DIR__ . '/partials/dashboard/sidebar.php'; ?>
   <!-- Прелоадер страницы -->
