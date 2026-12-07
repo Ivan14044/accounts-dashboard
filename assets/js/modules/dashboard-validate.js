@@ -766,6 +766,8 @@
 
     var idsOf = function (list) { return list.map(function (r) { return r.id; }); };
     window.__validateInvalidIds = idsOf(state.invalid);
+    // Статус каждого невалидного в момент проверки — для сверки перед «В корзину»
+    window.__validateInvalidStatus = statusAtCheck();
     if (movers.valid) movers.valid.setIds(idsOf(state.valid));
     if (movers.invalid) movers.invalid.setIds(idsOf(state.invalid));
   }
@@ -918,27 +920,131 @@
   }
 
   /**
-   * Итог удаления невалидных в корзину.
-   * Сервер переносит только строки вне корзины (deleted_at IS NULL), поэтому
-   * разница «отправили − перенесено» — уже лежавшие в корзине или стёртые.
+   * Сверка для сервера: статус каждого аккаунта в момент проверки,
+   * сгруппированный по статусу — так тело запроса не растёт вдвое
+   * (см. DeletePlanner::normalizeExpect). Аккаунты без известного статуса
+   * не попадают — сервер их не сверяет.
    *
-   * @param {number} requested сколько id отправили
+   * @param {Array<number>} ids
+   * @param {Object} statusById id → статус из prepare
+   * @return {Array<{status: string, ids: Array<number>}>}
+   */
+  function expectGroups(ids, statusById) {
+    var map = statusById || {};
+    var byStatus = Object.create(null);
+    var order = [];
+    (Array.isArray(ids) ? ids : []).forEach(function (id) {
+      if (!Object.prototype.hasOwnProperty.call(map, id)) return;
+      var st = map[id];
+      if (typeof st !== 'string') return;
+      if (!(st in byStatus)) { byStatus[st] = []; order.push(st); }
+      byStatus[st].push(id);
+    });
+    return order.map(function (st) { return { status: st, ids: byStatus[st] }; });
+  }
+
+  /**
+   * Сложить расчёты удаления по частям (ответы delete.php с preview).
+   *
+   * @param {Array<Object>} list summary частей
+   * @return {{requested: number, found: number, missing: number, moved: number, change: number, from: Array, moved_to: Array}}
+   */
+  function mergeDeleteSummaries(list) {
+    var out = { requested: 0, found: 0, missing: 0, moved: 0, change: 0, from: [], moved_to: [] };
+    var sums = { from: Object.create(null), moved_to: Object.create(null) };
+    var orders = { from: [], moved_to: [] };
+    (Array.isArray(list) ? list : []).forEach(function (s) {
+      if (!s || typeof s !== 'object') return;
+      ['requested', 'found', 'missing', 'moved', 'change'].forEach(function (k) {
+        out[k] += Math.max(0, Math.floor(Number(s[k]) || 0));
+      });
+      ['from', 'moved_to'].forEach(function (key) {
+        (Array.isArray(s[key]) ? s[key] : []).forEach(function (f) {
+          if (!f) return;
+          var st = f.status == null ? '' : String(f.status);
+          if (!(st in sums[key])) { sums[key][st] = 0; orders[key].push(st); }
+          sums[key][st] += Math.max(0, Math.floor(Number(f.count) || 0));
+        });
+      });
+    });
+    ['from', 'moved_to'].forEach(function (key) {
+      out[key] = orders[key]
+        .map(function (st, i) { return { status: st, count: sums[key][st], i: i }; })
+        .sort(function (a, b) { return b.count - a.count || a.i - b.i; })
+        .map(function (f) { return { status: f.status, count: f.count }; });
+    });
+    return out;
+  }
+
+  /** «из «locked_no_way» 3, «used» 1 и ещё 2 стат.» — первые три статуса. */
+  function statusList(list) {
+    var top = (list || []).slice(0, 3).map(function (f) { return statusName(f.status) + ' ' + fmt(f.count); });
+    var rest = (list || []).length - top.length;
+    return top.join(', ') + (rest > 0 ? ' и ещё ' + rest + ' стат.' : '');
+  }
+
+  /**
+   * Пояснение в вопросе «Отправить в корзину?»: откуда уходят, кого не
+   * тронем и почему.
+   *
+   * @param {Object} s сложенный расчёт (mergeDeleteSummaries)
+   * @return {string} строки через \n (окно вопроса их сохраняет)
+   */
+  function deletePlanText(s) {
+    var lines = [];
+    if (s.change > 0 && s.from.length) lines.push('Из ' + statusList(s.from) + '.');
+    if (s.moved > 0) {
+      lines.push('Не тронем ' + fmt(s.moved) + ' ' + accountsWord(s.moved) +
+        ': после проверки им сменили статус (сейчас ' + statusList(s.moved_to) + ').');
+    }
+    if (s.missing > 0) lines.push('Уже в корзине или стёрты: ' + fmt(s.missing) + '.');
+    if (s.change > 0) lines.push('Вернуть можно в «Журнале» над таблицей.');
+    return lines.join('\n');
+  }
+
+  /**
+   * Итог удаления невалидных в корзину.
+   *
+   * @param {Object} s сложенный расчёт (mergeDeleteSummaries) — moved и missing
    * @param {number} deleted сколько сервер перенёс в корзину
    * @return {{text: string, kind: string}} kind: success | warning
    */
-  function deleteResultText(requested, deleted) {
-    var r = Math.max(0, Math.floor(Number(requested) || 0));
+  function deleteResultText(s, deleted) {
     var d = Math.max(0, Math.floor(Number(deleted) || 0));
-    var rest = Math.max(0, r - d);
+    var moved = Math.max(0, Math.floor(Number(s && s.moved) || 0));
+    var missing = Math.max(0, Math.floor(Number(s && s.missing) || 0));
+    var tail = [];
+    if (moved > 0) tail.push('Не тронуты ' + fmt(moved) + ' — после проверки им сменили статус.');
+    if (missing > 0) tail.push('Уже в корзине или стёрты: ' + fmt(missing) + '.');
     if (d === 0) {
-      return { text: 'Ничего не удалено: ' + (r === 1 ? 'этот аккаунт уже' : 'все ' + fmt(r) + ' уже') + ' в корзине или стёрты.', kind: 'warning' };
+      return { text: 'Ничего не удалено. ' + (tail.join(' ') || 'Удалять некого.'), kind: 'warning' };
     }
     return {
       text: 'В корзину отправлено ' + fmt(d) + ' ' + accountsWord(d) + '.' +
-        (rest > 0 ? ' Ещё ' + fmt(rest) + ' уже были в корзине или стёрты.' : '') +
+        (tail.length ? ' ' + tail.join(' ') : '') +
         ' Вернуть можно в «Журнале» над таблицей.',
-      kind: 'success'
+      kind: moved > 0 ? 'warning' : 'success'
     };
+  }
+
+  /**
+   * Фраза об ошибке удаления: «<начало>: <причина>.» и, если ничего не ушло,
+   * «Ничего не удалено.» — но только когда причина сама этого не говорит.
+   * Сервер присылает готовые предложения с точкой на конце («…Попробуйте ещё
+   * раз.»), и без этого выходило «ещё раз.. Ничего не удалено.» (стенд,
+   * 07.12.2026).
+   *
+   * @param {string} lead начало фразы без двоеточия
+   * @param {string} reason причина — текст ошибки сервера или сети
+   * @param {number} deleted сколько успело уйти до ошибки
+   * @return {string}
+   */
+  function deleteFailText(lead, reason, deleted) {
+    var why = String(reason == null ? '' : reason).replace(/[\s.]+$/, '') || 'нет связи с сервером';
+    var d = Math.max(0, Math.floor(Number(deleted) || 0));
+    var text = lead + ': ' + why + '.';
+    if (d > 0) return text + ' До этого успели уйти ' + fmt(d) + ' ' + accountsWord(d) + ' — их можно вернуть в «Журнале».';
+    return /ничего не удалено/i.test(why) ? text : text + ' Ничего не удалено.';
   }
 
   var logic = {
@@ -952,7 +1058,11 @@
     planText: planText,
     resultText: resultText,
     deleteQuestion: deleteQuestion,
-    deleteResultText: deleteResultText
+    deleteResultText: deleteResultText,
+    deleteFailText: deleteFailText,
+    deletePlanText: deletePlanText,
+    expectGroups: expectGroups,
+    mergeDeleteSummaries: mergeDeleteSummaries
   };
   window.DashboardValidate = { logic: logic };
 
@@ -1274,33 +1384,32 @@
   // 06.12.2026 убрали вместе со старым переносом. Нажатие давало
   // ReferenceError уже после «Удаляю…»: запрос не уходил, кнопка оставалась
   // заблокированной навсегда, сообщения не было. Теперь у удаления своя
-  // отправка, а вся работа после «да» идёт внутри одной цепочки обещаний:
-  // любая ошибка, даже синхронная, попадает в catch, и кнопка возвращается.
+  // отправка, а вся работа от нажатия до итога идёт внутри одной цепочки
+  // обещаний: любая ошибка, даже синхронная, попадает в catch, и кнопка
+  // возвращается.
+  // С 07.12.2026 — как у переноса: сначала расчёт (preview), вопрос с
+  // числами, потом удаление с отпечатком (expect) и сверкой статуса при
+  // проверке (expect_status). См. шапку delete.php.
   // Стережёт tests/validate-delete.test.cjs — он нажимает кнопку.
 
   var DELETE_BTN_HTML = '<i class="fas fa-trash-alt me-1" aria-hidden="true"></i>В корзину';
   var deleting = false;
 
   /**
-   * POST в delete.php одной части id. Сеть упала — бросает; сервер ответил
-   * ошибкой или не JSON — тоже бросает, с понятным текстом.
+   * POST в delete.php. Сеть упала — бросает «нет связи с сервером»;
+   * ответ сервера (в том числе ошибка) — {status, ok, json}.
    *
-   * @param {Array<number>} ids
-   * @return {Promise<number>} сколько строк сервер перенёс в корзину
+   * @param {Object} body ids, preview / expect / expect_status
+   * @return {Promise<{status: number, ok: boolean, json: ?Object}>}
    */
-  function postDelete(ids) {
+  function postDelete(body) {
     return fetch(window.getTableAwareUrl('delete.php'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-      body: JSON.stringify({ ids: ids, csrf: csrf() })
+      body: JSON.stringify(Object.assign({}, body, { csrf: csrf() }))
     }).then(function (r) {
       return r.json().catch(function () { return null; }).then(function (json) {
-        if (!r.ok || !json || json.success !== true) {
-          throw new Error(serverError({ status: r.status, json: json }));
-        }
-        // Считаем то, что вернул сервер: честный ноль — это ноль
-        var n = Math.floor(Number(json.deleted_count));
-        return isFinite(n) && n > 0 ? n : 0;
+        return { status: r.status, ok: r.ok && !!json && json.success === true, json: json };
       });
     }, function () {
       // Браузер пишет «Failed to fetch» — человеку нужно по-русски
@@ -1316,56 +1425,133 @@
     el.className = 'vld-action-result is-' + kind;
   }
 
+  /** id → статус в момент проверки (из prepare). */
+  function statusAtCheck() {
+    var map = {};
+    state.items.forEach(function (it) {
+      if (it && typeof it.status === 'string') map[it.id] = it.status;
+    });
+    return map;
+  }
+
+  /**
+   * «В корзину»: расчёт → вопрос с числами → удаление со сверкой.
+   *
+   * Сверка двойная. (1) Статус при проверке: кого после проверки перевели
+   * дальше, сервер не удаляет (DeletePlanner, moved). (2) Отпечаток набора:
+   * если между вопросом и «да» набор изменился, сервер отвечает 409 и ничего
+   * не удаляет. До 07.12.2026 удаление шло без расчёта и без сверки.
+   */
   function deleteInvalid() {
     if (deleting) return;
     var ids = window.__validateInvalidIds;
     if (!ids || !ids.length) { toast('Нет невалидных', 'warning'); return; }
     ids = ids.slice(); // список берётся ДО вопроса: пока окно ждёт ответа, страница живёт
-    // Вопрос — в своём окне (modules/dialogs.js): оно встаёт поверх окна
-    // проверки и не спорит с ним за фокус.
-    window.DashboardDialogs.confirm({
-      title: deleteQuestion(ids.length),
-      confirmText: 'Отправить в корзину'
-    }).then(function (agreed) { if (agreed) return runDeleteInvalid(ids); });
-  }
-
-  /**
-   * Само удаление невалидных в корзину — после согласия в deleteInvalid().
-   * Части по ACTION_BATCH идут по очереди; первая ошибка останавливает
-   * остальные, и итог честно говорит, сколько успело уйти.
-   */
-  function runDeleteInvalid(ids) {
+    var byId = window.__validateInvalidStatus || {};
+    var parts = chunkIds(ids, ACTION_BATCH).map(function (part) {
+      return { ids: part, expect_status: expectGroups(part, byId) };
+    });
     var btn = $('vldActionDeleteBtn');
-    var deleted = 0;
     deleting = true;
-    btnLoading(btn, true, '<i class="fas fa-spinner fa-spin me-1" aria-hidden="true"></i>Удаляю…');
+    btnLoading(btn, true, '<i class="fas fa-spinner fa-spin me-1" aria-hidden="true"></i>Считаю…');
 
-    return Promise.resolve().then(function () {
-      return chunkIds(ids, ACTION_BATCH).reduce(function (prev, part) {
-        return prev.then(function () {
-          return postDelete(part).then(function (n) { deleted += n; });
+    Promise.resolve().then(function () {
+      // Расчёт по частям (обычно часть одна): ничего не удаляет
+      return parts.reduce(function (prev, part) {
+        return prev.then(function (acc) {
+          return postDelete({ ids: part.ids, expect_status: part.expect_status, preview: true }).then(function (r) {
+            if (!r.ok || !r.json.summary) throw new Error(serverError(r));
+            part.fingerprint = String(r.json.summary.fingerprint || '');
+            acc.push(r.json.summary);
+            return acc;
+          });
         });
-      }, Promise.resolve());
-    }).then(function () {
-      var r = deleteResultText(ids.length, deleted);
-      showDeleteResult(r.text, r.kind);
-      toast(r.text, r.kind);
+      }, Promise.resolve([]));
+    }).then(function (summaries) {
+      var plan = mergeDeleteSummaries(summaries);
+      if (plan.change === 0) {
+        var none = deleteResultText(plan, 0);
+        showDeleteResult(none.text, none.kind);
+        return null;
+      }
+      btnLoading(btn, true, DELETE_BTN_HTML);
+      // Вопрос — в своём окне (modules/dialogs.js): оно встаёт поверх окна
+      // проверки и не спорит с ним за фокус.
+      return window.DashboardDialogs.confirm({
+        title: deleteQuestion(plan.change),
+        message: deletePlanText(plan),
+        confirmText: 'Отправить в корзину',
+        danger: true
+      }).then(function (agreed) { return agreed ? runDeleteInvalid(parts, plan, btn) : null; });
     }).catch(function (err) {
-      var text = 'Не удалось отправить в корзину: ' + (err && err.message ? err.message : 'нет связи с сервером') + '.' +
-        (deleted > 0 ? ' Успели уйти ' + fmt(deleted) + ' ' + accountsWord(deleted) + ' — их можно вернуть в «Журнале».' : ' Ничего не удалено.');
+      var text = deleteFailText('Не удалось посчитать, кого удалять', err && err.message, 0);
       showDeleteResult(text, 'error');
       toast(text, 'error');
     }).then(function () {
-      if (deleted > 0) {
-        if (typeof window.refreshDashboardData === 'function') window.refreshDashboardData();
-        if (window.DashboardSelection && typeof window.DashboardSelection.clearSelection === 'function') {
-          window.DashboardSelection.clearSelection();
-        }
-      }
-    }).catch(function () { /* обновление таблицы не должно держать кнопку */ }).then(function () {
       deleting = false;
       btnLoading(btn, false, DELETE_BTN_HTML);
       keepFocusInModal(btn);
+    });
+  }
+
+  /**
+   * Удаление после «да»: части по очереди, каждая со своим отпечатком.
+   * Первая ошибка или 409 останавливает остальные; итог честно говорит,
+   * сколько успело уйти. Ошибки не бросает — пишет их в окно.
+   *
+   * @param {Array<{ids: Array, expect_status: Array, fingerprint: string}>} parts
+   * @param {Object} plan сложенный расчёт (что показали в вопросе)
+   * @param {HTMLElement} btn
+   * @return {Promise}
+   */
+  function runDeleteInvalid(parts, plan, btn) {
+    var deleted = 0;
+    var stopped = null; // {kind: 'changed'|'error', text}
+    btnLoading(btn, true, '<i class="fas fa-spinner fa-spin me-1" aria-hidden="true"></i>Удаляю…');
+
+    return parts.reduce(function (prev, part) {
+      return prev.then(function () {
+        if (stopped) return;
+        return postDelete({ ids: part.ids, expect_status: part.expect_status, expect: part.fingerprint }).then(function (r) {
+          if (r.status === 409 && r.json && r.json.code === 'plan_changed') {
+            stopped = { kind: 'changed', fresh: r.json.summary || {} };
+            return;
+          }
+          if (!r.ok) { stopped = { kind: 'error', text: serverError(r) }; return; }
+          var n = Math.floor(Number(r.json.deleted_count));
+          deleted += isFinite(n) && n > 0 ? n : 0;
+        }, function (err) {
+          stopped = { kind: 'error', text: err && err.message ? err.message : 'нет связи с сервером' };
+        });
+      });
+    }, Promise.resolve()).then(function () {
+      var r;
+      if (!stopped) {
+        r = deleteResultText(plan, deleted);
+      } else if (stopped.kind === 'changed' && deleted === 0) {
+        r = {
+          text: 'Пока окно было открыто, аккаунты успели измениться: собирались удалить ' + fmt(plan.change) +
+            ', сейчас — ' + fmt(stopped.fresh.change) + '. Ничего не удалено — нажмите ещё раз.',
+          kind: 'warning'
+        };
+      } else {
+        r = {
+          text: stopped.kind === 'changed'
+            ? deleteFailText('Остановлено', 'пока окно было открыто, аккаунты успели измениться', deleted)
+            : deleteFailText('Не удалось отправить в корзину', stopped.text, deleted),
+          kind: 'error'
+        };
+      }
+      showDeleteResult(r.text, r.kind);
+      toast(r.text, r.kind);
+      if (deleted > 0) {
+        try {
+          if (typeof window.refreshDashboardData === 'function') window.refreshDashboardData();
+          if (window.DashboardSelection && typeof window.DashboardSelection.clearSelection === 'function') {
+            window.DashboardSelection.clearSelection();
+          }
+        } catch (e) { /* обновление таблицы не должно держать кнопку */ }
+      }
       // Ушедшие в корзину расчёт переноса теперь покажет как «не найдено»
       if (movers.invalid) movers.invalid.replan();
     });

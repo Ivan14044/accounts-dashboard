@@ -124,6 +124,52 @@ $oldTrashKept = (int)scalar($mysqli, "SELECT COUNT(*) FROM accounts WHERE id IN 
 ok('отмена вернула удалённые этой операцией', $inTrash === 5, "в корзине осталось: $inTrash; отчёт: " . json_encode($report, JSON_UNESCAPED_UNICODE));
 ok('отмена не вытащила из корзины чужие старые удаления', $oldTrashKept === 5, "осталось из старых: $oldTrashKept");
 
+// ── Сверка со статусом при проверке (окно проверки на валидность) ─────────
+// Между проверкой и «В корзину» аккаунт могли перевести дальше — его не трогаем.
+echo "── сверка статуса при проверке\n";
+$mysqli->query("UPDATE accounts SET deleted_at = NULL, status = 'locked_no_way' WHERE id BETWEEN 1 AND 20");
+$mysqli->query("UPDATE accounts SET status = 'used' WHERE id IN (4, 5)");
+$expect = DeletePlanner::normalizeExpect([['status' => 'locked_no_way', 'ids' => range(1, 10)]]);
+$plan = $svc->planDeleteByIds(range(1, 10), $expect);
+ok('расчёт: удалить 8, двое сменили статус', $plan['change'] === 8 && $plan['moved'] === 2, json_encode(DeletePlanner::summary($plan)));
+$res = $svc->applyDeletePlan($plan);
+ok('в корзину ушли ровно 8', $res['changed'] === 8 && (int)scalar($mysqli, "SELECT COUNT(*) FROM accounts WHERE id BETWEEN 1 AND 10 AND deleted_at IS NOT NULL") === 8);
+ok('сменившие статус остались живыми', (int)scalar($mysqli, "SELECT COUNT(*) FROM accounts WHERE id IN (4, 5) AND deleted_at IS NULL") === 2);
+ok('операция в журнале с номером и подписью «откуда»', $res['action_id'] !== null
+    && strpos((string)scalar($mysqli, "SELECT description FROM user_actions WHERE id = " . (int)$res['action_id']), 'locked_no_way') !== false);
+
+// ── Журнал не записался — ничего не удаляется ─────────────────────────────
+echo "── сбой журнала\n";
+$plan = $svc->planDeleteByIds(range(11, 20), null);
+$actionsBefore = (int)scalar($mysqli, "SELECT COUNT(*) FROM user_actions");
+$mysqli->query("RENAME TABLE account_history TO account_history_off");
+$threw = false;
+try { $svc->applyDeletePlan($plan); } catch (RuntimeException $e) { $threw = true; }
+$threwOld = false;
+try { $svc->deleteAccounts(range(11, 20)); } catch (RuntimeException $e) { $threwOld = true; }
+$mysqli->query("RENAME TABLE account_history_off TO account_history");
+ok('сбой журнала — исключение, а не молчаливое удаление', $threw);
+ok('то же у deleteAccounts() (таблица, дубли)', $threwOld);
+ok('в корзину не ушло ни одного', (int)scalar($mysqli, "SELECT COUNT(*) FROM accounts WHERE id BETWEEN 11 AND 20 AND deleted_at IS NOT NULL") === 0);
+ok('пустая операция не осталась в списке действий', (int)scalar($mysqli, "SELECT COUNT(*) FROM user_actions") === $actionsBefore);
+
+// ── Упал сам UPDATE — журнал этой операции вычищен ────────────────────────
+echo "── сбой удаления\n";
+$mysqli->query("DROP TRIGGER IF EXISTS boom_del");
+$okTrigger = $mysqli->query("CREATE TRIGGER boom_del BEFORE UPDATE ON accounts FOR EACH ROW
+    IF NEW.deleted_at IS NOT NULL AND OLD.id = 15 THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'boom'; END IF");
+ok('триггер для имитации сбоя создан', (bool)$okTrigger, $mysqli->error);
+$plan = $svc->planDeleteByIds(range(11, 20), null);
+$actionsBefore = (int)scalar($mysqli, "SELECT COUNT(*) FROM user_actions");
+$histBefore = (int)scalar($mysqli, "SELECT COUNT(*) FROM account_history");
+$threw = false;
+try { $svc->applyDeletePlan($plan); } catch (Throwable $e) { $threw = true; }
+$mysqli->query("DROP TRIGGER IF EXISTS boom_del");
+ok('сбой удаления — исключение', $threw);
+ok('в корзину не ушло ни одного', (int)scalar($mysqli, "SELECT COUNT(*) FROM accounts WHERE id BETWEEN 11 AND 20 AND deleted_at IS NOT NULL") === 0);
+ok('в журнале не осталось удалений, которых не было', (int)scalar($mysqli, "SELECT COUNT(*) FROM account_history") === $histBefore);
+ok('операция не осталась в списке действий', (int)scalar($mysqli, "SELECT COUNT(*) FROM user_actions") === $actionsBefore);
+
 $mysqli->query("DROP TABLE IF EXISTS accounts");
 $mysqli->query("DROP TABLE IF EXISTS account_history");
 $mysqli->query("DROP TABLE IF EXISTS user_actions");

@@ -23,6 +23,7 @@ require_once __DIR__ . '/Logger.php';
 require_once __DIR__ . '/Config.php';
 require_once __DIR__ . '/AuditLogger.php';
 require_once __DIR__ . '/BulkStatusPlanner.php';
+require_once __DIR__ . '/DeletePlanner.php';
 require_once __DIR__ . '/PastedListMatcher.php';
 require_once __DIR__ . '/AccountsRepository.php';
 require_once __DIR__ . '/StatisticsService.php';

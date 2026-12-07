@@ -342,73 +342,120 @@ trait AccountsServiceWriteTrait {
     }
 
     /**
-     * Удаление аккаунтов по ID (Soft Delete - в корзину)
-     * Делегирует работу в AccountsRepository с логированием в audit log.
+     * Удаление аккаунтов по ID в корзину (или насовсем, если в таблице нет
+     * deleted_at). Обёртка над {@see planDeleteByIds()} + {@see applyDeletePlan()}
+     * без сверки — для вызовов, которым расчёт не нужен (страница дублей).
      *
-     * Журнал пишется пачкой (logBulkKnownChange), а не строкой на аккаунт:
-     * раньше здесь был цикл logChange() — отдельный INSERT на каждый id
-     * (~1000 обращений к базе на пачку из интерфейса).
-     * В журнал попадают только строки, которые были вне корзины: отмена
-     * операции не должна вытаскивать то, что удалял кто-то раньше (старый цикл
-     * журналировал все присланные id, и отмена возвращала из корзины чужое).
-     * Стережёт tests/integration_delete_audit_mysql.php.
+     * С 07.12.2026 сбой журнала НЕ глотается: раньше удаление проходило молча,
+     * и отменить его потом было нечем. Теперь — исключение, данные не тронуты.
      *
      * @param array $ids Id аккаунтов
      * @return int Сколько строк перенесено в корзину (или удалено физически)
+     * @throws RuntimeException Если журнал не записался (ничего не удалено)
      */
     public function deleteAccounts(array $ids): int {
-        // Проверяем, поддерживается ли Soft Delete для логирования
-        $supportsSoftDelete = $this->metadata->columnExists('deleted_at');
+        $result = $this->applyDeletePlan($this->planDeleteByIds($ids, null));
+        return $result['changed'];
+    }
 
-        $auditLogger = null;
-        try {
-            $auditLogger = AuditLogger::getInstance();
-            if ($auditLogger->isEnabled()) {
-                $auditLogger->beginAction('delete', $this->table,
-                    'Удаление в корзину (' . count($ids) . ' акк.)');
-            } else {
-                $auditLogger = null;
-            }
-        } catch (Exception $e) {
-            $auditLogger = null; // Игнорируем ошибки audit log
+    /**
+     * Расчёт удаления выбранных в корзину. Ничего не меняет.
+     *
+     * @param array      $ids    Запрошенные id
+     * @param array|null $expect Сверка {@see DeletePlanner::normalizeExpect()}:
+     *        статус каждого аккаунта в момент проверки на валидность. Кто с тех
+     *        пор сменил статус — не удаляется. null — без сверки.
+     * @return array План {@see DeletePlanner::plan()}
+     * @throws Exception Если прочитать строки не удалось
+     */
+    public function planDeleteByIds(array $ids, $expect): array {
+        return DeletePlanner::plan($ids, $this->repository->fetchLiveStatusesByIds($ids), $expect);
+    }
+
+    /**
+     * Выполнить рассчитанное удаление: одна операция в списке действий (одна
+     * отмена), строка истории на каждый удаляемый аккаунт.
+     *
+     * Журнал пишется ДО удаления и строго, как в {@see applyStatusPlan()}:
+     *   - журнал не записался — исключение, ничего не удалено, пустой
+     *     операции в списке действий не остаётся;
+     *   - упало само удаление (части по 500 идут одной транзакцией, поэтому
+     *     не удалено ничего) — журнал этой операции вычищается.
+     * Раньше {@see deleteAccounts()} глотал сбой журнала: удаление проходило,
+     * а отменить его было нечем (см. CLAUDE.md, «Журнал теряет часть смен
+     * статуса» — там та же грабля у статусов).
+     * В журнал попадают только живые строки — корзину отмена не трогает
+     * (стережёт tests/integration_delete_audit_mysql.php).
+     *
+     * @param array $plan План {@see planDeleteByIds()}
+     * @return array{changed:int, action_id:?int}
+     * @throws RuntimeException Если журнал не записался (данные не тронуты)
+     * @throws Exception Если упало само удаление (данные не тронуты)
+     */
+    public function applyDeletePlan(array $plan): array {
+        $ids = $plan['change_ids'];
+        if (empty($ids)) {
+            return ['changed' => 0, 'action_id' => null];
         }
+        $softDelete = $this->metadata->columnExists('deleted_at');
 
-        // Кого журналировать — решаем ДО удаления: после него все строки уже в корзине
-        $toLog = $ids;
-        if ($auditLogger !== null && $supportsSoftDelete) {
+        $audit = AuditLogger::getInstance();
+        $actionId = null;
+        if ($audit->isEnabled()) {
+            $actionId = $audit->beginAction('delete', $this->table, self::describeDelete($plan));
+            if ($actionId === null) {
+                throw new RuntimeException('Не удалось записать операцию в журнал — ничего не удалено. Попробуйте ещё раз.');
+            }
             try {
-                $toLog = $this->repository->idsOutsideTrash($ids);
-            } catch (Exception $e) {
-                $toLog = $ids; // журнал не должен мешать самому удалению
+                $audit->logBulkKnownChange($ids, 'deleted_at', null,
+                    $softDelete ? date('Y-m-d H:i:s') : 'DELETED', null, $this->table);
+                $journalFailed = $audit->lastWriteFailed();
+            } catch (Throwable $e) {
+                Logger::error('applyDeletePlan: audit write threw', ['error' => $e->getMessage()]);
+                $journalFailed = true;
+            }
+            if ($journalFailed) {
+                $audit->abortAction();
+                throw new RuntimeException('Не удалось записать удаление в журнал — ничего не удалено. Попробуйте ещё раз.');
             }
         }
 
-        // Делегируем в репозиторий
-        $affectedRows = 0;
         try {
-            $affectedRows = $this->repository->deleteAccounts($ids);
-
-            if ($auditLogger !== null) {
-                try {
-                    $auditLogger->logBulkKnownChange(
-                        $toLog,
-                        'deleted_at',
-                        null,
-                        $supportsSoftDelete ? date('Y-m-d H:i:s') : 'DELETED',
-                        null,
-                        $this->table
-                    );
-                } catch (Exception $e) {
-                    // Игнорируем ошибки audit log
-                }
+            $changed = $this->repository->deleteAccounts($ids);
+        } catch (Throwable $e) {
+            if ($actionId !== null) {
+                $audit->abortAction();
             }
-        } finally {
-            if ($auditLogger !== null) {
-                try { $auditLogger->finishAction($affectedRows); } catch (Exception $e) {}
-            }
+            throw $e;
         }
 
-        return $affectedRows;
+        if ($actionId !== null) {
+            if ($changed > 0) {
+                $audit->finishAction($changed);
+            } else {
+                // Все успели уйти в корзину без нас — история описывала бы
+                // удаления, которых не было
+                $audit->abortAction();
+            }
+        }
+        return ['changed' => $changed, 'action_id' => $changed > 0 ? $actionId : null];
+    }
+
+    /**
+     * Подпись удаления для списка действий: сколько и откуда.
+     * Пример: «Удаление в корзину (4 акк.): из «locked_no_way» 4».
+     */
+    private static function describeDelete(array $plan): string {
+        $text = 'Удаление в корзину (' . $plan['change'] . ' акк.)';
+        $parts = [];
+        foreach (array_slice($plan['from'], 0, 3) as $f) {
+            $parts[] = '«' . ($f['status'] === '' ? 'пустой' : $f['status']) . '» ' . $f['count'];
+        }
+        if (!empty($parts)) {
+            $rest = count($plan['from']) - count($parts);
+            $text .= ': из ' . implode(', ', $parts) . ($rest > 0 ? ' и ещё ' . $rest . ' стат.' : '');
+        }
+        return $text;
     }
 
     /**

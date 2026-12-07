@@ -53,7 +53,14 @@ class AccountValidationService
             if (empty($fbIds)) {
                 $skipped[] = ['id' => $id, 'login' => $login];
             } else {
-                $items[] = ['id' => $id, 'login' => $login, 'fb_ids' => $fbIds];
+                $item = ['id' => $id, 'login' => $login, 'fb_ids' => $fbIds];
+                // Статус в момент проверки: окно присылает его при «В корзину»,
+                // и сервер не удаляет тех, кого с тех пор перевели дальше
+                // (DeletePlanner, с 07.12.2026). Нет колонки — нет сверки.
+                if (array_key_exists('status', $row)) {
+                    $item['status'] = (string)$row['status'];
+                }
+                $items[] = $item;
             }
         }
 

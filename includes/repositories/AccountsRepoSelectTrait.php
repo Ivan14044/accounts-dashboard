@@ -110,7 +110,7 @@ trait AccountsRepoSelectTrait {
     }
 
     /**
-     * Получение записей для проверки валидности (id, login, id_soc_account, social_url, cookies)
+     * Получение записей для проверки валидности (id, login, status, id_soc_account, social_url, cookies)
      * Используется для prepare перед вызовом check.fb.tools.
      *
      * @param array $ids Массив ID записей
@@ -151,6 +151,10 @@ trait AccountsRepoSelectTrait {
      */
     private function buildValidationSelectColumns(): string {
         $cols = ['`id`', '`login`'];
+        // Статус в момент проверки — для сверки перед «В корзину» (DeletePlanner)
+        if ($this->metadata->columnExists('status')) {
+            $cols[] = '`status`';
+        }
         if ($this->metadata->columnExists('id_soc_account')) {
             $cols[] = '`id_soc_account`';
         }
@@ -164,7 +168,7 @@ trait AccountsRepoSelectTrait {
     }
 
     /**
-     * Получение записей по фильтру для проверки валидности (только id, login, id_soc_account, cookies)
+     * Получение записей по фильтру для проверки валидности (только id, login, status, id_soc_account, social_url, cookies)
      *
      * @param FilterBuilder $filter
      * @param string $orderBy
