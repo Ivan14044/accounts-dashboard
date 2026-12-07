@@ -140,7 +140,13 @@ class DashboardMain {
           logger.debug('✅ Модуль таблицы инициализирован');
         }
       }
-      
+
+      // Закреплённые ячейки — только у строк рядом с экраном (иначе 400
+      // слоёв у браузера и ~40 мс на каждое наведение и щелчок).
+      if (window.DashboardPinnedRows && typeof window.DashboardPinnedRows.init === 'function') {
+        window.DashboardPinnedRows.init();
+      }
+
       this.initialized = true;
       
       if (typeof logger !== 'undefined') {

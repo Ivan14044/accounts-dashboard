@@ -43,7 +43,7 @@ const RowIdsCache = {
       });
     } else {
       // Виртуализация отключена - используем DOM
-      const checkboxes = document.querySelectorAll('.row-checkbox');
+      const checkboxes = rowCheckboxes();
       checkboxes.forEach(cb => {
         const rowId = parseInt(cb.value);
         if (Number.isFinite(rowId)) {
@@ -70,6 +70,21 @@ function getElementById(id) {
   }
   return document.getElementById(id);
 }
+
+// Галочки строк — внутри таблицы, искать их по всей странице незачем.
+// Запрос по документу обходит каждый элемент страницы; при 200 строках и 176
+// колонках это было ~110 000 элементов на каждый щелчок (замер на стенде
+// 07.12.2026). Нет таблицы (другие страницы) — ищем по документу, как раньше.
+function rowCheckboxes() {
+  const table = getElementById('accountsTable');
+  const body = table && table.tBodies && table.tBodies[0];
+  return body ? body.querySelectorAll('.row-checkbox') : document.querySelectorAll('.row-checkbox');
+}
+
+// Кнопки действий над отмеченными: включены, только когда что-то отмечено.
+// По одной через getElementById — запрос списком «#a, #b, …» браузер
+// выполняет обходом всего документа.
+const BULK_BUTTON_IDS = ['exportSelectedCsv', 'exportSelectedTxt', 'deleteSelected', 'changeStatusSelected', 'bulkEditFieldBtn', 'validateAccountsBtn'];
 
 // Вспомогательная функция для получения всех ID строк на странице (с учетом виртуализации)
 function getAllRowIdsOnPage() {
@@ -138,8 +153,11 @@ function updateSelectedCount() {
   if (selectedCountEl) {
     selectedCountEl.textContent = selectedAllFiltered ? 'Все по фильтру' : count;
   }
-  const exportBtns = document.querySelectorAll('#exportSelectedCsv, #exportSelectedTxt, #deleteSelected, #changeStatusSelected, #bulkEditFieldBtn, #validateAccountsBtn');
-  exportBtns.forEach(btn => btn.disabled = (!selectedAllFiltered && count === 0));
+  const nothing = !selectedAllFiltered && count === 0;
+  BULK_BUTTON_IDS.forEach(id => {
+    const btn = getElementById(id);
+    if (btn) btn.disabled = nothing;
+  });
   
   // Показываем/скрываем кнопку "Сбросить выбор"
   const clearAllBtn = getElementById('clearAllSelectedBtn');
@@ -246,7 +264,7 @@ function updateSelectedOnPageCounter() {
 // Теперь: 2 фазы — все reads (closest/value) → все writes (checked/classList).
 // Браузер группирует writes в один reflow, скорость растёт в 3–5 раз.
 function initCheckboxStates() {
-  const checkboxes = document.querySelectorAll('.row-checkbox');
+  const checkboxes = rowCheckboxes();
   const items = new Array(checkboxes.length);
 
   // Phase 1 — only reads
@@ -294,6 +312,12 @@ function handleSelectAllChange(isChecked, keepAllFilteredMode = false) {
     selectedAllFiltered = false;
   }
   const allRowIds = getAllRowIdsOnPage();
+  // Галочки строк — одним проходом по таблице. Раньше каждую из 200 искали
+  // отдельным запросом по всей странице (domCache.get кэширует, но первый
+  // заход после каждого обновления таблицы шёл мимо кэша).
+  const boxById = new Map();
+  const boxes = rowCheckboxes();
+  for (let i = 0; i < boxes.length; i++) boxById.set(parseInt(boxes[i].value, 10), boxes[i]);
   
   if (typeof logger !== 'undefined') {
     logger.debug(`[SELECT ALL] Выделение всех строк на странице: ${allRowIds.length} строк, checked: ${isChecked}`);
@@ -313,9 +337,7 @@ function handleSelectAllChange(isChecked, keepAllFilteredMode = false) {
       
       // Затем обновляем DOM элементы батчем
       allRowIds.forEach(rowId => {
-        const checkbox = (typeof domCache !== 'undefined' && domCache.get)
-          ? domCache.get(`.row-checkbox[value="${rowId}"]`)
-          : document.querySelector(`.row-checkbox[value="${rowId}"]`);
+        const checkbox = boxById.get(rowId);
         if (checkbox) {
           checkbox.checked = isChecked;
           const row = checkbox.closest('tr[data-id]');
@@ -333,7 +355,7 @@ function handleSelectAllChange(isChecked, keepAllFilteredMode = false) {
       } else {
         selectedIds.delete(rowId);
       }
-      const checkbox = document.querySelector(`.row-checkbox[value="${rowId}"]`);
+      const checkbox = boxById.get(rowId);
       if (checkbox) {
         checkbox.checked = isChecked;
         const row = checkbox.closest('tr[data-id]');

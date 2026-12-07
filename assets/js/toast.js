@@ -119,18 +119,22 @@ class Toast {
             });
         }
         
-        // Анимация progress bar
+        // Анимация progress bar. Сжимаем через transform, а не width:
+        // ширину браузер анимирует только пересчётом раскладки страницы на
+        // каждом кадре — 3–8 секунд после «Применить», пока человек уже
+        // работает с таблицей. transform браузер ведёт сам, без страницы.
+        // Стережёт tests/toast-progress.test.cjs.
         if (config.duration > 0 && progressBar) {
             const progressFill = toast.querySelector('.toast-progress-fill');
             if (progressFill) {
                 // Сбрасываем анимацию
-                progressFill.style.width = '100%';
+                progressFill.style.transform = 'scaleX(1)';
                 progressFill.style.transition = 'none';
                 
                 // Запускаем анимацию через небольшой таймаут
                 setTimeout(() => {
-                    progressFill.style.transition = `width ${config.duration}ms linear`;
-                    progressFill.style.width = '0%';
+                    progressFill.style.transition = `transform ${config.duration}ms linear`;
+                    progressFill.style.transform = 'scaleX(0)';
                 }, 50);
             }
         }
@@ -146,7 +150,7 @@ class Toast {
         const progressFill = toast.querySelector('.toast-progress-fill');
         if (progressFill) {
             progressFill.style.transition = 'none';
-            progressFill.style.width = '0%';
+            progressFill.style.transform = 'scaleX(0)';
         }
         
         toast.classList.remove('show');

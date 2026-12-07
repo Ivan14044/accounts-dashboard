@@ -1224,7 +1224,9 @@
     height: 100%;
     background: currentColor;
     width: 100%;
-    transition: width linear;
+    /* Сжимается к левому краю через transform: scaleX (toast.js) — не width,
+       иначе браузер пересчитывает раскладку страницы на каждом кадре. */
+    transform-origin: left center;
 }
 
 /* Цвет progress bar в зависимости от типа */

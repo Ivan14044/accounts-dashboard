@@ -1,0 +1,200 @@
+/**
+ * Скрытых колонок в строках таблицы нет вовсе
+ * (assets/js/modules/columns-cards-settings.js, assets/js/table-module.js).
+ *
+ * Запуск: node --test tests/table-hidden-columns.test.cjs
+ *
+ * Жалоба владельца (07.12.2026): при переносе 200 аккаунтов в статус «сайт
+ * тупит, микрофризы». На проде у таблицы 176 колонок, видно 21. Раньше каждая
+ * строка несла все 176 ячеек, а лишние прятались стилем по одной: после
+ * каждого обновления таблицы 176 проходов по всей странице и ~35 000
+ * записей стиля, а до этого — раскладка таблицы со ВСЕМИ колонками.
+ * Замер на стенде (200 строк): в таблице 106 878 элементов против 13 103
+ * у тех же строк без скрытых ячеек, кадр после «Применить» 505–534 мс
+ * против 117–266 мс.
+ *
+ * Тест стережёт:
+ *   1) строки, нарисованные скриптом, несут только видимые колонки, а ячейка
+ *      «Избранное» остаётся на месте и при скрытом номере;
+ *   2) строки, пришедшие с сервером целиком, чистятся за ОДИН проход, а не
+ *      по проходу на колонку;
+ *   3) показанная колонка, которой нет в строках, появляется: строки
+ *      перерисовываются из последнего ответа, а если его нет — запрашиваются
+ *      один раз; заголовок до этого не торчит над чужими ячейками;
+ *   4) галочки окна настроек не прячутся вместе с колонкой (старое
+ *      `[data-col="…"]` по всему документу задевало и их).
+ */
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const ROOT = path.join(__dirname, '..');
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+// ── 1. Строки, нарисованные скриптом ──────────────────────────────────────
+
+function loadTableModule(hidden) {
+  const window = { location: { search: '?per_page=200' } };
+  const context = {
+    document: { readyState: 'complete', getElementById: () => null, querySelector: () => null },
+    window, URLSearchParams, console,
+    requestAnimationFrame: () => 0,
+    getHiddenColumns: () => new Set(hidden),
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'assets/js/table-module.js'), 'utf8'), context);
+  const tm = new window.TableModule(null);
+  const tbody = { html: '', set innerHTML(v) { this.html = v; }, get innerHTML() { return this.html; } };
+  tm.table = { querySelector: (s) => (s === 'tbody' ? tbody : null) };
+  return { tm, tbody, context };
+}
+
+const DATA = {
+  columns: ['id', 'login', 'email', 'status'],
+  rows: [{ id: 7, login: 'u7', email: 'a@b.c', status: 'new' }, { id: 8, login: 'u8', email: '', status: 'ban' }],
+};
+
+test('строки из ответа сервера несут только видимые колонки', () => {
+  const { tm, tbody } = loadTableModule(['login', 'status']);
+  tm.updateRows(DATA);
+  assert.doesNotMatch(tbody.html, /data-col="login"/, 'скрытой колонки в строках быть не должно');
+  assert.doesNotMatch(tbody.html, /data-col="status"/);
+  assert.match(tbody.html, /data-col="email"/);
+  assert.match(tbody.html, /data-col="id"/);
+  assert.equal((tbody.html.match(/data-column="favorite"/g) || []).length, 2);
+});
+
+test('скрыт номер — ячейка «Избранное» всё равно на своём месте', () => {
+  const { tm, tbody } = loadTableModule(['id']);
+  const html = tm.renderRow(DATA.rows[0], DATA.columns);
+  assert.doesNotMatch(html, /data-col="id"/);
+  const fav = html.indexOf('data-column="favorite"');
+  const login = html.indexOf('data-col="login"');
+  assert.ok(fav > 0 && fav < login, 'избранное стоит там же, где стояло — перед логином');
+  assert.equal(tbody.html, '');
+});
+
+test('перерисовка из последнего ответа: есть данные — да, нет или нет колонки — нет', () => {
+  const { tm, tbody, context } = loadTableModule(['login']);
+  assert.equal(tm.redraw(['login']), false, 'до первого ответа перерисовывать нечем');
+  tm.updateRows(DATA);
+  assert.doesNotMatch(tbody.html, /data-col="login"/);
+  context.getHiddenColumns = () => new Set();
+  assert.equal(tm.redraw(['login']), true);
+  assert.match(tbody.html, /data-col="login"/, 'показанная колонка появилась без запроса на сервер');
+  assert.equal(tm.redraw(['nope']), false, 'колонки нет в ответе — нужен новый запрос');
+});
+
+// ── 2–4. Строки, пришедшие с сервером, и галочки настроек ─────────────────
+
+function cell(col, row) {
+  const c = {
+    col, style: {}, row,
+    getAttribute: (n) => (n === 'data-col' ? col : null),
+    remove() { const i = row.cells.indexOf(c); if (i !== -1) row.cells.splice(i, 1); },
+  };
+  return c;
+}
+function row(id, cols) {
+  const r = { id, cells: [], hasAttribute: (n) => n === 'data-id' };
+  r.cells.push({ getAttribute: () => null, style: {}, remove() {} }); // галочка — без data-col
+  for (const c of cols) r.cells.push(cell(c, r));
+  return r;
+}
+
+function loadSettingsModule({ cols, hidden, rowsCols, redraw }) {
+  const toggles = cols.map((c) => ({ checked: !hidden.includes(c), style: {}, getAttribute: (n) => (n === 'data-col' ? c : null) }));
+  const ths = cols.map((c) => ({ col: c, style: {}, getAttribute: (n) => (n === 'data-col' ? c : null) }));
+  const rows = [row(1, rowsCols), row(2, rowsCols), row(3, rowsCols)];
+  const table = {
+    tHead: { querySelectorAll: (s) => (s === 'th[data-col]' ? ths : []) },
+    tBodies: [{ rows }],
+  };
+  const calls = { qsa: [], redraw: [], refresh: 0 };
+  const document = {
+    getElementById: (id) => (id === 'accountsTable' ? table : null),
+    querySelectorAll(sel) {
+      calls.qsa.push(sel);
+      if (sel === '.column-toggle') return toggles;
+      if (sel === '.column-toggle:checked') return toggles.filter((t) => t.checked);
+      if (/^\[data-col="/.test(sel)) {
+        const c = sel.slice(11, -2);
+        // старый код искал по всему документу — галочки настроек попадались тоже
+        return toggles.filter((t) => t.getAttribute('data-col') === c).concat(ths.filter((t) => t.col === c));
+      }
+      return [];
+    },
+  };
+  const window = {
+    tableModule: { redraw: (need) => { calls.redraw.push(Array.from(need)); /* массив этого мира, иначе deepEqual не сравнит */ return redraw ? redraw(need) : false; } },
+    refreshDashboardData: () => { calls.refresh++; return Promise.resolve(); },
+  };
+  const store = { dashboard_visible_columns: JSON.stringify(cols.filter((c) => !hidden.includes(c))) };
+  const context = {
+    window, document, console,
+    localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
+    LS_KEY_COLUMNS: 'dashboard_visible_columns', LS_KEY_KNOWN_COLS: 'dashboard_known_columns', LS_KEY_HIDDEN_CARDS: 'dashboard_hidden_cards',
+    logger: { error() {}, warn() {}, debug() {} },
+    Promise, queueMicrotask, setTimeout,
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'assets/js/modules/columns-cards-settings.js'), 'utf8'), context);
+  return { window, toggles, ths, rows, calls, store };
+}
+
+const COLS = ['id', 'login', 'email', 'cookies', 'status'];
+
+test('строки, пришедшие с сервером целиком, чистятся от скрытых колонок за один проход', () => {
+  const m = loadSettingsModule({ cols: COLS, hidden: ['cookies', 'status'], rowsCols: COLS });
+  m.window.applySavedColumnVisibility();
+  for (const r of m.rows) {
+    assert.deepEqual(r.cells.map((c) => c.getAttribute('data-col')).filter(Boolean), ['id', 'login', 'email'],
+      'ячеек скрытых колонок в строке не остаётся');
+  }
+  assert.deepEqual(m.ths.map((t) => t.style.display || ''), ['', '', '', 'none', 'none']);
+  const scans = m.calls.qsa.filter((s) => s !== '.column-toggle');
+  assert.deepEqual(scans, [], 'по документу не ходим по разу на колонку: ' + scans.slice(0, 3).join(' | '));
+  assert.equal(m.calls.redraw.length + m.calls.refresh, 0, 'всё нужное уже нарисовано — перерисовывать нечего');
+});
+
+test('показанная колонка без ячеек: перерисовка из данных, заголовок не торчит раньше ячеек', async () => {
+  let drawn = false;
+  const m = loadSettingsModule({ cols: COLS, hidden: ['cookies'], rowsCols: ['id', 'login', 'email', 'status'], redraw: () => { drawn = true; return true; } });
+  m.window.applySavedColumnVisibility();
+  // пользователь включил три галочки подряд («Выбрать все» шлёт пачку событий)
+  m.toggles[3].checked = true;
+  m.window.toggleColumnVisibility('cookies', true);
+  m.window.toggleColumnVisibility('cookies', true);
+  m.window.toggleColumnVisibility('status', true);
+  assert.equal(m.calls.redraw.length, 0, 'пачка событий — одна перерисовка, после пачки');
+  await tick();
+  assert.deepEqual(m.calls.redraw, [['cookies']], 'перерисовка одна и ровно на недостающую колонку');
+  assert.ok(drawn);
+  assert.equal(m.calls.refresh, 0, 'данные были — на сервер не ходим');
+  assert.equal(m.ths[3].style.display, 'none', 'пока ячеек нет, заголовок спрятан: иначе он съехал бы над чужими ячейками');
+});
+
+test('данных нет — строки запрашиваются один раз, без бесконечного повтора', async () => {
+  const m = loadSettingsModule({ cols: COLS, hidden: ['cookies'], rowsCols: ['id', 'login', 'email', 'status'] });
+  m.window.applySavedColumnVisibility();
+  m.toggles[3].checked = true;
+  m.window.toggleColumnVisibility('cookies', true);
+  await tick();
+  assert.equal(m.calls.refresh, 1);
+  // ответ пришёл, а колонки в нём так и нет (например, её убрали из базы)
+  m.window.applySavedColumnVisibility();
+  m.window.applySavedColumnVisibility();
+  await tick();
+  assert.equal(m.calls.refresh, 1, 'за той же колонкой повторно не ходим');
+  assert.equal(m.ths[3].style.display, 'none');
+});
+
+test('галочки окна настроек не прячутся вместе с колонкой', async () => {
+  const m = loadSettingsModule({ cols: COLS, hidden: [], rowsCols: COLS });
+  m.toggles[1].checked = false;
+  m.window.toggleColumnVisibility('login', false);
+  await tick();
+  assert.equal(m.toggles[1].style.display || '', '', 'галочка «login» должна остаться видимой');
+  assert.equal(m.ths[1].style.display, 'none');
+  for (const r of m.rows) assert.equal(r.cells.some((c) => c.getAttribute('data-col') === 'login'), false);
+});

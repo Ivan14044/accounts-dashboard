@@ -99,30 +99,131 @@
     }
   }
 
-  function toggleColumnVisibility(colName, visible) {
-    const colElements = document.querySelectorAll(`[data-col="${colName}"]`);
-    colElements.forEach(el => {
-      if (visible) {
-        el.style.display = '';
-      } else {
-        el.style.display = 'none';
+  // ===== Скрытые колонки: в строках таблицы их нет вовсе =====
+  //
+  // Было (до 07.12.2026): каждая строка несла все колонки таблицы (на проде
+  // 176, видно 21), а лишние прятались стилем — по проходу по ВСЕМУ
+  // документу на каждую колонку, ~35 000 записей стиля после каждого
+  // обновления таблицы. Плюс до этого браузер успевал разложить таблицу со
+  // всеми колонками. Замер на стенде (200 строк): 106 878 элементов в
+  // таблице против 13 103 без скрытых ячеек, кадр после «Применить»
+  // 505–534 мс против 117–266 мс, и все остальные действия на странице
+  // дешевле во столько же раз — им меньше обходить.
+  //
+  // Стало: строки, которые рисует скрипт (table-module.js), сразу несут
+  // только видимые колонки — спрашивают getHiddenColumns(). Строки, пришедшие
+  // с сервером целиком, чистятся одним проходом. Заголовки (th) остаются в
+  // разметке все — их 176, это дёшево, — и прячутся стилем.
+  //
+  // Показали колонку, которой в строках нет, — строки перерисовываются из
+  // последнего ответа сервера (tableModule.redraw), а если его нет (страница
+  // как пришла) — запрашиваются заново, один раз. До этого заголовок колонки
+  // спрятан: иначе он съехал бы над чужими ячейками.
+  //
+  // Состояние колонки — галочка в окне настроек (её выставляет loadSettings),
+  // как и у выгрузки (dashboard-export.js): сохранённый список общий на все
+  // таблицы и может отставать от того, что видно. Стережёт
+  // tests/table-hidden-columns.test.cjs.
+
+  /** Имена колонок, у которых снята галочка в окне настроек. */
+  function getHiddenColumns() {
+    const hidden = new Set();
+    const toggles = document.querySelectorAll('.column-toggle');
+    for (let i = 0; i < toggles.length; i++) {
+      if (!toggles[i].checked) hidden.add(toggles[i].getAttribute('data-col'));
+    }
+    return hidden;
+  }
+
+  // Колонки, за которыми уже ходили на сервер и не получили. Повторно за ними
+  // не идём, пока их галочку не тронут снова, — иначе ответ без колонки
+  // запускал бы следующий запрос бесконечно.
+  const askedColumns = new Set();
+  let syncQueued = false;
+
+  /**
+   * Убирает ячейки скрытых колонок из строк — один проход по таблице.
+   * @return {Set<string>|null} колонки, которые есть в строках; null — строк
+   *   с данными нет (пустая выдача), значит, недостающих колонок быть не может.
+   */
+  function pruneBodyCells(body, hidden) {
+    let present = null;
+    const rows = body ? body.rows : [];
+    for (let r = 0; r < rows.length; r++) {
+      const row = rows[r];
+      if (!row.hasAttribute('data-id')) continue; // «Ничего не найдено», распорки виртуализации
+      const seen = present ? null : new Set();
+      const cells = row.cells;
+      for (let c = cells.length - 1; c >= 0; c--) {
+        const col = cells[c].getAttribute('data-col');
+        if (!col) continue; // галочка, избранное, «Открыть»
+        if (hidden.has(col)) cells[c].remove();
+        else if (seen) seen.add(col);
       }
+      if (seen) present = seen;
+    }
+    return present;
+  }
+
+  /**
+   * Приводит таблицу к галочкам окна настроек: чистит строки, ставит
+   * видимость заголовков, при нехватке колонки перерисовывает строки.
+   * Синхронная: её зовут table-module.js после отрисовки строк.
+   */
+  function syncTableColumns() {
+    const table = document.getElementById('accountsTable');
+    if (!table) return;
+    const hidden = getHiddenColumns();
+    const present = pruneBodyCells(table.tBodies && table.tBodies[0], hidden);
+    const missing = [];
+    const ths = table.tHead ? table.tHead.querySelectorAll('th[data-col]') : [];
+    for (let i = 0; i < ths.length; i++) {
+      const col = ths[i].getAttribute('data-col');
+      let show = !hidden.has(col);
+      if (show && present && !present.has(col)) {
+        show = false;
+        missing.push(col);
+      }
+      const want = show ? '' : 'none';
+      if (ths[i].style.display !== want) ths[i].style.display = want;
+    }
+    if (missing.length) redrawForColumns(missing);
+  }
+
+  function redrawForColumns(missing) {
+    const tm = window.tableModule;
+    if (tm && typeof tm.redraw === 'function' && tm.redraw(missing)) return;
+    const notAsked = missing.filter(col => !askedColumns.has(col));
+    if (!notAsked.length || typeof window.refreshDashboardData !== 'function') return;
+    notAsked.forEach(col => askedColumns.add(col));
+    window.refreshDashboardData();
+  }
+
+  /**
+   * Показать/спрятать колонку. Состояние берётся из галочек окна настроек,
+   * аргументы — ради старых вызовов (dashboard-init.js, loadSettings).
+   * Работа откладывается до конца текущего события: «Выбрать все» шлёт по
+   * событию на колонку, а пройтись по таблице и перерисовать строки надо
+   * один раз.
+   */
+  function toggleColumnVisibility(colName, visible) {
+    if (visible) askedColumns.delete(colName);
+    if (syncQueued) return;
+    syncQueued = true;
+    Promise.resolve().then(() => {
+      syncQueued = false;
+      syncTableColumns();
     });
   }
 
-  // Применяет сохранённую видимость колонок к текущей таблице (включая новые строки)
+  // Применяет видимость колонок к текущей таблице (включая новые строки).
+  // Старое имя оставлено: его зовут table-module.js и виртуализация.
   function applySavedColumnVisibility() {
     try {
-      const savedColumns = localStorage.getItem(LS_KEY_COLUMNS);
-      if (!savedColumns) return;
-      const visibleColumns = JSON.parse(savedColumns);
-      const allToggles = Array.from(document.querySelectorAll('.column-toggle'));
-      const allCols = allToggles.map(cb => cb.getAttribute('data-col'));
-      allCols.forEach(col => {
-        const isVisible = visibleColumns.includes(col);
-        toggleColumnVisibility(col, isVisible);
-      });
-    } catch (_) { /* ignore */ }
+      syncTableColumns();
+    } catch (e) {
+      if (typeof logger !== 'undefined') logger.error('applySavedColumnVisibility:', e);
+    }
   }
 
   function toggleCardVisibility(cardName, visible) {
@@ -203,5 +304,6 @@
   window.saveSettings               = saveSettings;
   window.toggleColumnVisibility     = toggleColumnVisibility;
   window.applySavedColumnVisibility = applySavedColumnVisibility;
+  window.getHiddenColumns           = getHiddenColumns;
   window.toggleCardVisibility       = toggleCardVisibility;
 })();
