@@ -296,7 +296,7 @@ $pageTableQuery = $pageTable !== 'accounts' ? '?table=' . urlencode($pageTable) 
     <?php endif; ?>
   </main>
   
-  <script src="assets/vendor/bootstrap/bootstrap.bundle.min.js"></script>
+  <script src="assets/vendor/bootstrap/bootstrap.bundle.min.js?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>"></script>
   <script src="assets/js/toast.js?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>"></script>
   <script>
     window.DashboardConfig = window.DashboardConfig || {};

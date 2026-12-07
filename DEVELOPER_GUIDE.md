@@ -675,6 +675,13 @@ Bootstrap (`modal-open`, `overflow: hidden`), отступ под панель
 страница в материале главной обязана его иметь
 (`tests/test_mac_wall_layer.php`).
 
+`assets/vendor/bootstrap/bootstrap.bundle.min.js` — **не оригинал**:
+обработчик делегирования событий Bootstrap поправлен, чтобы не делать
+`querySelectorAll` по всей странице на каждый щелчок и клавишу (14–18 мс на
+щелчок на проде). Пояснение — в шапке файла. Обновляете Bootstrap —
+повторите правку: без неё упадёт `tests/bootstrap-delegation.test.cjs`.
+Файл подключается с `?v=<?= ASSETS_VERSION ?>`, как и свои ассеты.
+
 Мерить — не на глаз: трасса Chromium (`UpdateLayoutTree`, `Layout`, `Paint`,
 `Layerize`) по одному и тому же сценарию до и после, минимум два прогона.
 Перерисовку стекла и растр безголовый браузер не показывает — их мерить в
