@@ -1158,36 +1158,39 @@ html.mac-ui .sb-mark::before {
   left: -10px;
   right: -8px;
 }
+/* Точка всегда 15px и сжата до 9px трансформацией: кружок и галочка
+   разжимают её до полного размера. Анимируется transform, а не
+   width/height — иначе при появлении галочек браузер на каждом кадре
+   заново раскладывал бы десятки строк колонки. Тени и обводки точки
+   заданы с поправкой на сжатие (2px / 0,6 ≈ 3,3px, 1,5px / 0,6 = 2,5px). */
 html.mac-ui .sb-dot {
-  width: 9px;
-  height: 9px;
+  width: 15px;
+  height: 15px;
   flex: none;
   border-radius: 50%;
   background-color: var(--c);
   background-position: center;
   background-repeat: no-repeat;
   background-size: 11px;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 22%, transparent);
-  transition: width .18s var(--mac-ease), height .18s var(--mac-ease), background-color .18s, box-shadow .18s;
+  box-shadow: 0 0 0 3.3px color-mix(in srgb, var(--c) 22%, transparent);
+  transform: scale(.6);
+  transition: transform .18s var(--mac-ease), background-color .18s, box-shadow .18s;
 }
-html.mac-ui .sb-dot--hollow { background-color: transparent; box-shadow: inset 0 0 0 1.5px var(--c); }
+html.mac-ui .sb-dot--hollow { background-color: transparent; box-shadow: inset 0 0 0 2.5px var(--c); }
 html.mac-ui .sb.has-pick .sb-status:not([aria-current]) .sb-dot {
-  width: 15px;
-  height: 15px;
+  transform: none;
   background-color: transparent;
   box-shadow: inset 0 0 0 1.6px var(--sb-ring);
 }
 html.mac-ui .sb-status[aria-current] .sb-dot {
-  width: 15px;
-  height: 15px;
+  transform: none;
   background-color: var(--mac-check-on);
   background-image: var(--mac-check-tick);
   box-shadow: none;
 }
 @media (hover: hover) {
   html.mac-ui .sb-mark:hover .sb-dot {
-    width: 15px;
-    height: 15px;
+    transform: none;
     background-color: color-mix(in srgb, var(--c) 20%, transparent);
     box-shadow: inset 0 0 0 1.6px var(--sb-ring);
   }
