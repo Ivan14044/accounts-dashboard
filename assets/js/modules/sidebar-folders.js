@@ -503,6 +503,30 @@
     return items;
   }
 
+  /**
+   * «Добавить к выбранным / Убрать из выбранных» (с 07.12.2026) — то же, что
+   * кружок слева от названия. В меню — ради телефона: папку целиком пальцем
+   * иначе к выбору не добавить (Cmd/Ctrl-щелчка там нет). Только на главной.
+   * @param {string[]} target статусы
+   * @return {Array} пункт и разделитель или пусто
+   */
+  function pickItems(target) {
+    var sb = sidebar();
+    if (!sb || typeof sb.pick !== 'function' || !sb.isHome() || !target.length) return [];
+    var on = sb.isPicked(target);
+    return [
+      { label: on ? 'Убрать из выбранных' : 'Добавить к выбранным', run: function () { sb.pick(target); } },
+      { sep: true }
+    ];
+  }
+
+  /** Живые статусы папки — строки в её теле. */
+  function folderMembers(li) {
+    return li ? Array.prototype.map.call(li.querySelectorAll('.sb-fold-body .sb-row'), function (r) {
+      return r.getAttribute('data-status') || '';
+    }).filter(function (st) { return st !== ''; }) : [];
+  }
+
   /** Пункты меню для строки колонки (папка или статус) или null. */
   function itemsFor(el) {
     var L = logic();
@@ -523,7 +547,7 @@
       all.forEach(function (f, k) { if (f.id === id) idx = k; });
       if (idx === -1) return null;
       var open = li && isOpenLi(li);
-      return [
+      return pickItems(folderMembers(li)).concat([
         { label: open ? 'Свернуть' : 'Раскрыть', run: function () { var sb = sidebar(); if (sb) sb.setFolderOpen(id, !open); } },
         { label: 'Переименовать…', run: function () { renameFolder(id); } },
         { label: 'Значок и цвет…', run: function () { openLook(id); } },
@@ -534,7 +558,7 @@
         { sep: true },
         { label: 'Новая папка…', run: function () { newFolder([]); } },
         { label: 'Предложить раскладку…', run: openSuggest }
-      ];
+      ]);
     }
     var st = el.closest('.sb-status');
     var status = st ? (st.getAttribute('data-status') || '') : '';
@@ -542,7 +566,7 @@
     var cur = folders().folderOf(status);
     var curFolder = cur ? folderById(cur) : null;
     var main = function () {
-      var items = [];
+      var items = pickItems([status]);
       if (folders().get().folders.length) {
         items.push({ label: 'Переложить в папку…', sub: function () { return moveChoices(status, main); } });
       }

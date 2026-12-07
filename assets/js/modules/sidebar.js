@@ -11,6 +11,14 @@
  *     статус, выбранный в списке «Статус» вместе с другими, по щелчку
  *     по-прежнему становится единственным; второй щелчок двойного выбор
  *     не снимает;
+ *   - выбор нескольких (с 07.12.2026): кружок слева от названия (.sb-mark),
+ *     Cmd/Ctrl-щелчок по строке и пробел на строке добавляют статус к
+ *     выбранным или убирают его (onPick, pickToggle); Cmd/Ctrl-щелчок по
+ *     папке — все её статусы. Шторка на телефоне при этом не закрывается —
+ *     можно отметить ещё. Пока что-то выбрано, у колонки метка has-pick
+ *     (кружки — галочки), внизу «Выбрано N статусов · Сбросить» (#sbPicked),
+ *     при одном выбранном — подсказка про кружок, пока им ни разу не
+ *     пользовались в этом браузере (PICK_HINT_KEY);
  *   - «Аккаунты» снимает фильтр по статусу (остальные фильтры не трогает);
  *   - подсветка выбранного статуса — по адресу страницы после каждого
  *     обновления таблицы, а не по щелчку: фильтр могли сменить и в списке;
@@ -137,6 +145,55 @@
     }
     if (!same) return 'select';
     return Number(detail) >= 2 ? 'none' : 'clear';
+  }
+
+  /**
+   * Кружок слева от названия (с 07.12.2026): добавить к выбранным или убрать.
+   *
+   * Цель уже вся в выборе — её статусы убираются, иначе — добавляются
+   * недостающие (у папки, выбранной частично, добираются остальные, а не
+   * снимаются выбранные). Остальной выбор не трогается. Убрали последний —
+   * пустой набор, то есть все аккаунты.
+   *
+   * @param {Object<string, boolean>} selected activeFrom().selected
+   * @param {string[]} target [статус] ('' или null — «Без статуса») или
+   *        статусы папки
+   * @return {{statuses: string[], empty: boolean}} новый выбор целиком
+   */
+  function pickToggle(selected, target) {
+    var sel = {};
+    if (selected && typeof selected === 'object') {
+      Object.keys(selected).forEach(function (k) { if (selected[k] === true) sel[k] = true; });
+    }
+    var want = [];
+    (Array.isArray(target) ? target : []).forEach(function (t) {
+      var s1 = t === null || t === undefined ? '' : String(t);
+      if (want.indexOf(s1) === -1) want.push(s1);
+    });
+    if (want.length) {
+      var allIn = want.every(function (s1) { return sel[s1] === true; });
+      want.forEach(function (s1) {
+        if (allIn) delete sel[s1];
+        else sel[s1] = true;
+      });
+    }
+    return {
+      statuses: Object.keys(sel).filter(function (k) { return k !== ''; }),
+      empty: sel[''] === true
+    };
+  }
+
+  /**
+   * «Выбрано 2 статуса», «Выбран 21 статус» — как SidebarModel::pickedCaption().
+   */
+  function pickedCaption(n) {
+    var v = Math.floor(Number(n));
+    if (!isFinite(v) || v < 0) v = 0;
+    var m10 = v % 10;
+    var m100 = v % 100;
+    if (m10 === 1 && m100 !== 11) return 'Выбран ' + formatCount(v) + ' статус';
+    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return 'Выбрано ' + formatCount(v) + ' статуса';
+    return 'Выбрано ' + formatCount(v) + ' статусов';
   }
 
   /**
@@ -446,7 +503,7 @@
     btn.classList.remove('has-current');
     if (all) all.removeAttribute('aria-current');
     var f = filter();
-    if (f && typeof f.selectOnlyStatuses === 'function' && f.selectOnlyStatuses(members)) return false;
+    if (f && typeof f.selectOnlyStatuses === 'function' && f.selectOnlyStatuses(members)) { syncActive(); return false; }
     var params = new URLSearchParams(window.location.search);
     params.delete('status[]');
     params.delete('status');
@@ -522,9 +579,132 @@
       var on = !!st.selected[btn.getAttribute('data-status') || ''];
       if (on) btn.setAttribute('aria-current', 'true');
       else btn.removeAttribute('aria-current');
+      var mark = btn.querySelector('.sb-mark');
+      if (mark) mark.title = on ? 'Убрать из выбранных' : 'Добавить к выбранным';
     });
+    root.classList.toggle('has-pick', isHome() && !st.all);
     markFolders();
+    renderPicked(st);
     lists.forEach(resetRoving);
+  }
+
+  // ── Выбор нескольких (с 07.12.2026) ───────────────────────────────────
+
+  /** Подсказка про кружок показана и больше не нужна (память браузера). */
+  var PICK_HINT_KEY = 'dashboard_sb_pick_hint_v1';
+
+  function pickHintDone() {
+    try { return window.localStorage.getItem(PICK_HINT_KEY) === '1'; } catch (e) { return true; }
+  }
+
+  function retirePickHint() {
+    try { window.localStorage.setItem(PICK_HINT_KEY, '1'); } catch (e) { /* запрет браузера — подсказка просто останется */ }
+  }
+
+  /** Подсказка: мышью — ещё и про Cmd/Ctrl-щелчок, пальцем — только кружок. */
+  function pickHintText() {
+    var coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    if (coarse) return 'Чтобы добавить ещё статус, нажмите на кружок слева от него';
+    var mac = /Mac|iPhone|iPad/.test((navigator && (navigator.platform || navigator.userAgent)) || '');
+    return 'Чтобы добавить ещё статус, нажмите на кружок слева от него или ' + (mac ? '⌘' : 'Ctrl') + '-щелчок по строке';
+  }
+
+  /**
+   * Строка внизу колонки: от двух выбранных — «Выбрано N статусов», число
+   * аккаунтов в них и «Сбросить»; при одном — подсказка про кружок, пока ею
+   * не воспользовались. Только textContent: имена и числа — из базы.
+   * @param {{selected: Object<string, boolean>}} st urlState()
+   */
+  function renderPicked(st) {
+    var box = document.getElementById('sbPicked');
+    var text = document.getElementById('sbPickedText');
+    var btn = document.getElementById('sbPickedClear');
+    if (!box || !text || !btn) return;
+    var names = Object.keys(st.selected).filter(function (k) { return st.selected[k]; });
+    var mode = names.length >= 2 ? 'sum' : (names.length === 1 && !pickHintDone() ? 'hint' : '');
+    if (!mode) {
+      box.hidden = true;
+      box.removeAttribute('data-mode');
+      return;
+    }
+    while (text.firstChild) text.removeChild(text.firstChild);
+    if (mode === 'sum') {
+      var by = lastByStatus || countsFromDom();
+      var sum = 0;
+      names.forEach(function (n) {
+        var v = Math.floor(Number(by[n]));
+        if (Object.prototype.hasOwnProperty.call(by, n) && isFinite(v) && v > 0) sum += v;
+      });
+      var b = document.createElement('b');
+      b.textContent = pickedCaption(names.length);
+      var cap = document.createElement('span');
+      cap.textContent = countCaption(sum);
+      text.appendChild(b);
+      text.appendChild(document.createTextNode(' '));
+      text.appendChild(cap);
+      btn.textContent = 'Сбросить';
+    } else {
+      text.textContent = pickHintText();
+      btn.textContent = 'Понятно';
+    }
+    box.setAttribute('data-mode', mode);
+    box.hidden = false;
+  }
+
+  /** «Сбросить» — все аккаунты; «Понятно» — подсказка больше не нужна. */
+  function onPickedButton() {
+    var box = document.getElementById('sbPicked');
+    var hadFocus = box && box.contains(document.activeElement);
+    if (box && box.getAttribute('data-mode') === 'hint') {
+      retirePickHint();
+      renderPicked(urlState());
+      var cur = root.querySelector('#sbStatuses .sb-status[aria-current="true"]');
+      if (hadFocus && cur) cur.focus();
+      return;
+    }
+    clearFromSidebar();
+    var all = document.getElementById('sbAll');
+    if (hadFocus && all) all.focus();
+  }
+
+  /**
+   * Добавить к выбранным или убрать (кружок, Cmd/Ctrl-щелчок, пробел,
+   * пункт меню). Шторку не закрывает: человек, скорее всего, отмечает ещё.
+   * @param {string[]} target [статус] ('' — «Без статуса») или статусы папки
+   * @return {boolean} true — уходим на другую страницу
+   */
+  function onPick(target) {
+    if (!root || !Array.isArray(target) || !target.length) return false;
+    var all = document.getElementById('sbAll');
+    if (!isHome()) {
+      // В избранном и корзине добавлять не к чему — как щелчок по названию
+      window.location.href = homeHref(all ? all.getAttribute('href') : '', target.length === 1 ? target[0] : target);
+      return true;
+    }
+    retirePickHint(); // кружком воспользовались — подсказка больше не нужна
+    var next = pickToggle(urlState().selected, target);
+    var f = filter();
+    if (f && typeof f.selectStatuses === 'function' && f.selectStatuses(next.statuses, next.empty)) {
+      syncActive(); // адрес уже новый — подсветка, галочки и строка внизу сразу
+      return false;
+    }
+    // Списка статусов нет — обычный переход с новым набором
+    var params = new URLSearchParams(window.location.search);
+    Array.from(params.keys()).forEach(function (k) {
+      if (k === 'status' || k === 'empty_status' || k === 'page' || /^status\[\d*\]$/.test(k)) params.delete(k);
+    });
+    next.statuses.forEach(function (m) { params.append('status[]', m); });
+    if (next.empty) params.set('empty_status', '1');
+    window.location.search = params.toString();
+    return true;
+  }
+
+  /** Выбрано ли всё из target — для подписи пункта меню. */
+  function isPicked(target) {
+    var st = urlState();
+    return Array.isArray(target) && target.length > 0 && target.every(function (t) {
+      return !!st.selected[t === null || t === undefined ? '' : String(t)];
+    });
   }
 
   /**
@@ -553,7 +733,7 @@
     });
     folderItems().forEach(function (li) { var b = foldBtn(li); if (b) b.removeAttribute('aria-current'); });
     if (all) all.removeAttribute('aria-current');
-    if (f && typeof f.selectOnlyStatus === 'function' && f.selectOnlyStatus(status)) return false;
+    if (f && typeof f.selectOnlyStatus === 'function' && f.selectOnlyStatus(status)) { syncActive(); return false; }
     // Списка статусов нет (не та страница или он не поднялся) — обычный переход
     var params = new URLSearchParams(window.location.search);
     params.delete('status[]');
@@ -585,6 +765,7 @@
     markAllCurrent();
     if (f && typeof f.clearStatuses === 'function' && document.getElementById('statusDropdown')) {
       f.clearStatuses();
+      syncActive();
       return false;
     }
     // Списка статусов нет — обычный переход без статуса
@@ -604,6 +785,7 @@
     e.preventDefault();
     markAllCurrent();
     f.clearStatuses();
+    syncActive();
     closeDrawerAndRevealTable();
   }
 
@@ -879,8 +1061,26 @@
     });
   }
 
+  /**
+   * Пробел на строке статуса — добавить к выбранным / убрать (как кружок),
+   * Enter — по-прежнему «только этот». Так устроены списки с несколькими
+   * галочками: пробел отмечает, Enter открывает.
+   */
+  function isSpace(e) { return e.key === ' ' || e.key === 'Spacebar'; }
+
+  function onListKeyUp(e) {
+    // Кнопка нажимается пробелом при ОТПУСКАНИИ: без этого вслед за
+    // добавлением сработал бы ещё и щелчок «только этот»
+    if (isSpace(e) && e.target && e.target.classList && e.target.classList.contains('sb-status')) e.preventDefault();
+  }
+
   function onListKey(e) {
     var list = e.currentTarget;
+    if (isSpace(e) && e.target && e.target.classList && e.target.classList.contains('sb-status')) {
+      e.preventDefault();
+      if (!e.repeat) onPick([e.target.getAttribute('data-status') || '']);
+      return;
+    }
     var items = visibleItems(list);
     var i = items.indexOf(document.activeElement);
     if (i === -1) return;
@@ -991,7 +1191,10 @@
     root.setAttribute('data-bound', '1');
 
     lists = [document.getElementById('sbStatuses'), document.getElementById('sbPinned')].filter(Boolean);
-    lists.forEach(function (list) { list.addEventListener('keydown', onListKey); });
+    lists.forEach(function (list) {
+      list.addEventListener('keydown', onListKey);
+      list.addEventListener('keyup', onListKeyUp);
+    });
 
     root.addEventListener('click', function (e) {
       var pin = e.target.closest('.sb-pin');
@@ -1001,15 +1204,26 @@
         else warn('Колонка: список статусов не поднялся, закрепить нельзя');
         return;
       }
+      // Cmd (Мак) / Ctrl (Windows) — добавить к выбранным, как в Finder и
+      // Проводнике. Ctrl-щелчок на Маке — меню (contextmenu), щелчка нет.
+      var adding = e.metaKey || e.ctrlKey;
       var fold = e.target.closest('.sb-fold');
-      if (fold) { if (!onFolderClick(fold, !!e.target.closest('.sb-fold-chev'), e.detail)) closeDrawerAndRevealTable(); return; }
+      if (fold) {
+        var folderLi = fold.closest('.sb-folder');
+        if (adding && folderLi && !e.target.closest('.sb-fold-chev')) { onPick(membersOf(folderLi)); return; }
+        if (!onFolderClick(fold, !!e.target.closest('.sb-fold-chev'), e.detail)) closeDrawerAndRevealTable();
+        return;
+      }
       var st = e.target.closest('.sb-status');
+      if (st && (e.target.closest('.sb-mark') || adding)) { onPick([st.getAttribute('data-status') || '']); return; }
       if (st) { if (!onStatusClick(st, e.detail)) closeDrawerAndRevealTable(); return; }
       var mode = e.target.closest('.sb-seg [data-theme-mode]');
       if (mode && window.DashboardTheme) window.DashboardTheme.setMode(mode.getAttribute('data-theme-mode'));
     });
     var all = document.getElementById('sbAll');
     if (all) all.addEventListener('click', onAllClick);
+    var pickedBtn = document.getElementById('sbPickedClear');
+    if (pickedBtn) pickedBtn.addEventListener('click', onPickedButton);
     var search = document.getElementById('sbSearch');
     if (search) search.addEventListener('input', onSearch);
 
@@ -1028,6 +1242,7 @@
     var sc = window.DashboardStatusChanges;
     if (sc && typeof sc.changes === 'function') lastChanges = sc.changes();
     renderPinned(); // заодно значки и подсветка
+    renderPicked(urlState()); // подсказка про кружок — её сервер не рисует
     syncTheme();
     initDrawer();
     // Правка папок: меню, перетаскивание, «Предложить раскладку»
@@ -1044,6 +1259,11 @@
     setFolderOpen: setFolderOpen,
     openDrawer: openDrawer,
     closeDrawer: closeDrawer,
-    logic: { shares: shares, activeFrom: activeFrom, clickIntent: clickIntent, formatCount: formatCount, formatDelta: formatDelta, viewTitle: viewTitle, countCaption: countCaption, homeHref: homeHref }
+    /** Добавить к выбранным / убрать (меню колонки, sidebar-folders.js). */
+    pick: function (target) { return onPick(target); },
+    isPicked: isPicked,
+    /** Главная ли это: в избранном и корзине выбирать несколько не из чего. */
+    isHome: function () { return isHome(); },
+    logic: { shares: shares, activeFrom: activeFrom, clickIntent: clickIntent, pickToggle: pickToggle, pickedCaption: pickedCaption, formatCount: formatCount, formatDelta: formatDelta, viewTitle: viewTitle, countCaption: countCaption, homeHref: homeHref }
   };
 })();

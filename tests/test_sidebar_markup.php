@@ -240,6 +240,63 @@ check('в меню папки — «Значок и цвет…»', strpos($sf, 
 check('окно оформления — радиокнопки: стрелки и Tab работают сами',
     substr_count($sf, "type = 'radio'") >= 1 && strpos($sf, 'setLook(') !== false);
 
+echo "── Длинные названия и выбор нескольких (с 07.12.2026)\n";
+// Жалоба владельца 07.12.2026: «статусы иногда обрезаются, не полностью
+// отображаются». На проде из 187 статусов многоточием обрезались 6 видимых
+// (замер в его Хроме): «Trend_x_farm_new_soft_error» (27 знаков), папка
+// «Регистрация телефоны» рядом со значком «+81», статус в папке рядом с «+16».
+// Теперь длинное имя переносится на вторую строку — после «_», «-», «.», «/».
+require_once $ROOT . '/includes/SidebarModel.php';
+check('места переноса — после «_», «-», «.», «/» (<wbr>)',
+    SidebarModel::nameHtml('Trend_x_farm-new.soft/err') === 'Trend_<wbr>x_<wbr>farm-<wbr>new.<wbr>soft/<wbr>err',
+    SidebarModel::nameHtml('Trend_x_farm-new.soft/err'));
+check('имя сперва экранируется, потом получает переносы', SidebarModel::nameHtml('<b>_x') === '&lt;b&gt;_<wbr>x');
+check('подряд и на конце — без лишних переносов', SidebarModel::nameHtml('a__b_') === 'a__<wbr>b_'
+    && SidebarModel::nameHtml('') === '' && SidebarModel::nameHtml('Без статуса') === 'Без статуса');
+$lng = [
+    'byStatus' => ['Trend_x_farm_new_soft_error' => 5, 'ok' => 2, 'tail' => 9],
+    'statusFolders' => ['version' => 1, 'folders' => [['id' => 'f', 'name' => 'Регистрация_телефоны', 'statuses' => ['ok']]]],
+];
+$_COOKIE = [];
+$html = renderSidebar($lng);
+$x = domOf($html);
+check('в строке статуса имя с местами переноса',
+    strpos($html, '<span class="sb-name">Trend_<wbr>x_<wbr>farm_<wbr>new_<wbr>soft_<wbr>error</span>') !== false);
+check('в строке папки — тоже', strpos($html, 'Регистрация_<wbr>телефоны') !== false);
+$nm = $x->query('//button[@data-status="Trend_x_farm_new_soft_error"]//*[contains(@class,"sb-name")]')->item(0);
+check('текст имени прежний (его читают поиск и заголовок «где я»)', $nm && $nm->textContent === 'Trend_x_farm_new_soft_error');
+$btns = $x->query('//ul[@id="sbStatuses"]//button[contains(@class,"sb-status")]');
+$marks = $x->query('//ul[@id="sbStatuses"]//button[contains(@class,"sb-status")]/span[contains(@class,"sb-mark")][@aria-hidden="true"][@title]/span[contains(@class,"sb-dot")]');
+check('у каждого статуса кружок слева — зона .sb-mark с подсказкой вокруг точки', $btns->length === 3 && $marks->length === 3,
+    $marks->length . ' из ' . $btns->length);
+check('пока ничего не выбрано — строки «Выбрано» не видно, метки has-pick нет',
+    $x->query('//*[@id="sbPicked"][@hidden]')->length === 1 && $x->query('//aside[contains(@class,"has-pick")]')->length === 0);
+$x = domOf(renderSidebar($data, ['status' => ['sold', 'active']]));
+$pk = $x->query('//*[@id="sbPicked"][not(@hidden)]')->item(0);
+check('выбрано два — внизу «Выбрано 2 статуса», число аккаунтов и «Сбросить» (рисует сервер, без прыжка)',
+    $pk !== null && strpos($pk->textContent, 'Выбрано 2 статуса') !== false && strpos($pk->textContent, "1\u{00A0}686 аккаунтов") !== false
+    && $x->query('//*[@id="sbPicked"]//button[@id="sbPickedClear"]')->length === 1, $pk ? trim(preg_replace('~\s+~u', ' ', $pk->textContent)) : 'нет');
+check('выбраны статусы — у колонки метка has-pick (кружки-галочки видны до JS)',
+    $x->query('//aside[@id="macSidebar"][contains(concat(" ", @class, " ")," has-pick ")]')->length === 1);
+$x = domOf(renderSidebar($data, ['status' => ['sold']]));
+check('выбран один — строки «Выбрано» нет (подсказку решает браузер)', $x->query('//*[@id="sbPicked"][@hidden]')->length === 1
+    && $x->query('//aside[contains(@class,"has-pick")]')->length === 1);
+$x = domOf(renderSidebar($data, ['status' => ['sold'], 'empty_status' => '1']));
+$pk = $x->query('//*[@id="sbPicked"][not(@hidden)]')->item(0);
+check('«Без статуса» считается выбранным', $pk !== null && strpos($pk->textContent, 'Выбрано 2 статуса') !== false
+    && strpos($pk->textContent, "1\u{00A0}592 аккаунта") !== false, $pk ? trim(preg_replace('~\s+~u', ' ', $pk->textContent)) : 'нет');
+$macCss = preg_replace('~/\*.*?\*/~s', '', src('assets/css/core-mac.css'));
+check('имена статусов и папок не обрезаются многоточием', preg_match('~html\.mac-ui \.sb-name \{[^}]*(ellipsis|nowrap)~', $macCss) === 0);
+check('строка статуса растёт под вторую строку имени (min-height, не height)',
+    preg_match('~html\.mac-ui \.sb-status \{[^}]*min-height:~', $macCss) === 1
+    && preg_match('~html\.mac-ui \.sb-status \{[^}]*(?<![-\w])height:~', $macCss) === 0);
+// Выбранный статус и папка — без выпуклой «капли» с тенью (владелец
+// 07.12.2026: фон выбранного статуса «вызывающий»); капля остаётся у разделов
+check('выбранный статус и папка — тихий оттенок, без тени-капли',
+    preg_match('~html\.mac-ui \.sb-status\[aria-current\],\s*html\.mac-ui \.sb-fold\[aria-current\] \{[^}]*background: var\(--mac-accent-soft\);[^}]*box-shadow: none;~', $macCss) === 1);
+check('разделы (Аккаунты, Избранное, Корзина) — прежняя капля с тенью',
+    preg_match('~html\.mac-ui \.sb-item\[aria-current\] \{[^}]*box-shadow: inset~', $macCss) === 1);
+
 echo "── Без данных партиал не падает\n";
 $html = renderSidebar([]);
 $x = domOf($html);
@@ -290,7 +347,7 @@ check('после обновления счётчиков колонка пол�
 
 echo "── Связи с соседними модулями\n";
 $filter = src('assets/js/modules/status-filter.js');
-foreach (['selectOnlyStatus', 'selectOnlyStatuses', 'clearStatuses', 'togglePinStatus', 'pinnedStatuses', 'statusesInUrl'] as $fn) {
+foreach (['selectOnlyStatus', 'selectOnlyStatuses', 'selectStatuses', 'clearStatuses', 'togglePinStatus', 'pinnedStatuses', 'statusesInUrl'] as $fn) {
     check("DashboardStatusFilter.{$fn} отдаётся наружу", preg_match('/window\.DashboardStatusFilter = \{[^}]*\b' . $fn . '\b/s', $filter) === 1);
 }
 check('список фильтра сообщает о смене закреплённых', substr_count($filter, 'notifyQuick()') >= 3);

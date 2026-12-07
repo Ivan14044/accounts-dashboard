@@ -19,6 +19,15 @@
  * страницу колонка знает по data-page. Статус в адресе там НЕ подсвечивается:
  * в корзине status[] — фильтр самой корзины, а не выбор в колонке.
  *
+ * Выбор нескольких (с 07.12.2026): кружок слева от названия (.sb-mark) —
+ * «добавить к выбранным / убрать», щелчок по названию — по-прежнему «только
+ * этот». Когда что-то выбрано, у колонки метка has-pick: кружки становятся
+ * галочками (core-mac.css), внизу — «Выбрано N статусов · Сбросить»
+ * (#sbPicked). Ведёт modules/sidebar.js (onPick).
+ *
+ * Длинные имена переносятся на вторую строку, а не обрезаются
+ * (SidebarModel::nameHtml — места переноса после «_», «-», «.», «/»).
+ *
  * Папки статусов (с 06.12.2026): общие для всех в панели, лежат на сервере
  * (StatusFoldersStore). У папки может быть свой значок (<symbol id="sb-fi-*">
  * ниже) и цвет (метка data-fcolor, цвет даёт core-mac.css из палитры --st-*).
@@ -66,6 +75,18 @@ if ($sbPageKey === 'index') {
     $sbEmptySelected = isset($_GET['empty_status']) && is_scalar($_GET['empty_status']) && (string)$_GET['empty_status'] !== '';
 }
 $sbAllActive = !$sbSelected && !$sbEmptySelected;
+// Сколько выбрано и сколько в этом аккаунтов — строка «Выбрано N статусов»
+// внизу колонки рисуется сразу, чтобы не появляться рывком после загрузки
+$sbPickedN = count($sbSelected) + ($sbEmptySelected ? 1 : 0);
+$sbPickedSum = 0;
+foreach (array_keys($sbSelected) as $sbSt) {
+    if (isset($sbByStatus[$sbSt]) && is_numeric($sbByStatus[$sbSt])) {
+        $sbPickedSum += max(0, (int)$sbByStatus[$sbSt]);
+    }
+}
+if ($sbEmptySelected && isset($sbByStatus['']) && is_numeric($sbByStatus[''])) {
+    $sbPickedSum += max(0, (int)$sbByStatus['']);
+}
 
 // Папки: что пришло — через тот же разбор, что сохранённое в базе (битая
 // папка пропускается, а не роняет колонку)
@@ -90,8 +111,8 @@ $sbRenderRow = function (array $sbRow) use ($sbSelected) {
     ?>
         <li class="sb-row" data-status="<?= e($sbRow['name']) ?>">
           <button type="button" class="sb-item sb-status" data-status="<?= e($sbRow['name']) ?>" style="--c: var(--st-<?= e($sbRow['color']) ?>)"<?= isset($sbSelected[$sbRow['name']]) ? ' aria-current="true"' : '' ?> title="<?= e($sbRow['name']) ?>">
-            <span class="sb-dot" aria-hidden="true"></span>
-            <span class="sb-name"><?= e($sbRow['name']) ?></span>
+            <span class="sb-mark" aria-hidden="true" title="<?= isset($sbSelected[$sbRow['name']]) ? 'Убрать из выбранных' : 'Добавить к выбранным' ?>"><span class="sb-dot"></span></span>
+            <span class="sb-name"><?= SidebarModel::nameHtml($sbRow['name']) ?></span>
             <span class="sb-count status-count" data-status="<?= e($sbRow['name']) ?>"><?= format_count($sbRow['count']) ?></span>
             <span class="sb-mag" aria-hidden="true"><i style="transform: scaleX(<?= $sbRow['share'] ?>)"></i></span>
           </button>
@@ -128,7 +149,7 @@ $sbRenderFolder = function (array $sbF) use ($sbRenderRow, $sbSelected, $sbEmpty
           <button type="button" class="<?= $sbCls ?>" data-folder="<?= e($sbFid) ?>" aria-expanded="<?= $sbF['open'] ? 'true' : 'false' ?>" aria-controls="sbFold-<?= e($sbFid) ?>"<?= $sbWhole ? ' aria-current="true"' : '' ?> title="<?= e($sbIsSmall ? 'Статусы, где 1–2 аккаунта' : $sbF['name']) ?>">
             <span class="sb-fold-chev" aria-hidden="true"><svg class="sb-i"><use href="#sb-i-chev"/></svg></span>
             <svg class="sb-i sb-fold-i" aria-hidden="true"><use href="<?= $sbIsSmall ? '#sb-i-small' : e(StatusFolders::iconHref(isset($sbF['icon']) ? $sbF['icon'] : null)) ?>"/></svg>
-            <span class="sb-name"><?= e($sbF['name']) ?></span>
+            <span class="sb-name"><?= SidebarModel::nameHtml((string)$sbF['name']) ?></span>
             <span class="sb-count sb-fold-count"><?= format_count($sbF['count']) ?></span>
           </button>
           <ul class="sb-list sb-fold-body" id="sbFold-<?= e($sbFid) ?>" role="group" aria-label="<?= e($sbF['name']) ?>"<?= $sbF['open'] ? '' : ' hidden' ?>>
@@ -141,7 +162,7 @@ $sbRenderFolder = function (array $sbF) use ($sbRenderRow, $sbSelected, $sbEmpty
     <?php
 };
 ?>
-<aside class="sb" id="macSidebar" aria-label="Разделы и статусы" data-table="<?= e($sbTable) ?>" data-page="<?= e($sbPageKey) ?>">
+<aside class="sb<?= $sbPickedN > 0 ? ' has-pick' : '' ?>" id="macSidebar" aria-label="Разделы и статусы" data-table="<?= e($sbTable) ?>" data-page="<?= e($sbPageKey) ?>">
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
     <defs>
       <symbol id="sb-i-inbox" viewBox="0 0 24 24"><path d="M3.5 13.5h4.6l1.4 2.5h5l1.4-2.5h4.6"/><path d="M5.6 5.5h12.8l2.1 8v4a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-4z"/></symbol>
@@ -247,7 +268,7 @@ $sbRenderFolder = function (array $sbF) use ($sbRenderRow, $sbSelected, $sbEmpty
         <?php if ($sbModel['empty'] > 0): ?>
         <li class="sb-row sb-row--empty" data-status="">
           <button type="button" class="sb-item sb-status" data-status="" style="--c: var(--st-gray)"<?= $sbEmptySelected ? ' aria-current="true"' : '' ?>>
-            <span class="sb-dot sb-dot--hollow" aria-hidden="true"></span>
+            <span class="sb-mark" aria-hidden="true" title="<?= $sbEmptySelected ? 'Убрать из выбранных' : 'Добавить к выбранным' ?>"><span class="sb-dot sb-dot--hollow"></span></span>
             <span class="sb-name">Без статуса</span>
             <span class="sb-count status-count" data-status="__empty__"><?= format_count($sbModel['empty']) ?></span>
           </button>
@@ -271,6 +292,15 @@ $sbRenderFolder = function (array $sbF) use ($sbRenderRow, $sbSelected, $sbEmpty
           JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE
       ) ?></script>
     </section>
+  </div>
+
+  <?php /* Выбрано несколько: сколько и «Сбросить». При одном выбранном здесь
+           же подсказка про кружок — её показывает sidebar.js, пока человек
+           ни разу им не пользовался (память браузера). Стоит под списком, а
+           не над ним: появляясь, строка не сдвигает статусы под мышью. */ ?>
+  <div class="sb-picked" id="sbPicked" role="status"<?= $sbPickedN >= 2 ? '' : ' hidden' ?>>
+    <p class="sb-picked-text" id="sbPickedText"><?php if ($sbPickedN >= 2): ?><b><?= e(SidebarModel::pickedCaption($sbPickedN)) ?></b> <span><?= e(SidebarModel::countCaption($sbPickedSum)) ?></span><?php endif; ?></p>
+    <button type="button" class="sb-picked-btn" id="sbPickedClear">Сбросить</button>
   </div>
 
   <div class="sb-foot">

@@ -1046,6 +1046,36 @@
     return true;
   }
 
+  /**
+   * Ровно эти статусы (и «Пустой статус», если empty) — выбор нескольких в
+   * колонке (с 07.12.2026): кружок слева от названия добавляет статус к
+   * выбранным или убирает его, колонка присылает весь новый набор.
+   *
+   * Статусы, которых нет в списке (опустели), пропускаются. Если в итоге не
+   * отмечено ничего — фильтр по статусу снимается (как «Очистить»): убрали
+   * последний выбранный — значит, все аккаунты.
+   *
+   * @param {string[]} list
+   * @param {boolean} [empty] отметить и «Пустой статус»
+   * @return {boolean} false — списка на странице нет (колонка перейдёт по адресу сама)
+   */
+  function selectStatuses(list, empty) {
+    if (!ui) return false;
+    var wanted = [];
+    (Array.isArray(list) ? list : []).forEach(function (st) {
+      var cb = st === null || st === undefined || String(st) === '' ? null : checkboxFor(String(st));
+      if (cb && wanted.indexOf(cb) === -1) wanted.push(cb);
+    });
+    if (empty) {
+      var ecb = checkboxFor('');
+      if (ecb) wanted.push(ecb);
+    }
+    checkboxes().forEach(function (c) { c.checked = wanted.indexOf(c) !== -1; });
+    updateLabel();
+    applyNow();
+    return true;
+  }
+
   /** Снять фильтр по статусу (все статусы) — как «Очистить» в списке. */
   function clearStatuses() {
     if (!ui) return;
@@ -1091,6 +1121,7 @@
     init: init,
     selectOnlyStatus: selectOnlyStatus,
     selectOnlyStatuses: selectOnlyStatuses,
+    selectStatuses: selectStatuses,
     clearStatuses: clearStatuses,
     togglePinStatus: togglePinStatus,
     pinnedStatuses: pinnedStatuses,
