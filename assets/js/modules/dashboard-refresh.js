@@ -434,7 +434,9 @@
     if (window.DashboardStatusFilter) {
       window.DashboardStatusFilter.updateCounts(data.byStatus);
     }
-    // Те же числа — в поле статуса окна проверки (modules/status-picker.js).
+    // Те же числа — в поле статуса окон смены статуса, переноса и проверки
+    // (modules/status-picker.js): после смены статуса подсказки сразу
+    // показывают новые числа, а не те, что были при загрузке страницы.
     if (window.DashboardStatusPicker && typeof window.DashboardStatusPicker.updateCounts === 'function') {
       window.DashboardStatusPicker.updateCounts(data.byStatus);
     }

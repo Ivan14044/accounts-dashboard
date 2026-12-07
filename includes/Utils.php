@@ -181,6 +181,44 @@ function status_filter_label(array $statuses, bool $emptySelected): string {
 }
 
 /**
+ * Данные для поля статуса «выбери или впиши свой» (assets/js/modules/status-picker.js):
+ * список статусов таблицы и сколько в каждом аккаунтов — те же числа (вся
+ * таблица, без фильтра), что в списке фильтра статусов.
+ *
+ * Поле стоит в окнах «Изменить статус», «Массовый перенос» и в обеих группах
+ * окна проверки; данные считаются один раз и уходят в атрибуты
+ * data-statuses / data-status-counts каждого поля (на клиенте их читает
+ * DashboardStatusPicker.readData()). Пустой статус в список не входит: это
+ * не статус, а его отсутствие, и переносить «в пустой» поле не умеет.
+ *
+ * @param array $statuses статусы таблицы, как их отдаёт DashboardController
+ * @param array $byStatus статус => число аккаунтов (getStatistics()['byStatus'])
+ * @return array{statuses: string, counts: string} готовый JSON без
+ *   экранирования — выводить через e(). Числа — объект даже для пустой
+ *   таблицы: json_encode пустого массива дал бы «[]», а поле ждёт «{}».
+ */
+if (!function_exists('status_picker_json')) {
+function status_picker_json(array $statuses, array $byStatus): array {
+    $list = array();
+    $counts = new stdClass();
+    foreach ($statuses as $st) {
+        $st = (string)$st;
+        if ($st === '' || isset($counts->{$st})) continue;
+        $list[] = $st;
+        $counts->{$st} = isset($byStatus[$st]) ? (int)$byStatus[$st] : 0;
+    }
+    // Битый UTF-8 в одном имени без SUBSTITUTE обнулил бы весь список (json_encode → false)
+    $flags = JSON_UNESCAPED_UNICODE | (defined('JSON_INVALID_UTF8_SUBSTITUTE') ? JSON_INVALID_UTF8_SUBSTITUTE : 0);
+    $statusesJson = json_encode($list, $flags);
+    $countsJson = json_encode($counts, $flags);
+    return array(
+        'statuses' => $statusesJson === false ? '[]' : $statusesJson,
+        'counts'   => $countsJson === false ? '{}' : $countsJson,
+    );
+}
+}
+
+/**
  * Построение URL с изменением параметров
  * 
  * @param array $patch Параметры для изменения/добавления

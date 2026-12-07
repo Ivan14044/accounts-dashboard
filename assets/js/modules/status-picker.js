@@ -49,8 +49,24 @@
  *     (select[data-status-options]) раскладываются по <optgroup>
  *     (initSelects, с 06.12.2026).
  *
- * Наружу: window.DashboardStatusPicker = { attach, addToSelects, groupSelects,
- *   initSelects, updateCounts, logic }.
+ * С 07.12.2026 это поле стоит во всех окнах, где выбирают статус для
+ * переноса: «Проверка на валидность», «Изменить статус», «Массовый перенос».
+ * Раньше в двух последних было два поля — список «Выберите статус» и строка
+ * «Новый статус» через «или», без подсказок и без чисел, и набранное в строке
+ * молча побеждало выбранное в списке. Что добавилось ради этого:
+ *   - readData(input): список статусов и числа из атрибутов data-statuses /
+ *     data-status-counts самого поля (их пишет сервер, status_picker_json());
+ *   - opts.wide: поле во всю ширину окна, а не до 320px;
+ *   - открытое поле показывает ВЕСЬ список с подсвеченным текущим статусом;
+ *     отбор начинается, только когда человек начал печатать (viewQuery).
+ *     Раньше поле с «avtoreg_app» внутри открывалось списком из одной строки;
+ *   - подсказка у существующего статуса говорит, сколько в нём аккаунтов;
+ *   - созданный в одном окне статус сразу появляется в полях остальных окон
+ *     (learnStatus), без перезагрузки страницы;
+ *   - длинные имена в списке переносятся, а не обрезаются многоточием.
+ *
+ * Наружу: window.DashboardStatusPicker = { attach, readData, addToSelects,
+ *   groupSelects, initSelects, updateCounts, logic }.
  * logic.* — чистые функции без DOM, их гоняет tests/status-picker.test.cjs.
  */
 (function () {
@@ -242,6 +258,73 @@
     return out;
   }
 
+  /**
+   * «аккаунт / аккаунта / аккаунтов» для числа.
+   * @param {*} n мусор и отрицательные — как ноль
+   * @return {string}
+   */
+  function accountsWord(n) {
+    var v = Math.floor(Number(n));
+    if (!isFinite(v) || v < 0) v = 0;
+    var d = v % 10;
+    var dd = v % 100;
+    if (d === 1 && dd !== 11) return 'аккаунт';
+    if (d >= 2 && d <= 4 && (dd < 12 || dd > 14)) return 'аккаунта';
+    return 'аккаунтов';
+  }
+
+  /**
+   * Подсказка под полем, когда выбран существующий статус: сколько в нём
+   * аккаунтов сейчас (вся таблица, те же числа, что в списке). Чисел нет
+   * (старая страница без них) — просто «уже есть».
+   *
+   * @param {Object<string, number>|null} counts
+   * @param {string} status
+   * @return {string}
+   */
+  function existingHint(counts, status) {
+    if (!counts || typeof counts !== 'object') return 'Статус уже есть в базе';
+    var label = countLabel(counts, status);
+    if (label === '0') return 'Статус уже есть — сейчас в нём пусто';
+    return 'Статус уже есть — в нём сейчас ' + label + ' ' + accountsWord(label.replace(/\D/g, ''));
+  }
+
+  /**
+   * Список статусов и числа для поля — из его атрибутов data-statuses и
+   * data-status-counts (сервер пишет их функцией status_picker_json()).
+   * Битый атрибут не роняет поле: список пуст, чисел нет.
+   *
+   * @param {{getAttribute: function(string): (string|null)}|null} input
+   * @return {{statuses: string[], counts: (Object<string, number>|null)}}
+   */
+  function readData(input) {
+    var out = { statuses: [], counts: null };
+    if (!input || typeof input.getAttribute !== 'function') return out;
+    var list = null;
+    var counts = null;
+    try { list = JSON.parse(input.getAttribute('data-statuses') || '[]'); } catch (e) { list = null; }
+    try { counts = JSON.parse(input.getAttribute('data-status-counts') || 'null'); } catch (e) { counts = null; }
+    if (Array.isArray(list)) {
+      out.statuses = list.filter(function (s) { return typeof s === 'string' && s !== ''; });
+    }
+    if (counts && typeof counts === 'object' && !Array.isArray(counts)) out.counts = counts;
+    return out;
+  }
+
+  /**
+   * По какому тексту отбирать строки списка. Пока человек не начал печатать
+   * (поле только открыли, а в нём уже стоит статус) — весь список: иначе
+   * поле с «avtoreg_app» внутри открывалось списком из одной строки, и
+   * другой статус приходилось искать, сначала стерев этот.
+   *
+   * @param {boolean} typed печатали ли после открытия списка
+   * @param {*} value что в поле
+   * @return {string}
+   */
+  function viewQuery(typed, value) {
+    return typed ? clean(value) : '';
+  }
+
   // ── Папки статусов (с 06.12.2026) ────────────────────────────────────────
   // Те же папки, что в колонке слева (status-folders.js). Модуль может не
   // быть загружен (другая страница, старый кэш) — тогда список прежний.
@@ -331,6 +414,10 @@
   }
 
   var logic = {
+    accountsWord: accountsWord,
+    existingHint: existingHint,
+    readData: readData,
+    viewQuery: viewQuery,
     sections: sections,
     folderName: folderName,
     selectPlan: selectPlan,
@@ -386,7 +473,10 @@
    * @param {string[]} opts.statuses статусы таблицы
    * @param {string} [opts.table] имя таблицы — для недавних
    * @param {string} [opts.scope] своя запись недавних в этой таблице (см. storageKey)
+   * @param {Object<string, number>} [opts.counts] сколько аккаунтов в каждом статусе
    * @param {HTMLElement} [opts.hint] куда писать, что будет
+   * @param {boolean} [opts.wide] во всю ширину (окна смены статуса и переноса);
+   *   без него поле не шире 320px — так оно стоит в строке с кнопкой
    * @param {function(Object)} [opts.onChange] зовётся с результатом resolve()
    * @return {Object|null} управление полем; null — нет input
    */
@@ -403,9 +493,10 @@
     var items = [];       // [{value, create}]
     var active = -1;
     var open = false;
+    var typed = false;    // печатали ли с открытия списка (см. viewQuery)
 
     var wrap = document.createElement('div');
-    wrap.className = 'status-picker';
+    wrap.className = 'status-picker' + (opts.wide ? ' status-picker--wide' : '');
     input.parentNode.insertBefore(wrap, input);
     wrap.appendChild(input);
 
@@ -449,7 +540,7 @@
         hint.textContent = 'Выберите из списка или впишите новый статус';
       } else if (res.kind === 'existing') {
         hint.classList.add('is-muted');
-        hint.textContent = 'Статус уже есть в базе';
+        hint.textContent = existingHint(counts, res.value);
       } else if (res.kind === 'case') {
         hint.classList.add('is-info');
         hint.appendChild(document.createTextNode('Такой статус уже есть — будет записан как '));
@@ -496,7 +587,7 @@
 
     function render() {
       var res = current();
-      var query = clean(input.value);
+      var query = viewQuery(typed, input.value);
       var names = suggest(statuses, query, recent);
       items = [];
       list.textContent = '';
@@ -540,6 +631,13 @@
         list.appendChild(el('li', 'status-picker-empty', res.kind === 'invalid' ? res.error : 'Нет статусов'));
       }
       active = -1;
+      // Весь список при открытии — подсветить то, что уже стоит в поле, и
+      // докрутить до него: стрелки пойдут от него, Enter его же и оставит
+      if (!typed && (res.kind === 'existing' || res.kind === 'case')) {
+        for (var k = 0; k < items.length; k++) {
+          if (!items[k].create && items[k].value === res.value) { setActive(k); break; }
+        }
+      }
     }
 
     function place() {
@@ -566,11 +664,12 @@
     }
 
     function show() {
+      typed = false;
+      list.hidden = false; // до render(): докрутить до текущего можно только в видимом списке
+      place();
       render();
-      list.hidden = false;
       open = true;
       input.setAttribute('aria-expanded', 'true');
-      place();
       window.addEventListener('resize', place);
       document.addEventListener('scroll', place, true);
     }
@@ -596,7 +695,10 @@
     input.addEventListener('focus', show);
     input.addEventListener('click', function () { if (!open) show(); });
     input.addEventListener('input', function () {
-      if (!open) show(); else { render(); place(); }
+      if (!open) show();
+      typed = true;
+      render();
+      place();
       notify();
     });
     input.addEventListener('blur', function () {
@@ -655,12 +757,22 @@
       getResolution: current,
       /** Очистить поле (новая проверка). */
       clear: function () { input.value = ''; hide(); notify(); },
-      /** Статус применён: запомнить в недавних и, если новый, добавить в список. */
+      /**
+       * Статус применён: запомнить в недавних. Новый (его не было в списке) —
+       * сообщить всем полям и спискам страницы: он уже есть в базе, и в другом
+       * окне его надо предлагать без перезагрузки.
+       */
       applied: function (status) {
+        if (statuses.indexOf(status) === -1) learnStatus(status);
         statuses = insertSorted(statuses, status);
         recent = remember(recent, status);
         saveRecent(table, scope, recent);
         notify();
+      },
+      /** В базе появился статус (создали в другом окне): добавить в список. */
+      know: function (status) {
+        statuses = insertSorted(statuses, status);
+        if (open) { render(); place(); }
       },
       /** Последний применённый статус этого поля ('' — не было). */
       last: function () { return recent.length ? recent[0] : ''; },
@@ -672,6 +784,7 @@
         if (!byStatus || typeof byStatus !== 'object') return;
         counts = byStatus;
         statuses = mergeStatuses(statuses, byStatus);
+        renderHint(current()); // число в подсказке «в нём сейчас N» — тоже свежее
         if (open) { render(); place(); }
       }
     };
@@ -681,6 +794,20 @@
 
   /** Все поля на странице — чтобы обновление таблицы раздало им свежие числа. */
   var attached = [];
+
+  /**
+   * В базе появился новый статус (его только что создали переносом в одном из
+   * окон): все поля и обычные выпадающие списки страницы узнают его сразу.
+   * Без этого статус, созданный в «Изменить статус», в окне переноса
+   * появлялся бы только после обновления чисел или перезагрузки.
+   *
+   * @param {string} status
+   */
+  function learnStatus(status) {
+    if (!status) return;
+    attached.forEach(function (p) { p.know(status); });
+    addToSelects(status);
+  }
 
   /**
    * Свежие числа по статусам после обновления таблицы (зовёт dashboard-refresh.js
@@ -694,7 +821,8 @@
 
   /**
    * Добавить только что созданный статус в обычные выпадающие списки страницы
-   * (select[data-status-options]): смена статуса, перенос, своя карточка. Без
+   * (select[data-status-options]; с 07.12.2026 это только «Установить статус»
+   * своей карточки — окна смены статуса и переноса перешли на это поле). Без
    * этого новый статус появлялся бы там только после перезагрузки страницы.
    * Служебные пункты ('' и '__new__') остаются на своих местах.
    *
@@ -802,8 +930,8 @@
   var selectsWired = false;
 
   /**
-   * Запуск (dashboard-main.js): разложить списки окон смены статуса,
-   * переноса и своей карточки по папкам и следить за правкой папок.
+   * Запуск (dashboard-main.js): разложить обычные выпадающие списки статусов
+   * (сейчас — своей карточки) по папкам и следить за правкой папок.
    */
   function initSelects() {
     if (typeof document === 'undefined') return;
@@ -818,6 +946,7 @@
 
   window.DashboardStatusPicker = {
     attach: attach,
+    readData: readData,
     addToSelects: addToSelects,
     groupSelects: groupSelects,
     initSelects: initSelects,

@@ -1277,8 +1277,8 @@
         if (!out) return;
         var p = out.p;
         if (out.changed > 0) {
+          // Новый статус applied() сам раздаёт остальным полям и спискам страницы
           if (picker) picker.applied(status);
-          if (created && window.DashboardStatusPicker) window.DashboardStatusPicker.addToSelects(status);
           if (typeof window.refreshDashboardData === 'function') window.refreshDashboardData();
           if (window.DashboardSelection && typeof window.DashboardSelection.clearSelection === 'function') {
             window.DashboardSelection.clearSelection();
@@ -1334,13 +1334,10 @@
 
     var input = $(cfg.input);
     if (input && window.DashboardStatusPicker) {
-      var list = [];
-      var counts = null;
-      try { list = JSON.parse(input.getAttribute('data-statuses') || '[]'); } catch (e) { list = []; }
-      try { counts = JSON.parse(input.getAttribute('data-status-counts') || 'null'); } catch (e) { counts = null; }
+      var data = window.DashboardStatusPicker.readData(input);
       picker = window.DashboardStatusPicker.attach(input, {
-        statuses: Array.isArray(list) ? list : [],
-        counts: counts && typeof counts === 'object' && !Array.isArray(counts) ? counts : null,
+        statuses: data.statuses,
+        counts: data.counts,
         table: (window.DashboardConfig && window.DashboardConfig.currentTable) || 'accounts',
         scope: cfg.scope || '',
         hint: $(cfg.hint),
