@@ -209,6 +209,8 @@
     addClass('vldValidActions', 'd-none');
     if (movers.valid) movers.valid.reset();
     if (movers.invalid) movers.invalid.reset();
+    // Кнопка «В корзину»: если удаление ещё идёт, её вернёт сама цепочка удаления
+    if (!deleting) btnLoading($('vldActionDeleteBtn'), false, DELETE_BTN_HTML);
 
     // Reset stepper
     setStep('count');
@@ -910,6 +912,35 @@
       '. Отменить можно в «Журнале» над таблицей.';
   }
 
+  /** Вопрос перед удалением: группа и число всегда на виду. */
+  function deleteQuestion(n) {
+    return 'Отправить в корзину ' + fmt(n) + ' ' + groupWord('invalid', n) + ' ' + accountsWord(n) + '?';
+  }
+
+  /**
+   * Итог удаления невалидных в корзину.
+   * Сервер переносит только строки вне корзины (deleted_at IS NULL), поэтому
+   * разница «отправили − перенесено» — уже лежавшие в корзине или стёртые.
+   *
+   * @param {number} requested сколько id отправили
+   * @param {number} deleted сколько сервер перенёс в корзину
+   * @return {{text: string, kind: string}} kind: success | warning
+   */
+  function deleteResultText(requested, deleted) {
+    var r = Math.max(0, Math.floor(Number(requested) || 0));
+    var d = Math.max(0, Math.floor(Number(deleted) || 0));
+    var rest = Math.max(0, r - d);
+    if (d === 0) {
+      return { text: 'Ничего не удалено: ' + (r === 1 ? 'этот аккаунт уже' : 'все ' + fmt(r) + ' уже') + ' в корзине или стёрты.', kind: 'warning' };
+    }
+    return {
+      text: 'В корзину отправлено ' + fmt(d) + ' ' + accountsWord(d) + '.' +
+        (rest > 0 ? ' Ещё ' + fmt(rest) + ' уже были в корзине или стёрты.' : '') +
+        ' Вернуть можно в «Журнале» над таблицей.',
+      kind: 'success'
+    };
+  }
+
   var logic = {
     fmt: fmt,
     chunkIds: chunkIds,
@@ -919,7 +950,9 @@
     countFrame: countFrame,
     moveLabel: moveLabel,
     planText: planText,
-    resultText: resultText
+    resultText: resultText,
+    deleteQuestion: deleteQuestion,
+    deleteResultText: deleteResultText
   };
   window.DashboardValidate = { logic: logic };
 
@@ -1235,42 +1268,107 @@
     };
   }
 
-  function deleteInvalid() {
-    var ids = window.__validateInvalidIds;
-    if (!ids || !ids.length) { toast('Нет невалидных', 'warning'); return; }
-    // Вопрос — в своём окне (modules/dialogs.js): оно встаёт поверх окна
-    // проверки и не спорит с ним за фокус. Список ids взят ДО вопроса.
-    window.DashboardDialogs.confirm({
-      title: 'Удалить в корзину ' + ids.length + ' аккаунтов?',
-      confirmText: 'Удалить в корзину'
-    }).then(function (agreed) { if (agreed) runDeleteInvalid(ids); });
+  // ─── Невалидные в корзину ──────────────────────────────
+  //
+  // До 07.12.2026 кнопка звала общую функцию отправки sendInBatches, которую
+  // 06.12.2026 убрали вместе со старым переносом. Нажатие давало
+  // ReferenceError уже после «Удаляю…»: запрос не уходил, кнопка оставалась
+  // заблокированной навсегда, сообщения не было. Теперь у удаления своя
+  // отправка, а вся работа после «да» идёт внутри одной цепочки обещаний:
+  // любая ошибка, даже синхронная, попадает в catch, и кнопка возвращается.
+  // Стережёт tests/validate-delete.test.cjs — он нажимает кнопку.
+
+  var DELETE_BTN_HTML = '<i class="fas fa-trash-alt me-1" aria-hidden="true"></i>В корзину';
+  var deleting = false;
+
+  /**
+   * POST в delete.php одной части id. Сеть упала — бросает; сервер ответил
+   * ошибкой или не JSON — тоже бросает, с понятным текстом.
+   *
+   * @param {Array<number>} ids
+   * @return {Promise<number>} сколько строк сервер перенёс в корзину
+   */
+  function postDelete(ids) {
+    return fetch(window.getTableAwareUrl('delete.php'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify({ ids: ids, csrf: csrf() })
+    }).then(function (r) {
+      return r.json().catch(function () { return null; }).then(function (json) {
+        if (!r.ok || !json || json.success !== true) {
+          throw new Error(serverError({ status: r.status, json: json }));
+        }
+        // Считаем то, что вернул сервер: честный ноль — это ноль
+        var n = Math.floor(Number(json.deleted_count));
+        return isFinite(n) && n > 0 ? n : 0;
+      });
+    }, function () {
+      // Браузер пишет «Failed to fetch» — человеку нужно по-русски
+      throw new Error('нет связи с сервером');
+    });
   }
 
-  /** Само удаление невалидных в корзину — после согласия в deleteInvalid(). */
+  /** Строка итога под кнопками невалидных. kind: success | warning | error. */
+  function showDeleteResult(text, kind) {
+    var el = $('vldActionResult');
+    if (!el) return;
+    el.textContent = text;
+    el.className = 'vld-action-result is-' + kind;
+  }
+
+  function deleteInvalid() {
+    if (deleting) return;
+    var ids = window.__validateInvalidIds;
+    if (!ids || !ids.length) { toast('Нет невалидных', 'warning'); return; }
+    ids = ids.slice(); // список берётся ДО вопроса: пока окно ждёт ответа, страница живёт
+    // Вопрос — в своём окне (modules/dialogs.js): оно встаёт поверх окна
+    // проверки и не спорит с ним за фокус.
+    window.DashboardDialogs.confirm({
+      title: deleteQuestion(ids.length),
+      confirmText: 'Отправить в корзину'
+    }).then(function (agreed) { if (agreed) return runDeleteInvalid(ids); });
+  }
+
+  /**
+   * Само удаление невалидных в корзину — после согласия в deleteInvalid().
+   * Части по ACTION_BATCH идут по очереди; первая ошибка останавливает
+   * остальные, и итог честно говорит, сколько успело уйти.
+   */
   function runDeleteInvalid(ids) {
     var btn = $('vldActionDeleteBtn');
-    btnLoading(btn, true, '<i class="fas fa-spinner fa-spin me-1"></i>Удаляю…');
+    var deleted = 0;
+    deleting = true;
+    btnLoading(btn, true, '<i class="fas fa-spinner fa-spin me-1" aria-hidden="true"></i>Удаляю…');
 
-    sendInBatches('delete.php', ids, {})
-      .then(function (result) {
-        if (result.errors.length) {
-          toast('Ошибки: ' + result.errors.join('; '), 'error');
-        } else {
-          toast('Удалено: ' + result.totalAffected, 'success');
+    return Promise.resolve().then(function () {
+      return chunkIds(ids, ACTION_BATCH).reduce(function (prev, part) {
+        return prev.then(function () {
+          return postDelete(part).then(function (n) { deleted += n; });
+        });
+      }, Promise.resolve());
+    }).then(function () {
+      var r = deleteResultText(ids.length, deleted);
+      showDeleteResult(r.text, r.kind);
+      toast(r.text, r.kind);
+    }).catch(function (err) {
+      var text = 'Не удалось отправить в корзину: ' + (err && err.message ? err.message : 'нет связи с сервером') + '.' +
+        (deleted > 0 ? ' Успели уйти ' + fmt(deleted) + ' ' + accountsWord(deleted) + ' — их можно вернуть в «Журнале».' : ' Ничего не удалено.');
+      showDeleteResult(text, 'error');
+      toast(text, 'error');
+    }).then(function () {
+      if (deleted > 0) {
+        if (typeof window.refreshDashboardData === 'function') window.refreshDashboardData();
+        if (window.DashboardSelection && typeof window.DashboardSelection.clearSelection === 'function') {
+          window.DashboardSelection.clearSelection();
         }
-        if (result.totalAffected > 0) {
-          if (typeof window.refreshDashboardData === 'function') window.refreshDashboardData();
-          if (window.DashboardSelection && typeof window.DashboardSelection.clearSelection === 'function') {
-            window.DashboardSelection.clearSelection();
-          }
-        }
-      })
-      .finally(function () {
-        btnLoading(btn, false, '<i class="fas fa-trash-alt me-1" aria-hidden="true"></i>В корзину');
-        keepFocusInModal(btn);
-        // Ушедшие в корзину расчёт теперь покажет как «не найдено»
-        if (movers.invalid) movers.invalid.replan();
-      });
+      }
+    }).catch(function () { /* обновление таблицы не должно держать кнопку */ }).then(function () {
+      deleting = false;
+      btnLoading(btn, false, DELETE_BTN_HTML);
+      keepFocusInModal(btn);
+      // Ушедшие в корзину расчёт переноса теперь покажет как «не найдено»
+      if (movers.invalid) movers.invalid.replan();
+    });
   }
 
   function btnLoading(btn, on, html) {
