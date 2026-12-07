@@ -40,34 +40,6 @@ trait AccountsRepoDeleteTrait {
     }
 
     /**
-     * Какие из переданных id сейчас НЕ в корзине (deleted_at IS NULL).
-     *
-     * Нужна журналу удаления: в историю операции должны попасть только строки,
-     * которые она реально перенесёт в корзину. Иначе отмена операции вытащит
-     * из корзины и то, что удалял кто-то раньше.
-     * Выборка по PRIMARY частями по Config::ID_LIST_CHUNK.
-     *
-     * @param int[] $ids Id (уже приведённые к int)
-     * @return int[] Подмножество $ids в исходном порядке
-     */
-    public function idsOutsideTrash(array $ids): array {
-        $ids = array_values(array_filter(array_map('intval', $ids)));
-        if (empty($ids)) {
-            return [];
-        }
-
-        $live = array_fill_keys($this->selectIdsInChunks(
-            "SELECT id FROM {$this->table} WHERE id IN ({IDS}) AND deleted_at IS NULL",
-            $ids,
-            'Failed to check trash state'
-        ), true);
-
-        return array_values(array_filter($ids, function ($id) use ($live) {
-            return isset($live[$id]);
-        }));
-    }
-
-    /**
      * Удаление аккаунтов по ID (Soft Delete — в корзину).
      * Если колонки `deleted_at` нет, выполняется hard delete с предварительной
      * очисткой связанных записей.

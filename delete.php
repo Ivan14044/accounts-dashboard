@@ -1,7 +1,26 @@
 <?php
 /**
- * API для удаления аккаунтов
- * Поддерживает удаление выбранных записей или всех по фильтру
+ * API удаления аккаунтов в корзину.
+ *
+ * Режимы:
+ * 1) Выбранные:      {"ids": [1, 2, 3], "csrf": "..."}  (до 50 000 id — Validator::validateIds)
+ * 2) Все по фильтру: ?select=all&<фильтр>, тело {"csrf": "..."}
+ *
+ * Необязательные поля режима «выбранные» (с 07.12.2026, окно проверки на
+ * валидность; таблица их не шлёт и работает как раньше):
+ *   "preview": true — только посчитать, ничего не удалять;
+ *   "expect_status": [{"status": "locked_no_way", "ids": [1, 2]}, ...] —
+ *        статус каждого аккаунта в момент проверки. Кто с тех пор сменил
+ *        статус, не удаляется (summary.moved);
+ *   "expect": "<отпечаток из preview>" — удалить, только если набор не
+ *        изменился с момента расчёта. Иначе HTTP 409 и свежий расчёт.
+ *
+ * Ответ (выбранные): {"success": true, "deleted_count": 4, "deleted_ids": [...],
+ *   "summary": {requested, found, missing, moved, change, from, moved_to, fingerprint},
+ *   "action_id": 77}
+ * HTTP 409: {"success": false, "code": "plan_changed", "error": "…", "summary": {…}}
+ *
+ * Сбой журнала — ошибка, ничего не удалено (AccountsService::applyDeletePlan).
  */
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';
@@ -69,17 +88,44 @@ try {
             'deleted_count' => $deleted
         ]);
     } else {
-        // Удаление выбранных записей
+        // Удаление выбранных записей: расчёт → (сверка) → удаление
         $validIds = Validator::validateIds($ids);
-        
-        Logger::debug('DELETE: Attempting to delete accounts', ['count' => count($validIds)]);
-        $deleted = $service->deleteAccounts($validIds);
-        Logger::info('DELETE: Successfully deleted accounts', ['count' => $deleted]);
-        
+        $expectStatus = DeletePlanner::normalizeExpect($input['expect_status'] ?? null);
+        $plan = $service->planDeleteByIds($validIds, $expectStatus);
+        $summary = DeletePlanner::summary($plan);
+
+        if (!empty($input['preview'])) {
+            json_success(['preview' => true, 'summary' => $summary]);
+        }
+
+        $expect = isset($input['expect']) ? (string)$input['expect'] : '';
+        if ($expect !== '' && !hash_equals($plan['fingerprint'], $expect)) {
+            Logger::info('DELETE: plan changed before apply', ['change' => $plan['change'], 'moved' => $plan['moved']]);
+            json_response([
+                'success' => false,
+                'code' => 'plan_changed',
+                'error' => 'Пока окно было открыто, набор аккаунтов изменился. Ничего не удалено — проверьте новое число и нажмите ещё раз.',
+                'summary' => $summary,
+            ], 409);
+        }
+
+        $result = $service->applyDeletePlan($plan);
+        $deleted = $result['changed'];
+        $summary['changed'] = $deleted;
+        Logger::info('DELETE: Successfully deleted accounts', [
+            'count' => $deleted,
+            'requested' => $plan['requested'],
+            'moved' => $plan['moved'],
+            'missing' => $plan['missing'],
+            'action_id' => $result['action_id'],
+        ]);
+
         json_success([
             'message' => "Удалено $deleted аккаунтов",
             'deleted_count' => $deleted,
-            'deleted_ids' => $validIds
+            'deleted_ids' => $validIds,
+            'summary' => $summary,
+            'action_id' => $result['action_id'],
         ]);
     }
     
