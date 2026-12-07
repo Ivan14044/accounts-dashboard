@@ -307,7 +307,11 @@ $rows = Database::getInstance()->prepare("SELECT * FROM accounts WHERE status = 
     «Массовый перенос» (`#transferStatusInput`) и оба поля окна проверки.
     Одно поле вместо пары «список + строка «Новый статус»»: подсказки с
     числом аккаунтов, «Создать статус …», регистр как у существующего
-    (`resolve()` → `empty/existing/case/new/invalid`). Список статусов и
+    (`resolve()` → `empty/existing/case/new/invalid`). Под полем
+    (`renderHint()`) у `existing` — пусто (с 08.12.2026, просьба владельца;
+    раньше «Статус уже есть — в нём сейчас N»), у остальных — строка;
+    `min-height` подсказки равен её `line-height`, иначе окно меняет
+    высоту на выборе статуса. Список статусов и
     числа сервер считает ОДИН раз — `status_picker_json()` из
     `includes/Utils.php` в начале окон `templates/dashboard.php`
     (`$statusPick`), в поля они ложатся атрибутами `data-statuses` /

@@ -60,7 +60,9 @@
  *   - открытое поле показывает ВЕСЬ список с подсвеченным текущим статусом;
  *     отбор начинается, только когда человек начал печатать (viewQuery).
  *     Раньше поле с «avtoreg_app» внутри открывалось списком из одной строки;
- *   - подсказка у существующего статуса говорит, сколько в нём аккаунтов;
+ *   - под существующим статусом подсказки нет (с 08.12.2026; до того была
+ *     «Статус уже есть — в нём сейчас N аккаунтов», владелец попросил убрать
+ *     — число и так стоит рядом со статусом в списке);
  *   - созданный в одном окне статус сразу появляется в полях остальных окон
  *     (learnStatus), без перезагрузки страницы;
  *   - длинные имена в списке переносятся, а не обрезаются многоточием.
@@ -263,37 +265,6 @@
   }
 
   /**
-   * «аккаунт / аккаунта / аккаунтов» для числа.
-   * @param {*} n мусор и отрицательные — как ноль
-   * @return {string}
-   */
-  function accountsWord(n) {
-    var v = Math.floor(Number(n));
-    if (!isFinite(v) || v < 0) v = 0;
-    var d = v % 10;
-    var dd = v % 100;
-    if (d === 1 && dd !== 11) return 'аккаунт';
-    if (d >= 2 && d <= 4 && (dd < 12 || dd > 14)) return 'аккаунта';
-    return 'аккаунтов';
-  }
-
-  /**
-   * Подсказка под полем, когда выбран существующий статус: сколько в нём
-   * аккаунтов сейчас (вся таблица, те же числа, что в списке). Чисел нет
-   * (старая страница без них) — просто «уже есть».
-   *
-   * @param {Object<string, number>|null} counts
-   * @param {string} status
-   * @return {string}
-   */
-  function existingHint(counts, status) {
-    if (!counts || typeof counts !== 'object') return 'Статус уже есть в базе';
-    var label = countLabel(counts, status);
-    if (label === '0') return 'Статус уже есть — сейчас в нём пусто';
-    return 'Статус уже есть — в нём сейчас ' + label + ' ' + accountsWord(label.replace(/\D/g, ''));
-  }
-
-  /**
    * Список статусов и числа для поля — из его атрибутов data-statuses и
    * data-status-counts (сервер пишет их функцией status_picker_json()).
    * Битый атрибут не роняет поле: список пуст, чисел нет.
@@ -418,8 +389,6 @@
   }
 
   var logic = {
-    accountsWord: accountsWord,
-    existingHint: existingHint,
     readData: readData,
     viewQuery: viewQuery,
     sections: sections,
@@ -543,8 +512,10 @@
         hint.classList.add('is-muted');
         hint.textContent = 'Выберите из списка или впишите новый статус';
       } else if (res.kind === 'existing') {
-        hint.classList.add('is-muted');
-        hint.textContent = existingHint(counts, res.value);
+        // Под существующим статусом — пусто. Была строка «Статус уже есть —
+        // в нём сейчас N аккаунтов», владелец попросил убрать (08.12.2026):
+        // число и так стоит рядом со статусом в списке. Высоту строки держит
+        // min-height подсказки, поэтому окно от этого не прыгает.
       } else if (res.kind === 'case') {
         hint.classList.add('is-info');
         hint.appendChild(document.createTextNode('Такой статус уже есть — будет записан как '));
@@ -792,7 +763,7 @@
         if (!byStatus || typeof byStatus !== 'object') return;
         counts = byStatus;
         statuses = mergeStatuses(statuses, byStatus);
-        renderHint(current()); // число в подсказке «в нём сейчас N» — тоже свежее
+        renderHint(current()); // набранный «новый» мог появиться в базе — подсказка уже не про новый
         if (open) { render(); place(); }
       }
     };
