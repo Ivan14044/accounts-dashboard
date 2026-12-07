@@ -810,6 +810,7 @@ function activePeriod(): string {
     <link href="assets/css/core-mac.css?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>" rel="stylesheet">
 </head>
 <body>
+<div class="mac-wall" aria-hidden="true"></div>
     <!-- Шапка — матовое стекло, как у главной (каркас: assets/css/solo-pages.css) -->
     <header class="solo-nav">
         <a class="solo-nav__brand" href="index.php" title="К таблице аккаунтов" aria-label="К таблице аккаунтов">

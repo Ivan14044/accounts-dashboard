@@ -359,6 +359,7 @@ $assetV = defined('ASSETS_VERSION') ? ASSETS_VERSION : (string) max(filemtime(__
   <link href="assets/css/core-mac.css?v=<?= e($assetV) ?>" rel="stylesheet">
 </head>
 <body>
+<div class="mac-wall" aria-hidden="true"></div>
   <button type="button" id="themeToggle" class="login-theme-toggle" title="Тёмная тема" aria-pressed="false" aria-label="Переключить тему">
     <?= AnimatedIcons::html('theme') ?>
   </button>
