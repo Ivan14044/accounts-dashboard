@@ -273,28 +273,8 @@ test('папки: обычный выпадающий список — груп�
 // ── Одно поле статуса во всех окнах (с 07.12.2026) ──────────────────────
 // Окна «Изменить статус» и «Массовый перенос» перешли с пары «список + новый
 // статус» на это же поле. Данные для поля лежат в атрибутах data-* у самого
-// поля (их пишет сервер); подсказка у существующего статуса говорит, сколько в
-// нём аккаунтов; открытое поле показывает ВЕСЬ список, а не одно совпадение
-// с тем, что уже стоит в поле.
-
-test('сколько аккаунтов — слово по-русски', () => {
-  const { accountsWord } = load(false);
-  const cases = { 0: 'аккаунтов', 1: 'аккаунт', 2: 'аккаунта', 4: 'аккаунта', 5: 'аккаунтов',
-    11: 'аккаунтов', 12: 'аккаунтов', 14: 'аккаунтов', 21: 'аккаунт', 22: 'аккаунта',
-    101: 'аккаунт', 111: 'аккаунтов', 1234: 'аккаунта' };
-  Object.keys(cases).forEach((n) => assert.equal(accountsWord(Number(n)), cases[n], 'для ' + n));
-  assert.equal(accountsWord('мусор'), 'аккаунтов');
-  assert.equal(accountsWord(-3), 'аккаунтов');
-});
-
-test('подсказка у существующего статуса — сколько в нём сейчас аккаунтов', () => {
-  const { existingHint } = load(false);
-  assert.equal(existingHint({ ban: 1234 }, 'ban'), 'Статус уже есть — в нём сейчас 1 234 аккаунта');
-  assert.equal(existingHint({ ban: 1 }, 'ban'), 'Статус уже есть — в нём сейчас 1 аккаунт');
-  assert.equal(existingHint({ ban: 0 }, 'ban'), 'Статус уже есть — сейчас в нём пусто');
-  assert.equal(existingHint({}, 'ban'), 'Статус уже есть — сейчас в нём пусто', 'всех перенесли — пусто');
-  assert.equal(existingHint(null, 'ban'), 'Статус уже есть в базе', 'чисел нет — без числа');
-});
+// поля (их пишет сервер); открытое поле показывает ВЕСЬ список, а не одно
+// совпадение с тем, что уже стоит в поле.
 
 test('данные поля из атрибутов: список и числа, мусор не роняет поле', () => {
   const { readData } = load(false);
@@ -384,7 +364,8 @@ function fakePage() {
   return { document, window, node, body };
 }
 
-function attachLive() {
+function attachLive(o) {
+  o = o || {};
   const page = fakePage();
   const ctx = vm.createContext({ window: page.window, document: page.document, console });
   vm.runInContext(fs.readFileSync('assets/js/modules/constants.js', 'utf8'), ctx);
@@ -395,11 +376,11 @@ function attachLive() {
   const input = page.node('input');
   holder.appendChild(input);
   const hint = page.node('div');
-  input.value = 'king';
-  const api = ctx.window.DashboardStatusPicker.attach(input, { statuses: EXISTING, hint });
+  input.value = 'value' in o ? o.value : 'king';
+  const api = ctx.window.DashboardStatusPicker.attach(input, { statuses: EXISTING, hint, counts: o.counts });
   const list = page.body.children.find((c) => c.attrs.role === 'listbox');
   assert.ok(api && list, 'поле поставлено, список лежит в <body>');
-  return { input, list, api };
+  return { input, list, api, hint };
 }
 
 test('курсор в поле (окно само поставило) — список НЕ раскрывается', () => {
@@ -426,4 +407,35 @@ test('щелчок по полю, набор и стрелка вниз — ра
   f.input.fire('focus');
   f.input.fire('keydown', { key: 'ArrowDown' });
   assert.equal(f.list.hidden, false, 'стрелка вниз — список открыт');
+});
+
+// ── Подсказка под полем (08.12.2026) ────────────────────────────────────
+//
+// Владелец попросил убрать строку «Статус уже есть — в нём сейчас 11 266
+// аккаунтов»: выбрал существующий статус — под полем пусто. Число и так
+// стоит рядом со статусом в списке. Остальные подсказки остаются: они
+// предупреждают о том, чего человек не ждёт (новый статус появится, регистр
+// будет другим, имя не подходит).
+
+test('выбран существующий статус — под полем ничего не пишется', () => {
+  const f = attachLive({ counts: { king: 11266, used: 3 } });
+  assert.equal(f.hint.textContent, '', 'при открытии со статусом в поле');
+  f.api.set('used');
+  assert.equal(f.hint.textContent, '', 'выбрали другой существующий');
+  f.api.setCounts({ king: 11300, used: 0 });
+  assert.equal(f.hint.textContent, '', 'свежие числа после обновления таблицы не возвращают строку');
+  const bare = attachLive({ counts: null });
+  assert.equal(bare.hint.textContent, '', 'и без чисел — без «уже есть в базе»');
+});
+
+test('остальные подсказки под полем на месте: пусто, регистр, новый, ошибка', () => {
+  const f = attachLive({ value: '', counts: { king: 1 } });
+  assert.match(f.hint.textContent, /Выберите из списка или впишите новый статус/);
+  f.api.set('PERECHEK_NEW');
+  assert.match(f.hint.textContent, /будет записан как «perechek_new»/);
+  f.api.set('invalid_08_12');
+  assert.match(f.hint.textContent, /Новый статус — появится при переносе/);
+  f.api.set('плохо<имя>');
+  assert.equal(f.input.classList.contains('is-invalid'), true);
+  assert.notEqual(f.hint.textContent, '');
 });

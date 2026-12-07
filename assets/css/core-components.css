@@ -338,9 +338,12 @@
   padding: 8px 10px;
   color: var(--bs-secondary-color);
 }
+/* Пустая подсказка держит ровно одну строку (min-height = line-height): под
+   существующим статусом она пустая (с 08.12.2026), и при 1.2em окно на выборе
+   статуса съёживалось на 2px — замер на стенде, 17 → 15px. */
 .status-picker-hint {
   margin-top: 6px;
-  min-height: 1.2em;
+  min-height: 1.35em;
   font-size: .8rem;
   line-height: 1.35;
 }
