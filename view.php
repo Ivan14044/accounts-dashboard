@@ -347,7 +347,7 @@ foreach (['left', 'right'] as $side) {
 </main>
 
 <script type="application/json" id="accountViewData"><?= $pagePayload ?></script>
-<script src="assets/vendor/bootstrap/bootstrap.bundle.min.js"></script>
+<script src="assets/vendor/bootstrap/bootstrap.bundle.min.js?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>"></script>
 <!-- Свои окна вопросов вместо системных: до скрипта страницы, он их зовёт -->
 <script src="assets/js/modules/dialogs.js?v=<?= ASSETS_VERSION ?>"></script>
 <script src="assets/js/account-view.js?v=<?= ASSETS_VERSION ?>"></script>

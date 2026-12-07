@@ -1753,7 +1753,7 @@ require_once __DIR__ . '/../includes/AnimatedIcons.php'; // значки кно�
   </div>
 </div>
 
-<script src="assets/vendor/bootstrap/bootstrap.bundle.min.js"></script>
+<script src="assets/vendor/bootstrap/bootstrap.bundle.min.js?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>"></script>
 <script src="assets/vendor/nouislider/nouislider.min.js" defer></script>
 <!-- Инлайны с конфигом. Они ОБЯЗАНЫ выполниться до бандлов: constants.js читает
      window.DashboardConfig.activeFiltersCount в момент загрузки, и если бандл

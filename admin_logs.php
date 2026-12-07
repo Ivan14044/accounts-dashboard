@@ -1218,7 +1218,7 @@ function activePeriod(): string {
         </div>
     </div>
 
-    <script src="assets/vendor/bootstrap/bootstrap.bundle.min.js"></script>
+    <script src="assets/vendor/bootstrap/bootstrap.bundle.min.js?v=<?= defined('ASSETS_VERSION') ? ASSETS_VERSION : time() ?>"></script>
     <script>
         // Данные логов для модального окна
         const logsData = <?= json_encode(array_values($logs), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?>;
