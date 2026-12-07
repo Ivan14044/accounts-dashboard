@@ -19,6 +19,7 @@
 
   const getEl = (id) => (typeof domCache !== 'undefined' && domCache.getById ? domCache.getById(id) : document.getElementById(id));
   const getSel = (sel) => (typeof domCache !== 'undefined' && domCache.get ? domCache.get(sel) : document.querySelector(sel));
+  const NO_HIDDEN = new Set();
 
   function shouldVirtualize(rowCount, threshold) {
     const perPage = parseInt(new URLSearchParams(window.location.search).get('per_page') || '25', 10);
@@ -147,6 +148,12 @@
         return;
       }
       if (this.virtualScroller) this.virtualScroller.disable(true);
+      // Скрытых колонок в строках нет вовсе (columns-cards-settings.js,
+      // getHiddenColumns): раньше каждая строка несла все колонки таблицы, а
+      // лишние прятались стилем после отрисовки. Ответ запоминаем, чтобы
+      // показанную колонку дорисовать без запроса на сервер (redraw).
+      this.hiddenCols = typeof getHiddenColumns === 'function' ? getHiddenColumns() : new Set();
+      this.lastData = data;
       // Полные значения доступны copy/edit через getRowValue, включая пустой ответ.
       this.rowsById = new Map(rows.map(r => [String(r.id), r]));
       // Пришли свежие данные — запомненные раньше полные значения могли устареть.
@@ -252,7 +259,26 @@
       </td></tr>`;
     }
 
+    /**
+     * Перерисовать строки из последнего ответа сервера, без запроса.
+     * Нужен, когда показали колонку, ячеек которой в строках нет.
+     * @param {string[]} [needCols] колонки, которые должны оказаться в строках
+     * @return {boolean} false — перерисовывать нечем: страница как пришла с
+     *   сервера (ответов ещё не было), ответ пустой или в нём нет нужной
+     *   колонки. Тогда строки надо запросить заново.
+     */
+    redraw(needCols) {
+      const data = this.lastData;
+      if (!data || !Array.isArray(data.rows) || !data.rows.length) return false;
+      const cols = Array.isArray(data.columns) ? data.columns : [];
+      if (Array.isArray(needCols) && needCols.some(c => cols.indexOf(c) === -1)) return false;
+      this.updateRows(data);
+      return true;
+    }
+
     renderRow(row, columnKeys) {
+      // Обычно набор выставил updateRows; прямой вызов без него спрашивает сам.
+      const hidden = this.hiddenCols || (typeof getHiddenColumns === 'function' ? getHiddenColumns() : NO_HIDDEN);
       const cellsHtml = columnKeys.map(col => {
         if (col === 'id') {
           const idCell = `<td class="ac-cell ac-cell--id" data-col="id">
@@ -263,8 +289,11 @@
               <i class="far fa-star"></i>
             </button>
           </td>`;
-          return idCell + favoriteCell;
+          // «Избранное» стоит сразу за номером и остаётся, даже если номер скрыт:
+          // её заголовок не прячется никогда.
+          return (hidden.has('id') ? '' : idCell) + favoriteCell;
         }
+        if (hidden.has(col)) return '';
         return `<td class="ac-cell" data-col="${col}">${this.renderCellContent(col, row)}</td>`;
       }).join('');
 

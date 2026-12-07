@@ -630,6 +630,45 @@ layout-догон (`tableLayoutManager.refresh()`, виртуализация, s
 обрезаются никогда (их таблица показывает целиком). Стережёт
 `tests/test_refresh_rows_clip.php`.
 
+### Таблица аккаунтов: что делает её тяжёлой (с 07.12.2026)
+
+Таблица — самый тяжёлый кусок главной: на проде 176 колонок, до 200 строк.
+Три правила, нарушение каждого стоило заметных тормозов (замеры — в
+CLAUDE.md, «Скорость таблицы при отметке и переносе»):
+
+1. **Скрытых колонок в строках нет.** Строки, которые рисует
+   `table-module.js`, берут набор у `getHiddenColumns()`
+   (`columns-cards-settings.js`, источник — галочки окна настроек), строки
+   с сервера чистит `syncTableColumns()` одним проходом. Заголовки `th`
+   остаются все и прячутся стилем. Нужна ячейка колонки, которая может
+   быть скрыта, — проверяйте на `null`: её нет в DOM, а не «невидима».
+   Показали колонку, которой нет в строках, — `tableModule.redraw()` из
+   последнего ответа, иначе один `refreshDashboardData()`. Стережёт
+   `tests/table-hidden-columns.test.cjs`.
+2. **Внутри `#accountsTable tbody` ничего не плавает.** Любой CSS-переход
+   внутри таблицы перерисовывает её целиком на каждом кадре; правило
+   `transition: none !important` в `core-tables.css` гасит все. Анимации
+   (`fa-spin` при сохранении) не тронуты. Хотите движение в строке — только
+   `transform`/`opacity` на отдельном слое и с замером. Стережёт
+   `tests/table-no-transitions.test.cjs`.
+3. **Закреплённые ячейки — только у строк рядом с экраном.** Галочка,
+   «Открыть» и (на телефоне) номер залипают через `position: sticky`, а
+   каждая такая ячейка — отдельный слой. `modules/table-pinned-rows.js`
+   ставит `is-far` строкам дальше 1000px от экрана И от края рамки таблицы
+   (`rootMargin` + `scrollMargin` у IntersectionObserver), CSS снимает с них
+   залипание. Без `scrollMargin` модуль молчит. Новая залипающая ячейка —
+   добавьте её в правило `tr.is-far` в `core-tables.css`. Стережёт
+   `tests/table-pinned-rows.test.cjs`.
+
+Выбор строк (`dashboard-selection.js`) ищет галочки только в `tbody`
+таблицы и кнопки — по одной через `getElementById`; поиск по всему
+документу на каждый щелчок не возвращайте (`tests/selection-hot-path.test.cjs`).
+Полоска-таймер тоста сжимается `transform: scaleX`, а не `width`
+(`tests/toast-progress.test.cjs`).
+
+Мерить — не на глаз: трасса Chromium (`UpdateLayoutTree`, `Layout`, `Paint`,
+`Layerize`) по одному и тому же сценарию до и после, минимум два прогона.
+
 ### Движение в окнах (`modules/window-motion.js`, с 06.12.2026)
 
 `DashboardWindowMotion.init()` вешает слежку на каждое открытое окно Bootstrap
@@ -717,7 +756,8 @@ MIT): там это React-компоненты с библиотекой motion,
 | `window-motion.js` | Плавное раскрытие блоков и рост окон Bootstrap — см. «Движение в окнах» |
 | `dashboard-refresh.js` | refreshDashboardData, collectRefreshParams, setTableLoadingState |
 | `dashboard-stats.js` | Скрытие/показ карточек статистики |
-| `table-module.js` | Виртуализация, рендеринг строк |
+| `table-module.js` | Виртуализация, рендеринг строк (только видимые колонки), `redraw()` из последнего ответа |
+| `table-pinned-rows.js` | `is-far` у строк далеко от экрана — снимает с них залипающие ячейки (см. «Таблица аккаунтов: что делает её тяжёлой») |
 | `touch-gestures.js` | Свайп влево по карточке статистики (мобильные) |
 | `dom-cache.js` | Кеширование DOM-элементов |
 | `performance.js` | debounce, batchDOM, BatchUpdater |
