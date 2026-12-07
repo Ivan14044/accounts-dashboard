@@ -318,3 +318,112 @@ test('открытое поле показывает весь список, от
   assert.equal(viewQuery(true, ''), '');
   assert.equal(viewQuery(false, null), '');
 });
+
+// ── Живое поле: когда раскрывается список (07.12.2026) ──────────────────
+//
+// Жалоба владельца: нажал «Изменить статус» — окно открылось, и список
+// статусов сразу раскрылся сам, закрыв половину окна. Окно ставит курсор в
+// поле (чтобы можно было сразу печатать), а поле раскрывало список на
+// любое попадание курсора. Теперь список раскрывается, когда человек сам
+// этого хочет: щелчок по полю, набор текста, стрелка вниз.
+
+/** Минимальная поддельная страница: ровно то, что трогает attach(). */
+function fakePage() {
+  const listeners = {};
+  function node(tag) {
+    const own = {};
+    const classes = new Set();
+    const n = {
+      tagName: String(tag).toUpperCase(), children: [], parentNode: null, hidden: false, value: '',
+      style: {}, attrs: {}, _text: '',
+      get textContent() { return this._text + this.children.map((c) => c.textContent).join(''); },
+      set textContent(v) { this._text = String(v); this.children = []; },
+      get className() { return Array.from(classes).join(' '); },
+      set className(v) { classes.clear(); String(v).split(/\s+/).filter(Boolean).forEach((c) => classes.add(c)); },
+      classList: {
+        add: (...c) => c.forEach((x) => classes.add(x)),
+        remove: (...c) => c.forEach((x) => classes.delete(x)),
+        contains: (c) => classes.has(c),
+        toggle: (c, on) => { const w = on === undefined ? !classes.has(c) : !!on; if (w) classes.add(c); else classes.delete(c); return w; }
+      },
+      setAttribute(k, v) { this.attrs[k] = String(v); },
+      removeAttribute(k) { delete this.attrs[k]; },
+      getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; },
+      appendChild(c) { if (c.parentNode) c.parentNode.children = c.parentNode.children.filter((x) => x !== c); c.parentNode = this; this.children.push(c); return c; },
+      insertBefore(c, ref) { c.parentNode = this; const i = this.children.indexOf(ref); this.children.splice(i < 0 ? this.children.length : i, 0, c); return c; },
+      querySelectorAll(sel) {
+        const out = [];
+        const walk = (x) => x.children.forEach((c) => { if (sel === '[role="option"]' && c.attrs.role === 'option') out.push(c); walk(c); });
+        walk(this);
+        return out;
+      },
+      addEventListener(ev, fn) { (own[ev] = own[ev] || []).push(fn); },
+      removeEventListener() {},
+      fire(ev, extra) { (own[ev] || []).forEach((fn) => fn(Object.assign({ preventDefault() {}, stopPropagation() {}, target: n }, extra || {}))); },
+      getBoundingClientRect: () => ({ top: 100, bottom: 130, left: 10, right: 330, width: 320, height: 30 }),
+      scrollIntoView() {},
+      focus() { n.fire('focus'); }
+    };
+    return n;
+  }
+  const body = node('body');
+  const document = {
+    body,
+    documentElement: { clientHeight: 900, clientWidth: 1440 },
+    createElement: node,
+    createTextNode: (t) => { const x = node('#text'); x._text = String(t); return x; },
+    addEventListener(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
+    removeEventListener() {},
+    querySelectorAll: () => []
+  };
+  const window = {
+    innerHeight: 900, innerWidth: 1440,
+    addEventListener() {}, removeEventListener() {},
+    localStorage: { getItem: () => null, setItem() {} }
+  };
+  return { document, window, node, body };
+}
+
+function attachLive() {
+  const page = fakePage();
+  const ctx = vm.createContext({ window: page.window, document: page.document, console });
+  vm.runInContext(fs.readFileSync('assets/js/modules/constants.js', 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync('assets/js/modules/status-filter.js', 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync('assets/js/modules/status-picker.js', 'utf8'), ctx);
+  const holder = page.node('div');
+  page.body.appendChild(holder);
+  const input = page.node('input');
+  holder.appendChild(input);
+  const hint = page.node('div');
+  input.value = 'king';
+  const api = ctx.window.DashboardStatusPicker.attach(input, { statuses: EXISTING, hint });
+  const list = page.body.children.find((c) => c.attrs.role === 'listbox');
+  assert.ok(api && list, 'поле поставлено, список лежит в <body>');
+  return { input, list, api };
+}
+
+test('курсор в поле (окно само поставило) — список НЕ раскрывается', () => {
+  const { input, list } = attachLive();
+  input.fire('focus');
+  assert.equal(list.hidden, true, 'список раскрылся сам — закрыл бы окно «Изменить статус»');
+  assert.equal(input.getAttribute('aria-expanded'), 'false');
+});
+
+test('щелчок по полю, набор и стрелка вниз — раскрывают список', () => {
+  let f = attachLive();
+  f.input.fire('focus');
+  f.input.fire('click');
+  assert.equal(f.list.hidden, false, 'щелчок по полю — список открыт');
+  assert.equal(f.input.getAttribute('aria-expanded'), 'true');
+
+  f = attachLive();
+  f.input.fire('focus');
+  f.input.value = 'ki';
+  f.input.fire('input');
+  assert.equal(f.list.hidden, false, 'начали печатать — список открыт');
+
+  f = attachLive();
+  f.input.fire('focus');
+  f.input.fire('keydown', { key: 'ArrowDown' });
+  assert.equal(f.list.hidden, false, 'стрелка вниз — список открыт');
+});

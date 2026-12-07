@@ -1210,11 +1210,18 @@ document.addEventListener('click', handleDocumentClick, { passive: false });
       const fmt = (n) => Number(n).toLocaleString('ru-RU');
       if (deleted === 0) {
         showToast('Ни одна запись не удалена: выбранных строк уже нет в таблице (в корзине или удалены).', 'warning');
-      } else if (requestedCount !== null && deleted < requestedCount) {
-        showToast('В корзину: ' + fmt(deleted) + ' из ' + fmt(requestedCount) +
-          '. Остальные ' + fmt(requestedCount - deleted) + ' уже были в корзине или не найдены.', 'success');
       } else {
-        showToast('В корзину: ' + fmt(deleted), 'success');
+        // Одно сообщение с кнопкой «Отменить» — без второго «Можно отменить: …»
+        // от журнала отмен после обновления таблицы (с 07.12.2026)
+        const msg = (requestedCount !== null && deleted < requestedCount)
+          ? 'В корзину: ' + fmt(deleted) + ' из ' + fmt(requestedCount) +
+            '. Остальные ' + fmt(requestedCount - deleted) + ' уже были в корзине или не найдены.'
+          : 'В корзину: ' + fmt(deleted);
+        if (window.UndoManager && typeof window.UndoManager.notify === 'function') {
+          window.UndoManager.notify(msg, 'success');
+        } else {
+          showToast(msg, 'success');
+        }
       }
 
       if (window.DashboardSelection) {

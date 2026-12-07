@@ -86,13 +86,16 @@ test('на кнопке — группа и число, с правильным 
   assert.equal(groupWord('valid', 0), 'валидных');
 });
 
-test('строка расчёта: сколько переедет, откуда, что не трогаем', () => {
+test('переносить есть кого — под полем ничего (число и так на кнопке)', () => {
+  // До 07.12.2026 тут были «Переедут 1 200 → «sold»», «Сейчас: …» и «уже
+  // там: …». Владелец попросил убрать: появляясь на каждый выбор статуса,
+  // строки двигали окно, а число уже стоит на кнопке «Перенести N …».
   const { planText } = load();
   const t = plain(planText({ change: 1200, already: 30, missing: 4,
     from: [{ status: 'new', count: 700 }, { status: 'ban', count: 300 }, { status: '', count: 150 }, { status: 'x', count: 50 }] }, 'sold'));
-  assert.equal(t.head, 'Переедут 1' + NB + '200 → «sold»');
-  assert.equal(t.from, 'Сейчас: «new» — 700, «ban» — 300, «без статуса» — 150 и ещё 1 стат.');
-  assert.equal(t.meta, 'уже там: 30 (не трогаем) · не найдено: 4 (удалены или в корзине)');
+  assert.equal(t.head, '');
+  assert.equal(t.from, '');
+  assert.equal(t.meta, '');
   assert.equal(t.canApply, true);
 });
 
@@ -104,8 +107,8 @@ test('менять нечего — перенос запрещён', () => {
   assert.equal(all.from, '');
   assert.equal(all.meta, '', '«уже там» при нуле переездов не дублируется');
   const none = plain(planText({ change: 0, already: 0, missing: 5, from: [] }, 'sold'));
-  assert.match(none.head, /ни одного аккаунта не нашлось/);
-  assert.equal(none.meta, 'не найдено: 5 (удалены или в корзине)');
+  assert.equal(none.head, 'Менять нечего — ни одного аккаунта не нашлось (удалены или в корзине)');
+  assert.equal(none.meta, '', 'причина уже в первой строке');
   assert.equal(none.canApply, false);
   assert.equal(planText(null, 'sold').canApply, false, 'нет расчёта — нечего применять');
 });
