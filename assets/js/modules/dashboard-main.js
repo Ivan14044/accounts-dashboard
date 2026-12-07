@@ -93,8 +93,9 @@ class DashboardMain {
         logger.warn('⚠️ Модуль DashboardSidebar не найден');
       }
 
-      // Выпадающие списки статусов в окнах (смена статуса, перенос, своя
-      // карточка) — по тем же папкам, что колонка
+      // Выпадающий список статусов своей карточки — по тем же папкам, что
+      // колонка. В окнах смены статуса и переноса с 07.12.2026 вместо списка
+      // поле с подсказками (status-picker.js), оно раскладывает по папкам само.
       if (window.DashboardStatusPicker && typeof window.DashboardStatusPicker.initSelects === 'function') {
         window.DashboardStatusPicker.initSelects();
       }

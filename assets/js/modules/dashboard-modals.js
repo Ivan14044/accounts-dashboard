@@ -11,6 +11,52 @@ function getElementById(id) {
   return document.getElementById(id);
 }
 
+/**
+ * Поставить общее поле статуса (modules/status-picker.js) в окно «Изменить
+ * статус» или «Массовый перенос». Список и числа — из атрибутов самого поля.
+ * Оба окна ведут ОДНУ запись недавних статусов (scope 'change'): это ручной
+ * перенос «куда я недавно переносил». Не запись окна проверки (без scope) —
+ * та подставляется в поле невалидных сама, и туда приехал бы статус из
+ * обычной смены.
+ *
+ * @param {HTMLInputElement|null} input
+ * @param {HTMLElement|null} hint куда писать, что будет со статусом
+ * @param {function(Object)} [onChange] результат resolve() при каждом изменении
+ * @return {Object|null} управление полем; null — нет поля или модуль не загружен
+ *   (тогда поле остаётся обычной строкой ввода)
+ */
+function attachStatusPicker(input, hint, onChange) {
+  const SP = window.DashboardStatusPicker;
+  if (!input || !SP || typeof SP.attach !== 'function') return null;
+  const data = SP.readData(input);
+  return SP.attach(input, {
+    statuses: data.statuses,
+    counts: data.counts,
+    table: (window.DashboardConfig && window.DashboardConfig.currentTable) || 'accounts',
+    scope: 'change',
+    wide: true,
+    hint: hint,
+    onChange: onChange
+  });
+}
+
+/**
+ * Какой статус уйдёт на сервер. Отличие только в регистре — существующее
+ * написание (второй статус «PERECHEK_NEW» рядом с «perechek_new» не
+ * создаётся). Имя, которое сервер не примет, — пустое значение и текст
+ * ошибки. Поля нет — обычная строка ввода.
+ *
+ * @return {{value: string, error: (string|null)}}
+ */
+function pickedStatus(picker, input) {
+  if (picker) {
+    const res = picker.getResolution();
+    if (res.kind === 'invalid') return { value: '', error: res.error };
+    return { value: res.kind === 'empty' ? '' : res.value, error: null };
+  }
+  return { value: ((input && input.value) || '').trim(), error: null };
+}
+
 // Инициализация модального окна изменения статуса.
 //
 // Окно сначала СЧИТАЕТ, потом меняет. Как только выбран или вписан статус,
@@ -23,6 +69,12 @@ function getElementById(id) {
 // Весь выбор уходит ОДНИМ запросом — значит, одна операция в журнале и одна
 // отмена. Раньше выбор больше 1000 резался на запросы по 1000, неудачные
 // части молча пропускались, а тост всё равно был зелёным.
+//
+// Статус — одно поле (с 07.12.2026), то же, что в окне проверки на
+// валидность (modules/status-picker.js): подсказки с числом аккаунтов,
+// «Создать статус», регистр как у существующего. Раньше было два поля через
+// «или»: список и строка «Новый статус», и набранное молча побеждало
+// выбранное в списке.
 function initStatusModal() {
   const changeStatusSelected = getElementById('changeStatusSelected');
   const applyStatusBtn = getElementById('applyStatusBtn');
@@ -30,8 +82,12 @@ function initStatusModal() {
 
   if (!changeStatusSelected || !applyStatusBtn || !statusModalEl) return;
 
-  const statusSelect = getElementById('statusSelect');
-  const statusNewInput = getElementById('statusNewInput');
+  const statusInput = getElementById('statusInput');
+  let statusPicker = null; // ставится ниже, когда объявлено всё, что зовёт его onChange
+  let modalOpen = false;
+  // Идёт «Применить». applied() поля зовёт onChange, а выбор строк к этому
+  // времени уже снят: расчёт отсюда уходил с пустым списком и получал 400.
+  let applying = false;
   const scopeLine = getElementById('statusScopeLine');
   const previewBox = getElementById('statusPreview');
   const previewAlert = getElementById('statusPreviewAlert');
@@ -47,8 +103,9 @@ function initStatusModal() {
   const fmt = (n) => Number(n || 0).toLocaleString('ru-RU');
   const statusName = (s) => (s === '' ? 'пустой статус' : '«' + s + '»');
 
+  /** Статус, который уйдёт на сервер; '' — не выбран или имя не пройдёт сервер. */
   function currentStatus() {
-    return ((statusNewInput && statusNewInput.value) || '').trim() || ((statusSelect && statusSelect.value) || '');
+    return pickedStatus(statusPicker, statusInput).value;
   }
 
   /** Тело запроса для текущего выбора (без статуса и CSRF). */
@@ -173,32 +230,61 @@ function initStatusModal() {
     previewTimer = setTimeout(requestPreview, delay);
   }
 
-  if (statusSelect) statusSelect.addEventListener('change', () => schedulePreview(0));
-  if (statusNewInput) statusNewInput.addEventListener('input', () => schedulePreview(400));
+  /**
+   * Поле поменялось (набор или выбор из списка). Имя, которое сервер не
+   * примет, не считаем и не применяем: под полем уже красная подсказка.
+   * Пока окно закрыто, не считаем вовсе: attach() зовёт это сразу, а
+   * открытие окна посчитает само.
+   */
+  function onPickerChange(res) {
+    if (!modalOpen || applying) return;
+    clearTimeout(previewTimer);
+    if (res.kind === 'invalid') {
+      resetPreview();
+      applyStatusBtn.disabled = true;
+      return;
+    }
+    if (res.kind === 'empty') { resetPreview(); return; }
+    schedulePreview(350);
+  }
+  statusPicker = attachStatusPicker(statusInput, getElementById('statusInputHint'), onPickerChange);
+  if (!statusPicker && statusInput) statusInput.addEventListener('input', () => schedulePreview(400));
+  // Мышь и клавиатура — сразу в поле: окно ради него и открыли. На телефоне
+  // нет: фокус поднял бы экранную клавиатуру поверх окна.
+  statusModalEl.addEventListener('shown.bs.modal', () => {
+    if (!statusInput || !window.matchMedia || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    statusInput.focus();
+    statusInput.select();
+  });
 
   // Открытие модального окна смены статуса
   changeStatusSelected.addEventListener('click', function() {
     const DS = window.DashboardSelection;
     if (!DS || (!DS.getSelectedAllFiltered() && DS.getSelectedIds().size === 0)) return;
+    modalOpen = true;
     resetPreview();
     renderScope();
-    // Статус мог остаться выбранным с прошлого раза — посчитаем сразу
-    if (currentStatus()) schedulePreview(0);
+    // Статус мог остаться в поле с прошлого раза — посчитаем сразу
+    const res = statusPicker ? statusPicker.getResolution() : null;
+    if (res && res.kind === 'invalid') applyStatusBtn.disabled = true;
+    else if (currentStatus()) schedulePreview(0);
     bootstrap.Modal.getOrCreateInstance(statusModalEl).show();
   });
-  statusModalEl.addEventListener('hidden.bs.modal', () => { clearTimeout(previewTimer); resetPreview(); });
+  statusModalEl.addEventListener('hidden.bs.modal', () => { modalOpen = false; clearTimeout(previewTimer); resetPreview(); });
 
   // Применение нового статуса
   applyStatusBtn.addEventListener('click', async function() {
     if (applyStatusBtn.disabled) return;
-    const newStatus = currentStatus();
+    const picked = pickedStatus(statusPicker, statusInput);
+    const newStatus = picked.value;
     if (!newStatus) {
-      if (typeof showToast === 'function') showToast('Укажите статус', 'error');
+      if (typeof showToast === 'function') showToast(picked.error || 'Укажите статус', 'error');
       return;
     }
 
     applyStatusBtn.disabled = true;
     applyStatusBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Меняю…';
+    applying = true;
     try {
       // Расчёт ещё в пути (или не запускался) — дождаться: применять вслепую не будем
       clearTimeout(previewTimer);
@@ -241,6 +327,8 @@ function initStatusModal() {
       if (typeof showToast === 'function') {
         showToast('Статус ' + statusName(newStatus) + ': изменено ' + fmt(changed) + (tail.length ? '. ' + tail.join(', ') : ''), 'success');
       }
+      // В недавние этого окна; новый статус сразу узнают поля других окон
+      if (statusPicker && changed > 0) statusPicker.applied(newStatus);
 
       if (typeof refreshDashboardData === 'function') {
         await refreshDashboardData();
@@ -257,6 +345,7 @@ function initStatusModal() {
       setAlert('Статус не изменён: ' + error.message, 'error');
       if (typeof showToast === 'function') showToast('Ошибка обновления статуса: ' + error.message, 'error');
     } finally {
+      applying = false;
       if (applyStatusBtn.innerHTML !== applyLabel) applyStatusBtn.innerHTML = applyLabel;
       if (!(preview.summary && preview.summary.change === 0 && preview.status === currentStatus())) {
         applyStatusBtn.disabled = false;
@@ -468,6 +557,10 @@ function initTransferModal() {
   const transferModalEl = getElementById('transferAccountsModal');
   
   if (!transferBtn || !applyTransferBtn || !transferModalEl) return;
+
+  // Статус — то же одно поле, что в «Изменить статус» (с 07.12.2026)
+  const transferStatusInput = getElementById('transferStatusInput');
+  const transferPicker = attachStatusPicker(transferStatusInput, getElementById('transferStatusHint'));
   
   // Открытие модального окна
   transferBtn.addEventListener('click', function() {
@@ -478,9 +571,8 @@ function initTransferModal() {
   // Применение переноса
   applyTransferBtn.addEventListener('click', async function() {
     const text = (getElementById('transferText')?.value || '').trim();
-    const statusSelect = (getElementById('transferStatusSelect')?.value || '').trim();
-    const statusCustom = (getElementById('transferStatusCustom')?.value || '').trim();
-    const status = statusCustom || statusSelect;
+    const picked = pickedStatus(transferPicker, transferStatusInput);
+    const status = picked.value;
     const enableLike = getElementById('transferEnableLike')?.checked ?? false;
     
     if (!text) {
@@ -492,7 +584,7 @@ function initTransferModal() {
     
     if (!status) {
       if (typeof showToast === 'function') {
-        showToast('Укажите новый статус', 'error');
+        showToast(picked.error || 'Укажите статус', 'error');
       }
       return;
     }
@@ -594,6 +686,7 @@ function initTransferModal() {
       if (typeof showToast === 'function') {
         showToast(`Перенос завершён. Обновлено записей: ${json.affected ?? 0}`, 'success');
       }
+      if (transferPicker && (json.affected ?? 0) > 0) transferPicker.applied(status);
       
       if (typeof refreshDashboardData === 'function') {
         await refreshDashboardData();

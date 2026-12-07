@@ -1078,7 +1078,22 @@ require_once __DIR__ . '/../includes/AnimatedIcons.php'; // значки кно�
   </div>
 </div>
 
-<!-- Модалка смены статуса -->
+<?php
+  /*
+   * Поле статуса «выбери или впиши свой» (modules/status-picker.js) стоит в
+   * окнах «Изменить статус», «Массовый перенос» и в обеих группах окна
+   * проверки на валидность. Список статусов и числа аккаунтов (вся таблица,
+   * те же числа, что в фильтре статусов) считаются здесь один раз и уходят в
+   * атрибуты data-statuses / data-status-counts каждого поля.
+   */
+  $statusPick = status_picker_json(
+      isset($statuses) && is_array($statuses) ? $statuses : array(),
+      isset($byStatus) && is_array($byStatus) ? $byStatus : array()
+  );
+?>
+<!-- Модалка смены статуса. Статус — одно поле (07.12.2026): набираешь —
+     подсказки с числом аккаунтов; есть такой — переносим, нет — создаётся.
+     Раньше было два поля через «или», и набранное молча побеждало выбранное. -->
 <div class="modal fade" id="statusModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog">
     <div class="modal-content">
@@ -1090,19 +1105,14 @@ require_once __DIR__ . '/../includes/AnimatedIcons.php'; // значки кно�
       </div>
       <div class="modal-body">
         <p class="status-preview__scope" id="statusScopeLine"></p>
-        <div class="mb-3">
-          <label class="form-label" for="statusSelect">Выберите статус</label>
-          <select class="form-select" id="statusSelect" data-status-options>
-            <option value="">— Выберите —</option>
-            <?php foreach ($statuses as $st): ?>
-              <option value="<?= e($st) ?>"><?= e($st) ?></option>
-            <?php endforeach; ?>
-          </select>
-        </div>
-        <div class="text-center text-muted my-2">или</div>
         <div class="mb-2">
-          <label class="form-label" for="statusNewInput">Новый статус</label>
-          <input type="text" class="form-control" id="statusNewInput" placeholder="Введите новый статус" maxlength="50">
+          <label class="form-label" for="statusInput">Статус</label>
+          <input type="text" class="form-control" id="statusInput"
+                 placeholder="Начните вводить статус"
+                 data-statuses="<?= e($statusPick['statuses']) ?>"
+                 data-status-counts="<?= e($statusPick['counts']) ?>"
+                 aria-describedby="statusInputHint statusPreview">
+          <div class="status-picker-hint is-muted" id="statusInputHint" aria-live="polite"></div>
         </div>
         <!-- Расчёт до нажатия: сколько строк изменится и откуда уйдут.
              Заполняет initStatusModal() в dashboard-modals.js (запрос preview). -->
@@ -1467,24 +1477,9 @@ require_once __DIR__ . '/../includes/AnimatedIcons.php'; // значки кно�
              * повод менять статус. Логика — assets/js/modules/dashboard-validate.js,
              * стережёт tests/test_validate_move_markup.php.
              *
-             * Статусы для поля «выбери или впиши свой» (modules/status-picker.js).
-             * Пустой статус выбирать нечего — он не «статус», а его отсутствие.
-             * Рядом с каждым статусом — сколько в нём аккаунтов: $byStatus, те же
-             * числа (вся таблица, без фильтра), что в списке фильтра статусов.
-             * Объект, а не массив: json_encode пустого массива даёт «[]».
+             * Статусы и числа для полей «выбери или впиши свой» — $statusPick,
+             * он посчитан один раз перед окном смены статуса.
              */
-            $vldStatuses = array();
-            $vldCounts = new stdClass();
-            $vldByStatus = isset($byStatus) && is_array($byStatus) ? $byStatus : array();
-            foreach ((isset($statuses) && is_array($statuses) ? $statuses : array()) as $st) {
-                $st = (string)$st;
-                if ($st === '') continue;
-                $vldStatuses[] = $st;
-                $vldCounts->{$st} = isset($vldByStatus[$st]) ? (int)$vldByStatus[$st] : 0;
-            }
-            $vldJsonFlags = JSON_UNESCAPED_UNICODE | (defined('JSON_INVALID_UTF8_SUBSTITUTE') ? JSON_INVALID_UTF8_SUBSTITUTE : 0);
-            $vldStatusesAttr = e((string)json_encode($vldStatuses, $vldJsonFlags));
-            $vldCountsAttr = e((string)json_encode($vldCounts, $vldJsonFlags));
           ?>
           <div class="vld-res-ratio-track mb-3" aria-hidden="true">
             <div id="vldResRatioValid" class="vld-ratio-seg vld-ratio-valid" style="width: 0%;"></div>
@@ -1505,8 +1500,8 @@ require_once __DIR__ . '/../includes/AnimatedIcons.php'; // значки кно�
                   <label class="visually-hidden" for="vldValidStatusInput">Статус для валидных</label>
                   <input type="text" class="form-control form-control-sm vld-status-input" id="vldValidStatusInput"
                          placeholder="Статус: выберите или впишите"
-                         data-statuses="<?= $vldStatusesAttr ?>"
-                         data-status-counts="<?= $vldCountsAttr ?>"
+                         data-statuses="<?= e($statusPick['statuses']) ?>"
+                         data-status-counts="<?= e($statusPick['counts']) ?>"
                          aria-describedby="vldValidStatusHint vldValidPlan">
                   <button type="button" class="btn btn-sm btn-primary" id="vldValidApplyBtn">
                     <i class="fas fa-tag me-1" aria-hidden="true"></i><span>Перенести валидные</span>
@@ -1531,8 +1526,8 @@ require_once __DIR__ . '/../includes/AnimatedIcons.php'; // значки кно�
                   <label class="visually-hidden" for="vldActionStatusInput">Статус для невалидных</label>
                   <input type="text" class="form-control form-control-sm vld-status-input" id="vldActionStatusInput"
                          placeholder="Статус: выберите или впишите"
-                         data-statuses="<?= $vldStatusesAttr ?>"
-                         data-status-counts="<?= $vldCountsAttr ?>"
+                         data-statuses="<?= e($statusPick['statuses']) ?>"
+                         data-status-counts="<?= e($statusPick['counts']) ?>"
                          aria-describedby="vldActionStatusHint vldInvalidPlan">
                   <button type="button" class="btn btn-sm btn-primary" id="vldActionSetStatusBtn">
                     <i class="fas fa-tag me-1" aria-hidden="true"></i><span>Перенести невалидные</span>
@@ -1654,30 +1649,18 @@ require_once __DIR__ . '/../includes/AnimatedIcons.php'; // значки кно�
           </small>
         </div>
         
-        <!-- Выбор статуса -->
+        <!-- Выбор статуса — то же поле, что в «Изменить статус» (07.12.2026) -->
         <div class="mb-3">
-          <label class="form-label fw-semibold">
+          <label class="form-label fw-semibold" for="transferStatusInput">
             <i class="fas fa-tag me-1"></i>
-            Новый статус
+            Статус
           </label>
-          <div class="row g-2">
-            <div class="col-md-6">
-              <select class="form-select" id="transferStatusSelect" data-status-options>
-                <option value="">— Выберите из существующих —</option>
-                <?php foreach ($statuses as $st): ?>
-                  <option value="<?= e($st) ?>"><?= e($st) ?></option>
-                <?php endforeach; ?>
-              </select>
-            </div>
-            <div class="col-md-6">
-              <input 
-                type="text" 
-                class="form-control" 
-                id="transferStatusCustom" 
-                placeholder="Или введите новый статус"
-                maxlength="100">
-            </div>
-          </div>
+          <input type="text" class="form-control" id="transferStatusInput"
+                 placeholder="Начните вводить статус"
+                 data-statuses="<?= e($statusPick['statuses']) ?>"
+                 data-status-counts="<?= e($statusPick['counts']) ?>"
+                 aria-describedby="transferStatusHint">
+          <div class="status-picker-hint is-muted" id="transferStatusHint" aria-live="polite"></div>
           <div class="form-text">
             <i class="fas fa-search me-1"></i>
             Поиск выполняется в 3 колонках: <strong>id_soc_account</strong> (точное совпадение), <strong>social_url</strong> и <strong>cookies</strong> (вхождение)

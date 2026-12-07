@@ -269,3 +269,52 @@ test('папки: обычный выпадающий список — груп�
   assert.deepEqual(plainJson(l.selectPlan(NAMES, [])), [{ label: null, values: NAMES }]);
   assert.deepEqual(plainJson(l.selectPlan([], FOLDERS)), []);
 });
+
+// ── Одно поле статуса во всех окнах (с 07.12.2026) ──────────────────────
+// Окна «Изменить статус» и «Массовый перенос» перешли с пары «список + новый
+// статус» на это же поле. Данные для поля лежат в атрибутах data-* у самого
+// поля (их пишет сервер); подсказка у существующего статуса говорит, сколько в
+// нём аккаунтов; открытое поле показывает ВЕСЬ список, а не одно совпадение
+// с тем, что уже стоит в поле.
+
+test('сколько аккаунтов — слово по-русски', () => {
+  const { accountsWord } = load(false);
+  const cases = { 0: 'аккаунтов', 1: 'аккаунт', 2: 'аккаунта', 4: 'аккаунта', 5: 'аккаунтов',
+    11: 'аккаунтов', 12: 'аккаунтов', 14: 'аккаунтов', 21: 'аккаунт', 22: 'аккаунта',
+    101: 'аккаунт', 111: 'аккаунтов', 1234: 'аккаунта' };
+  Object.keys(cases).forEach((n) => assert.equal(accountsWord(Number(n)), cases[n], 'для ' + n));
+  assert.equal(accountsWord('мусор'), 'аккаунтов');
+  assert.equal(accountsWord(-3), 'аккаунтов');
+});
+
+test('подсказка у существующего статуса — сколько в нём сейчас аккаунтов', () => {
+  const { existingHint } = load(false);
+  assert.equal(existingHint({ ban: 1234 }, 'ban'), 'Статус уже есть — в нём сейчас 1 234 аккаунта');
+  assert.equal(existingHint({ ban: 1 }, 'ban'), 'Статус уже есть — в нём сейчас 1 аккаунт');
+  assert.equal(existingHint({ ban: 0 }, 'ban'), 'Статус уже есть — сейчас в нём пусто');
+  assert.equal(existingHint({}, 'ban'), 'Статус уже есть — сейчас в нём пусто', 'всех перенесли — пусто');
+  assert.equal(existingHint(null, 'ban'), 'Статус уже есть в базе', 'чисел нет — без числа');
+});
+
+test('данные поля из атрибутов: список и числа, мусор не роняет поле', () => {
+  const { readData } = load(false);
+  const fake = (attrs) => ({ getAttribute: (k) => (k in attrs ? attrs[k] : null) });
+  assert.deepEqual(plainJson(readData(fake({
+    'data-statuses': '["ban","king","",7]',
+    'data-status-counts': '{"ban":3,"king":0}'
+  }))), { statuses: ['ban', 'king'], counts: { ban: 3, king: 0 } }, 'пустое и не-строки выкидываются');
+  assert.deepEqual(plainJson(readData(fake({ 'data-statuses': '{не json', 'data-status-counts': '[1,2]' }))),
+    { statuses: [], counts: null }, 'битый список — пусто, массив вместо чисел — без чисел');
+  assert.deepEqual(plainJson(readData(fake({ 'data-statuses': '{"a":1}', 'data-status-counts': 'null' }))),
+    { statuses: [], counts: null });
+  assert.deepEqual(plainJson(readData(fake({}))), { statuses: [], counts: null }, 'атрибутов нет');
+  assert.deepEqual(plainJson(readData(null)), { statuses: [], counts: null }, 'поля нет');
+});
+
+test('открытое поле показывает весь список, отбор — только по набранному', () => {
+  const { viewQuery } = load(false);
+  assert.equal(viewQuery(false, 'avtoreg_app'), '', 'поле открыли со статусом внутри — весь список');
+  assert.equal(viewQuery(true, '  avto  reg '), 'avto reg', 'начали печатать — отбор по набранному');
+  assert.equal(viewQuery(true, ''), '');
+  assert.equal(viewQuery(false, null), '');
+});

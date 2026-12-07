@@ -295,6 +295,9 @@
   max-width: 320px;
 }
 .status-picker > .form-control { width: 100%; }
+/* Окна «Изменить статус» и «Массовый перенос»: поле одно в строке, во всю
+   ширину окна (attach(..., {wide: true})). */
+.status-picker.status-picker--wide { max-width: none; flex-basis: auto; }
 .status-picker-list {
   position: fixed;
   z-index: 1090; /* выше модалки (1055) и её подложки */
@@ -319,13 +322,13 @@
   text-transform: uppercase;
   color: var(--bs-secondary-color);
 }
+/* Имя статуса переносится, а не обрезается многоточием (07.12.2026): по
+   «Trend_x_farm_new_soft_…» не понять, какой это из похожих статусов. */
 .status-picker-option {
   padding: 6px 10px;
   border-radius: 6px;
   cursor: pointer;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .status-picker-option.is-active { background: var(--bs-tertiary-bg); }
 .status-picker-option.is-selected { font-weight: 600; color: var(--bs-primary); }
@@ -370,7 +373,7 @@
 }
 /* Число аккаунтов справа от имени статуса */
 .status-picker-option:not(.is-create) { display: flex; align-items: center; gap: 10px; }
-.status-picker-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.status-picker-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .status-picker-count {
   flex: 0 0 auto;
   font-size: .75rem;

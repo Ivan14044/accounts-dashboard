@@ -282,7 +282,8 @@ $rows = Database::getInstance()->prepare("SELECT * FROM accounts WHERE status = 
     выкл — `sbSmall=0`. Меню, перетаскивание и окно «Предложить раскладку» —
     `sidebar-folders.js` (строки статусов при правке переносятся, а не
     рисуются заново). Выбор статуса (`status-picker.js`) и списки
-    `select[data-status-options]` раскладываются по папкам
+    `select[data-status-options]` (с 07.12.2026 такой список один —
+    «Установить статус» своей карточки) раскладываются по папкам
     (`initSelects()` из `dashboard-main.js`). Своя карточка на папку хранит
     `filters.status_folder = {id, name}` и снимок статусов; считает и
     фильтрует по `DashboardStatusFolders.cardStatuses()`.
@@ -301,6 +302,29 @@ $rows = Database::getInstance()->prepare("SELECT * FROM accounts WHERE status = 
     `ICONS` + `<symbol>` в `sidebar.php` (без символа упадёт
     `test_sidebar_markup.php`); новый цвет — только токен `--st-*` в обеих
     темах.
+  - **Поле статуса** (`status-picker.js`, с 07.12.2026 — во всех окнах, где
+    статус выбирают для переноса): «Изменить статус» (`#statusInput`),
+    «Массовый перенос» (`#transferStatusInput`) и оба поля окна проверки.
+    Одно поле вместо пары «список + строка «Новый статус»»: подсказки с
+    числом аккаунтов, «Создать статус …», регистр как у существующего
+    (`resolve()` → `empty/existing/case/new/invalid`). Список статусов и
+    числа сервер считает ОДИН раз — `status_picker_json()` из
+    `includes/Utils.php` в начале окон `templates/dashboard.php`
+    (`$statusPick`), в поля они ложатся атрибутами `data-statuses` /
+    `data-status-counts`, браузер читает их `DashboardStatusPicker.readData()`.
+    Окна смены статуса и переноса ставят поле одним помощником
+    `attachStatusPicker()` в `dashboard-modals.js`; что уйдёт на сервер,
+    решает `pickedStatus()` (неподходящее имя — пусто и текст ошибки).
+    Недавние у этих двух окон общие (`scope: 'change'`), у окна проверки —
+    свои: пустой scope — это «невалидные», и окно проверки подставляет
+    оттуда последний статус. `applied(status)` запоминает статус и, если он
+    новый, раздаёт его всем полям страницы (`learnStatus()`); свежие числа
+    раздаёт `dashboard-refresh.js` через `updateCounts()`. **Грабли:**
+    `applied()` зовёт `onChange` поля — в окне смены статуса это запускало
+    расчёт уже со снятым выбором (400 «IDs are required» на каждое
+    «Применить»), поэтому на время применения расчёт выключен флагом
+    `applying`. Стерегут `tests/status-picker.test.cjs` и
+    `tests/test_status_field_markup.php` (связь id шаблона и модуля).
   - **Движение строк колонки** (с 06.12.2026) — `sidebar-motion.js`, приём
     FLIP: перерисовка остаётся прежней и мгновенной, а
     `DashboardSidebarMotion.around(root, fn)` меряет части колонки до и после
