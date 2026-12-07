@@ -205,3 +205,69 @@ test('щелчок по строке и по папке идёт через clic
   assert.match(code, /onStatusClick\(st,\s*e\.detail\)/, 'в щелчок передаётся detail (двойной щелчок)');
   assert.match(code, /onFolderClick\(fold, .*, e\.detail\)/, 'в папку передаётся detail');
 });
+
+// ── Выбор нескольких статусов (с 07.12.2026) ──────────────────────────────
+// Владелец: «чтобы я в боковой панели мог выбирать сразу несколько
+// статусов… максимально просто и понятно». Щелчок по названию — как
+// раньше «только этот»; кружок слева от названия (и Cmd/Ctrl-щелчок по
+// строке) добавляет статус к выбранным или убирает его. Так же устроен
+// список «Статус» в фильтрах: галочка слева добавляет, название — «только
+// этот» (решение владельца 22.09.2026).
+
+test('кружок: добавляет статус к выбранным и убирает, остальной выбор не трогает', () => {
+  const l = logic();
+  assert.equal(typeof l.pickToggle, 'function', 'нужен logic.pickToggle');
+  const sel = (s, e) => l.activeFrom(s, !!e).selected;
+  assert.deepEqual(plain(l.pickToggle(sel([]), ['sold'])), { statuses: ['sold'], empty: false }, 'ничего не выбрано — выбрать его');
+  assert.deepEqual(plain(l.pickToggle(sel(['ban']), ['sold'])), { statuses: ['ban', 'sold'], empty: false }, 'добавить к выбранному');
+  assert.deepEqual(plain(l.pickToggle(sel(['ban', 'sold']), ['sold'])), { statuses: ['ban'], empty: false }, 'убрать из выбранных');
+  assert.deepEqual(plain(l.pickToggle(sel(['sold']), ['sold'])), { statuses: [], empty: false }, 'убрали последний — все аккаунты');
+  assert.deepEqual(plain(l.pickToggle(sel(['sold']), [''])), { statuses: ['sold'], empty: true }, '«Без статуса» добавляется к другим');
+  assert.deepEqual(plain(l.pickToggle(sel(['sold'], true), [''])), { statuses: ['sold'], empty: false }, 'и убирается');
+});
+
+test('Cmd/Ctrl-щелчок по папке: добавить её статусы; выбрана вся — убрать их', () => {
+  const l = logic();
+  const sel = (s) => l.activeFrom(s, false).selected;
+  assert.deepEqual(plain(l.pickToggle(sel(['x']), ['a', 'b'])), { statuses: ['x', 'a', 'b'], empty: false });
+  assert.deepEqual(plain(l.pickToggle(sel(['x', 'a']), ['a', 'b'])), { statuses: ['x', 'a', 'b'], empty: false },
+    'выбрана часть папки — добрать остальные, а не снять');
+  assert.deepEqual(plain(l.pickToggle(sel(['x', 'a', 'b']), ['b', 'a', 'a'])), { statuses: ['x'], empty: false });
+});
+
+test('кружок: мусор не роняет и выбор не теряет', () => {
+  const l = logic();
+  assert.deepEqual(plain(l.pickToggle(null, ['a'])), { statuses: ['a'], empty: false });
+  assert.deepEqual(plain(l.pickToggle({ a: true }, [])), { statuses: ['a'], empty: false }, 'пустая цель — ничего не меняется');
+  assert.deepEqual(plain(l.pickToggle({ a: true, b: false }, null)), { statuses: ['a'], empty: false });
+  assert.deepEqual(plain(l.pickToggle({}, [null, undefined])), { statuses: [], empty: true },
+    'null — то же, что пустой статус (как в homeHref)');
+});
+
+test('строка внизу колонки: «Выбрано 3 статуса», склонение как в жизни', () => {
+  const l = logic();
+  assert.equal(typeof l.pickedCaption, 'function', 'нужен logic.pickedCaption');
+  const nb = ' ';
+  const cases = [[2, 'Выбрано 2 статуса'], [4, 'Выбрано 4 статуса'], [5, 'Выбрано 5 статусов'], [11, 'Выбрано 11 статусов'],
+    [12, 'Выбрано 12 статусов'], [21, 'Выбран 21 статус'], [22, 'Выбрано 22 статуса'], [111, 'Выбрано 111 статусов'],
+    [1001, 'Выбран 1' + nb + '001 статус']];
+  for (const [n, want] of cases) assert.equal(l.pickedCaption(n), want, String(n));
+});
+
+test('кружок и Cmd/Ctrl-щелчок идут через pickToggle; шторку на телефоне не закрывают', () => {
+  const code = fs.readFileSync('assets/js/modules/sidebar.js', 'utf8');
+  const body = (name) => {
+    const at = code.indexOf('function ' + name + '(');
+    assert.ok(at !== -1, 'нет функции ' + name);
+    return code.slice(at, code.indexOf('\n  }\n', at));
+  };
+  assert.match(body('onPick'), /pickToggle\(/, 'добавление решает pickToggle');
+  assert.match(body('onPick'), /selectStatuses\(/, 'и применяет тем же списком статусов фильтра');
+  assert.doesNotMatch(body('onPick'), /closeDrawerAndRevealTable/, 'шторка остаётся открытой — можно выбрать ещё');
+  const handler = code.slice(code.indexOf("root.addEventListener('click'"), code.indexOf("var all = document.getElementById('sbAll');\n    if (all) all.addEventListener"));
+  assert.match(handler, /closest\('\.sb-mark'\)/, 'кружок узнаётся по .sb-mark');
+  assert.match(handler, /metaKey/, 'Cmd-щелчок на Маке');
+  assert.match(handler, /ctrlKey/, 'Ctrl-щелчок на Windows');
+  assert.ok(handler.indexOf('onPick(') !== -1 && handler.indexOf('onPick(') < handler.indexOf('onStatusClick('),
+    'кружок проверяется раньше, чем щелчок по названию');
+});

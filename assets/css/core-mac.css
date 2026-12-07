@@ -1078,8 +1078,10 @@ html.mac-ui .sb-item {
   align-items: center;
   gap: 10px;
   width: 100%;
-  height: 34px;
-  padding: 0 10px;
+  /* Высота от содержимого: длинное имя статуса или папки встаёт во вторую
+     строку (с 07.12.2026), однострочная строка — те же 34px */
+  min-height: 34px;
+  padding: 6px 10px;
   border: 0;
   border-radius: 10px;
   background: none;
@@ -1106,20 +1108,94 @@ html.mac-ui .sb-item[aria-current] .sb-name { font-weight: 600; }
    тёмной теме давал 3,6:1 (замер 05.12.2026) */
 html.mac-ui .sb-item[aria-current] .sb-count { color: var(--mac-ink); }
 html.mac-ui .sb-item[aria-current] .sb-i { color: var(--mac-accent); }
-html.mac-ui .sb-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Выбранный статус и папка — тише разделов (с 07.12.2026, владелец: фон
+   выбранного статуса в папке «очень мощный, вызывающий»). Выпуклая светлая
+   «капля» с тенью остаётся у «Аккаунты / Избранное / Корзина», а у строк
+   статусов — только лёгкий оттенок акцента: выбор и так видно по галочке
+   в кружке, а при нескольких выбранных капли подряд рябили бы. */
+html.mac-ui .sb-status[aria-current],
+html.mac-ui .sb-fold[aria-current] {
+  background: var(--mac-accent-soft);
+  box-shadow: none;
+}
+html.mac-ui .sb-status[aria-current]:hover,
+html.mac-ui .sb-fold[aria-current]:hover { background: color-mix(in srgb, var(--mac-accent) 16%, transparent); }
+html.mac-ui .sb-status[aria-current] .sb-name,
+html.mac-ui .sb-fold[aria-current] .sb-name { font-weight: 580; }
+/* Имя целиком, без многоточия (жалоба владельца 07.12.2026: «статусы
+   обрезаются»). Места переноса после «_», «-», «.», «/» ставит сервер
+   (SidebarModel::nameHtml, <wbr>); слово без разделителей рвётся где угодно. */
+html.mac-ui .sb-name { flex: 1; min-width: 0; line-height: 1.3; overflow-wrap: anywhere; }
 html.mac-ui .sb-count { flex: none; font-size: 13px; color: var(--mac-ink-2); font-variant-numeric: tabular-nums; }
 
-html.mac-ui .sb-status { height: 38px; padding-bottom: 5px; }
+/* Снизу место под полоску величины (.sb-mag) */
+html.mac-ui .sb-status { min-height: 38px; padding-bottom: 11px; }
+
+/* ── Кружок слева: «добавить к выбранным» (с 07.12.2026) ────────────────
+   Щелчок по названию — «только этот», по кружку — добавить статус к
+   выбранным или убрать (sidebar.js, onPick). Пока ничего не выбрано —
+   обычная цветная точка; когда выбрано (метка has-pick на колонке) —
+   выбранные с галочкой цвета акцента, остальные — пустые кружки своего
+   цвета, то есть видно, что это список с галочками. Мышью кружок
+   проявляется и при наведении. Кольцо — с примесью графита, как значки
+   папок (--fc-line): чистые светлые --st-* тонкой линией на светлом стекле
+   не дотягивали до 3:1. Зона нажатия — от края строки до названия на всю
+   высоту строки (::before), а не 9px точки. */
+html.mac-ui .sb-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  --sb-ring: color-mix(in srgb, var(--c) var(--fc-line), var(--mac-ink));
+}
+html.mac-ui .sb-mark::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  bottom: -13px;
+  left: -10px;
+  right: -8px;
+}
 html.mac-ui .sb-dot {
   width: 9px;
   height: 9px;
   flex: none;
-  margin: 0 4px 0 5px;
   border-radius: 50%;
-  background: var(--c);
+  background-color: var(--c);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 11px;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 22%, transparent);
+  transition: width .18s var(--mac-ease), height .18s var(--mac-ease), background-color .18s, box-shadow .18s;
 }
-html.mac-ui .sb-dot--hollow { background: transparent; box-shadow: inset 0 0 0 1.5px var(--c); }
+html.mac-ui .sb-dot--hollow { background-color: transparent; box-shadow: inset 0 0 0 1.5px var(--c); }
+html.mac-ui .sb.has-pick .sb-status:not([aria-current]) .sb-dot {
+  width: 15px;
+  height: 15px;
+  background-color: transparent;
+  box-shadow: inset 0 0 0 1.6px var(--sb-ring);
+}
+html.mac-ui .sb-status[aria-current] .sb-dot {
+  width: 15px;
+  height: 15px;
+  background-color: var(--mac-check-on);
+  background-image: var(--mac-check-tick);
+  box-shadow: none;
+}
+@media (hover: hover) {
+  html.mac-ui .sb-mark:hover .sb-dot {
+    width: 15px;
+    height: 15px;
+    background-color: color-mix(in srgb, var(--c) 20%, transparent);
+    box-shadow: inset 0 0 0 1.6px var(--sb-ring);
+  }
+  html.mac-ui .sb-status[aria-current] .sb-mark:hover .sb-dot {
+    background-color: var(--mac-check-on-hover);
+    box-shadow: none;
+  }
+}
 /* Полоска величины: доля от самого большого статуса */
 html.mac-ui .sb-mag {
   position: absolute;
@@ -1156,7 +1232,7 @@ html.mac-ui[data-bs-theme="dark"] .sb-delta.is-down { color: #ff6961; background
 /* Булавка появляется при наведении на строку — вместо числа */
 html.mac-ui .sb-pin {
   position: absolute;
-  top: 6px;
+  top: calc(50% - 13px);
   right: 4px;
   display: grid;
   place-items: center;
@@ -1525,6 +1601,57 @@ html.mac-ui .sb-look-colors .sb-look-in:checked + .sb-look-opt .sb-look-sw--none
   html.mac-ui .sb-look-colors { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   html.mac-ui .sb-look-icons { grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); }
 }
+
+/* ── «Выбрано N статусов · Сбросить» (с 07.12.2026) ─────────────────────
+   Под списком, над выбором таблицы: появляясь, не сдвигает строки под
+   мышью. Подложка — светлая «капля» с оттенком акцента, как у разделов
+   (сама строка статуса выделена тише — она в списке, а это итог).
+   Раскладка — сетка: «Выбрано N статусов» на всю ширину, под ним число
+   аккаунтов и «Сбросить». В одну строку с кнопкой заголовок на 244px
+   колонки не влезал и рвался («Выбрано 6 / статусов», стенд 07.12.2026).
+   Абзац с текстом — display: contents, чтобы <b> и <span> встали в сетку.
+   В режиме подсказки (выбран один статус, кружком ещё не пользовались) —
+   текст подсказки во всю ширину и «Понятно» под ним справа. */
+html.mac-ui .sb-picked {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 1px;
+  margin: 4px 10px 0;
+  padding: 9px 8px 8px 12px;
+  border-radius: 14px;
+  background: linear-gradient(var(--mac-accent-soft), var(--mac-accent-soft)), linear-gradient(180deg, var(--mac-hl), var(--mac-hl-2));
+  box-shadow: inset 0 1px 0 var(--mac-glass-hi), 0 1px 3px var(--mac-sh-2), 0 0 0 .5px var(--mac-accent-line);
+  font-size: 12.5px;
+  line-height: 1.35;
+  animation: sbPickedIn .24s var(--mac-ease) both;
+}
+html.mac-ui .sb-picked[hidden] { display: none; }
+html.mac-ui .sb-picked-text { display: contents; color: var(--mac-ink); }
+html.mac-ui .sb-picked-text b { grid-column: 1 / -1; font-weight: 650; overflow-wrap: anywhere; }
+html.mac-ui .sb-picked-text span { min-width: 0; color: var(--mac-ink-2); }
+html.mac-ui .sb-picked-btn {
+  grid-column: 2;
+  min-height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--mac-fill);
+  color: var(--mac-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .15s;
+}
+html.mac-ui .sb-picked-btn:hover { background: color-mix(in srgb, var(--mac-ink) 16%, transparent); }
+html.mac-ui .sb-picked[data-mode="hint"] { row-gap: 6px; }
+html.mac-ui .sb-picked[data-mode="hint"] .sb-picked-text { display: block; grid-column: 1 / -1; margin: 0; }
+html.mac-ui .sb-picked[data-mode="hint"] .sb-picked-btn { justify-self: end; }
+@media (pointer: coarse) {
+  html.mac-ui .sb-picked-btn { min-height: 40px; padding: 0 14px; }
+}
+@keyframes sbPickedIn { from { opacity: 0; transform: translateY(6px); } }
 
 html.mac-ui .sb-foot {
   display: flex;
