@@ -93,6 +93,7 @@ class AssetBundles
             'assets/js/modules/dashboard-refresh.js',
             'assets/js/pagination.js',
             'assets/js/modules/dashboard-selection.js',
+            'assets/js/modules/selection-dock.js',           // панель выбранных уходит из-под раскрытого списка; запускает dashboard-main.js ниже
             'assets/js/modules/dashboard-export.js',
             'assets/js/modules/dashboard-filters.js',
             'assets/js/modules/status-filter.js',            // список статусов; запускает dashboard-main.js ниже

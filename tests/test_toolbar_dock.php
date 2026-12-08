@@ -139,6 +139,151 @@ $reduceGlass = substr($plain, (int)strpos($plain, 'prefers-reduced-transparency:
 check('«Уменьшить прозрачность» делает панель сплошной',
     strpos(substr($reduceGlass, 0, (int)strpos($reduceGlass, '@media (prefers-reduced-motion')), '.toolbar-row--selection') !== false);
 
+/**
+ * Разобрать CSS в плоский список правил с их условием @media (копия
+ * css_rules() из tests/test_mac_breakages.php — тесты самодостаточны).
+ * Вложенные @media склеиваются через « and », @keyframes пропускаются.
+ *
+ * @return array<int, array{media: string, selectors: string[], decl: array<string,string>}>
+ */
+function css_rules(string $css): array {
+    $css = (string)preg_replace('~/\*.*?\*/~s', '', $css);
+    $rules = [];
+    $stack = [];
+    $buf = '';
+    $len = strlen($css);
+    for ($i = 0; $i < $len; $i++) {
+        $ch = $css[$i];
+        if ($ch === '{') {
+            $head = trim($buf);
+            $buf = '';
+            if ($head !== '' && $head[0] === '@') {
+                if (preg_match('~^@media\s+(.*)$~is', $head, $m)) {
+                    $stack[] = ['kind' => 'media', 'cond' => trim($m[1])];
+                } elseif (preg_match('~^@(-webkit-)?keyframes|^@font-face~i', $head)) {
+                    $depth = 1;
+                    for ($i++; $i < $len && $depth > 0; $i++) {
+                        if ($css[$i] === '{') $depth++;
+                        elseif ($css[$i] === '}') $depth--;
+                    }
+                    $i--;
+                } else {
+                    $stack[] = ['kind' => 'other', 'cond' => ''];
+                }
+                continue;
+            }
+            $end = strpos($css, '}', $i);
+            if ($end === false) break;
+            $body = substr($css, $i + 1, $end - $i - 1);
+            $i = $end;
+            $decl = [];
+            foreach (explode(';', $body) as $d) {
+                $p = strpos($d, ':');
+                if ($p === false) continue;
+                $decl[strtolower(trim(substr($d, 0, $p)))] = trim(substr($d, $p + 1));
+            }
+            $media = [];
+            foreach ($stack as $s) {
+                if ($s['kind'] === 'media') $media[] = $s['cond'];
+            }
+            $rules[] = [
+                'media'     => implode(' and ', $media),
+                'selectors' => array_map('trim', explode(',', $head)),
+                'decl'      => $decl,
+            ];
+        } elseif ($ch === '}') {
+            array_pop($stack);
+            $buf = '';
+        } else {
+            $buf .= $ch;
+        }
+    }
+    return $rules;
+}
+
+/** Правила, где среди селекторов есть ровно такой. */
+function rules_with(array $rules, string $selector): array {
+    return array_values(array_filter($rules, static function ($r) use ($selector) {
+        return in_array($selector, $r['selectors'], true);
+    }));
+}
+
+/** Значение свойства из последнего правила с этим селектором, чьё условие подходит. */
+function last_decl(array $rules, string $selector, string $prop, callable $mediaOk): string {
+    $v = '';
+    foreach (rules_with($rules, $selector) as $r) {
+        if ($mediaOk($r['media']) && isset($r['decl'][$prop])) $v = $r['decl'][$prop];
+    }
+    return $v;
+}
+
+$phone = static function ($m) { return strpos($m, 'max-width: 767.98px') !== false && strpos($m, 'prefers-') === false; };
+$wideOnly = static function ($m) { return strpos($m, 'min-width: 1200px') !== false && strpos($m, 'prefers-') === false; };
+
+// Списки фильтров лежат в #filtersBody с contain: layout — это свой слой,
+// и панель (fixed, 1035 на телефоне, 1030 от 1200px) рисуется поверх них при
+// любом z-index списка. Стенд 08.12.2026, 390×844: «Статус» закрыт на 168px.
+// Поэтому панель уходит сама — класс is-yielding (selection-dock.js).
+echo "── Панель уступает место раскрытому списку\n";
+$touchRules = css_rules((string)file_get_contents($ROOT . '/assets/css/core-touch.css'));
+$macRules = css_rules($css);
+
+$phoneAway = 'body.has-selection .toolbar-row--selection.is-yielding';
+$phoneHome = '.toolbar-row--selection';
+check('телефон: уходит вниз тем же движением, что без выбора',
+    last_decl($touchRules, $phoneAway, 'transform', $phone) !== ''
+    && last_decl($touchRules, $phoneAway, 'transform', $phone) === last_decl($touchRules, $phoneHome, 'transform', $phone)
+    && last_decl($touchRules, $phoneAway, 'transition', $phone) === last_decl($touchRules, $phoneHome, 'transition', $phone),
+    last_decl($touchRules, $phoneAway, 'transform', $phone) . ' / ' . last_decl($touchRules, $phoneHome, 'transform', $phone));
+check('телефон: ушедшая панель недоступна щелчку и чтению с экрана (visibility: hidden)',
+    last_decl($touchRules, $phoneAway, 'visibility', $phone) === 'hidden');
+
+$wideAway = 'html.mac-ui body.has-selection .toolbar-row--selection.is-yielding';
+$wideHome = 'html.mac-ui .toolbar-row--selection';
+foreach (['opacity', 'visibility', 'transform', 'transition'] as $prop) {
+    $away = last_decl($macRules, $wideAway, $prop, $wideOnly);
+    $home = last_decl($macRules, $wideHome, $prop, $wideOnly);
+    check("от 1200px: {$prop} как у панели без выбора", $away !== '' && $away === $home, "{$away} / {$home}");
+}
+check('«Уменьшить движение»: от 1200px ушедшая панель исчезает без выезда',
+    (bool)array_filter(rules_with($macRules, $wideAway), static function ($r) {
+        return strpos($r['media'], 'prefers-reduced-motion: reduce') !== false
+            && strpos($r['media'], 'min-width: 1200px') !== false
+            && ($r['decl']['transition'] ?? '') === 'none';
+    }));
+
+// Сдвиг translate(-50%) центрирует «таблетку» от 1200px. Правило
+// «Уменьшить движение» стояло без условия на ширину и сдвигало панель влево
+// на полширины и на телефоне, и на планшете (стенд 08.12.2026, «меньше
+// движения» включено: 390×844 — панель от −179 до 195px, половина за краем;
+// 1024×768 — ряд кнопок от −414px).
+$bad = [];
+foreach ($macRules as $r) {
+    if (!isset($r['decl']['transform'])) continue;
+    foreach ($r['selectors'] as $sel) {
+        if (preg_match('/\.toolbar-row--selection(\.is-yielding)?$/', $sel)
+            && strpos($r['media'], 'min-width: 1200px') === false) {
+            $bad[] = $sel . ' @media(' . $r['media'] . ')';
+        }
+    }
+}
+check('сдвиг панели в core-mac.css — только от 1200px (на телефоне и планшете её место задают другие слои)',
+    !$bad, implode('; ', $bad));
+
+echo "── Модуль подключён\n";
+require_once $ROOT . '/includes/AssetBundles.php';
+$sync = AssetBundles::files('dashboard.sync.js');
+$posDock = array_search('assets/js/modules/selection-dock.js', $sync, true);
+$posSel = array_search('assets/js/modules/dashboard-selection.js', $sync, true);
+$posMain = array_search('assets/js/modules/dashboard-main.js', $sync, true);
+check('selection-dock.js в бандле главной, до dashboard-main.js',
+    $posDock !== false && $posMain !== false && $posDock < $posMain, var_export($posDock, true));
+check('…и после dashboard-selection.js (рядом с хозяином панели)',
+    $posDock !== false && $posSel !== false && $posDock > $posSel);
+$mainJs = (string)file_get_contents($ROOT . '/assets/js/modules/dashboard-main.js');
+check('dashboard-main.js запускает DashboardSelectionDock.init()',
+    strpos($mainJs, 'window.DashboardSelectionDock.init()') !== false);
+
 echo "\n";
 if ($failures > 0) {
     echo "ПРОВАЛ: $failures (пройдено $passed)\n";
