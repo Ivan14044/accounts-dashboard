@@ -840,17 +840,21 @@
   var MENU_GAP = 12;        // отступ Bootstrap от кнопки и воздух снизу
 
   /**
-   * Подогнать высоту списка под место под кнопкой (см. menuFit). Нижняя
-   * граница — низ экрана, а на телефоне — верх полосы разделов: она
-   * закреплена внизу поверх страницы и закрыла бы конец списка.
+   * Видимая часть экрана для раскрытого списка: от низа липкой шапки до
+   * низа экрана, а на телефоне — до верха полосы разделов (вкладки
+   * «Аккаунты / Избранное / Корзина»): она закреплена внизу поверх страницы
+   * и закрыла бы конец списка.
+   *
+   * @return {{top: number, bottom: number, tabbar: boolean}} границы в px от
+   *   верха экрана; tabbar — полоса разделов закреплена внизу (телефон)
    */
-  function fitMenu() {
-    var r = ui.toggle.getBoundingClientRect();
-    var limit = window.innerHeight;
-    var tabbar = document.querySelector('.workspace-header > .workspace-nav');
-    if (tabbar && window.getComputedStyle(tabbar).position === 'fixed') {
-      var tr = tabbar.getBoundingClientRect();
-      if (tr.height > 0 && tr.top < limit) limit = tr.top;
+  function screenBounds() {
+    var bottom = window.innerHeight;
+    var tabbar = false;
+    var nav = document.querySelector('.workspace-header > .workspace-nav');
+    if (nav && window.getComputedStyle(nav).position === 'fixed') {
+      var tr = nav.getBoundingClientRect();
+      if (tr.height > 0 && tr.top < bottom) { bottom = tr.top; tabbar = true; }
     }
     // Верхняя граница для кнопки при прокрутке — низ липкой шапки (уже
     // 1200px она липнет к верху экрана); шире шапка уезжает вместе со страницей.
@@ -859,9 +863,33 @@
     if (header && window.getComputedStyle(header).position === 'sticky') {
       top = Math.max(0, header.getBoundingClientRect().bottom);
     }
-    var fit = menuFit(limit - r.bottom - MENU_GAP, MENU_PREFERRED, MENU_MIN, r.top - top - MENU_GAP);
+    return { top: top, bottom: bottom, tabbar: tabbar };
+  }
+
+  /**
+   * Подогнать высоту списка под место под кнопкой (правило — menuFit):
+   * при нехватке места страница прокручивается, высота списка ставится
+   * прямо на него. Список должен открываться вниз (без переворота) — иначе
+   * подгонка теряет смысл. Общая для всех списков фильтров: «Статус» зовёт
+   * её сам, остальные — modules/filter-menu-fit.js.
+   *
+   * @param {Element} toggle кнопка списка
+   * @param {Element} menu   сам список (.dropdown-menu)
+   * @param {number} preferred обычная высота, px
+   * @param {number} min       меньше — неудобно выбирать, px
+   * @return {{maxHeight: number, scrollBy: number}} что сделано
+   */
+  function fitBelow(toggle, menu, preferred, min) {
+    var r = toggle.getBoundingClientRect();
+    var b = screenBounds();
+    var fit = menuFit(b.bottom - r.bottom - MENU_GAP, preferred, min, r.top - b.top - MENU_GAP);
     if (fit.scrollBy > 0) window.scrollBy({ top: fit.scrollBy, behavior: 'instant' });
-    ui.menu.style.maxHeight = fit.maxHeight + 'px';
+    menu.style.maxHeight = fit.maxHeight + 'px';
+    return fit;
+  }
+
+  function fitMenu() {
+    fitBelow(ui.toggle, ui.menu, MENU_PREFERRED, MENU_MIN);
   }
 
   function bind() {
@@ -1128,6 +1156,10 @@
     statusesInUrl: function () { return ui ? statusesInUrl() : []; },
     updateCounts: updateCounts,
     updateLabel: updateLabel,
+    // Подгонка высоты по месту на экране — общая для всех списков фильтров
+    // (modules/filter-menu-fit.js), чтобы правило жило в одном месте
+    screenBounds: screenBounds,
+    fitBelow: fitBelow,
     logic: logic
   };
 })();
