@@ -114,6 +114,9 @@ function initStatusModal() {
   // времени уже снят: расчёт отсюда уходил с пустым списком и получал 400.
   let applying = false;
   const scopeLine = getElementById('statusScopeLine');
+  const offPageBox = getElementById('statusOffPage');
+  const offPageText = getElementById('statusOffPageText');
+  const offPageDrop = getElementById('statusOffPageDrop');
   const previewBox = getElementById('statusPreview');
   const previewAlert = getElementById('statusPreviewAlert');
   const previewHead = getElementById('statusPreviewHead');
@@ -177,11 +180,58 @@ function initStatusModal() {
   }
 
   function renderScope() {
-    if (!scopeLine) return;
     const DS = window.DashboardSelection;
-    scopeLine.textContent = DS && DS.getSelectedAllFiltered()
-      ? 'Все строки по текущему фильтру'
-      : 'Выбрано строк: ' + fmt(DS ? DS.getSelectedIds().size : 0);
+    if (scopeLine) {
+      scopeLine.textContent = DS && DS.getSelectedAllFiltered()
+        ? 'Все строки по текущему фильтру'
+        : 'Выбрано строк: ' + fmt(DS ? DS.getSelectedIds().size : 0);
+    }
+    renderOffPage();
+  }
+
+  /**
+   * Сколько выбранных строк не на этой странице (с 08.12.2026). Отметки
+   * живут в браузере и переживают перезагрузку и смену фильтра: на проде у
+   * владельца висели 100 отметок с прошлого раза, на странице их не было
+   * видно, а окно писало только «Выбрано строк: 103» — «Применить» сменил
+   * бы статус и им. Молча не снимаем: отметка вне страницы бывает нужной
+   * («Найти по списку», выбор на нескольких страницах подряд).
+   */
+  function renderOffPage() {
+    if (!offPageBox) return;
+    const DS = window.DashboardSelection;
+    const off = DS && typeof DS.getOffPageIds === 'function' ? DS.getOffPageIds().length : 0;
+    offPageBox.hidden = off === 0;
+    if (!off) return;
+    const all = DS.getSelectedIds().size;
+    const why = ' — отмечены раньше или найдены по списку.';
+    if (offPageText) {
+      offPageText.textContent = off < all
+        ? fmt(off) + ' из них не на этой странице' + why + ' Статус сменится и у них.'
+        : 'Ни одной из них нет на этой странице' + why;
+    }
+    // Все выбранные вне страницы — снимать «лишние» значит снять всё; это
+    // скорее «Найти по списку», и кнопка только мешала бы
+    if (offPageDrop) offPageDrop.hidden = off >= all;
+  }
+
+  // «Снять с них отметку»: остаются только строки этой страницы, расчёт
+  // заново — прежний был на весь выбор. Кнопка исчезает вместе с
+  // предупреждением, поэтому фокус возвращаем в окно сами: упавший на
+  // страницу фокус выключает закрытие окна по Esc.
+  if (offPageDrop) {
+    offPageDrop.addEventListener('click', function () {
+      const DS = window.DashboardSelection;
+      if (!DS || typeof DS.dropOffPage !== 'function') return;
+      DS.dropOffPage();
+      renderScope();
+      clearTimeout(previewTimer);
+      resetPreview();
+      if (currentStatus()) schedulePreview(0);
+      const fine = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+      if (fine && statusInput) statusInput.focus();
+      else statusModalEl.focus();
+    });
   }
 
   /**

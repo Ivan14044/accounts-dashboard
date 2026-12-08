@@ -76,6 +76,19 @@ $rows = Database::getInstance()->prepare("SELECT * FROM accounts WHERE status = 
   HTTP 409 `code: plan_changed` со свежей сводкой. Без `expect` применяет сразу
   (старые вызовы). Меняются только строки, чей статус строго (`===`) отличается
   от целевого.
+- **Отметки вне страницы** (с 08.12.2026). Отметки строк живут в
+  localStorage (`dashboard_selected_ids`) и переживают перезагрузку, смену
+  фильтра и страницы. `DashboardSelection.getOffPageIds()` — отмеченные,
+  которых нет среди строк текущей страницы (`getAllRowIdsOnPage()`, то есть
+  и ушедших за край экрана); в режиме «все по фильтру» — пусто.
+  `dropOffPage()` снимает их, сохраняет и обновляет счётчики. Окно «Изменить
+  статус» показывает число над полем (`renderOffPage()` в
+  `dashboard-modals.js`, блок `#statusOffPage`) и кнопку «Снять с них
+  отметку» — после неё расчёт идёт заново, а фокус возвращается в окно
+  (иначе Esc его не закроет). Молча не снимаем: отметка вне страницы бывает
+  нужной («Найти по списку»). Остальные действия над отмеченными (удалить,
+  правка поля, выгрузка, проверка) этого пока не показывают. Стережёт
+  `tests/status-offpage.test.cjs`.
 - **Сбой журнала = отказ, а не молчаливый успех.** `AccountsService::applyStatusPlan()`
   проверяет `AuditLogger::lastWriteFailed()` и при сбое зовёт `abortAction()`
   (удаляет строки истории и саму операцию) и бросает исключение — статус не
@@ -117,6 +130,14 @@ $rows = Database::getInstance()->prepare("SELECT * FROM accounts WHERE status = 
   `--mac-ink-2`). Стерегут `tests/validate-motion.test.cjs` и
   `tests/test_validate_motion_markup.php`; счётчики итога —
   `countFrame()` в `tests/validate-move.test.cjs`.
+  Та же зелёная галочка — в итогах загрузки файла (с 08.12.2026):
+  `showImportResults()` в `dashboard-upload.js` рисует SVG-галочку
+  (`OK_MARK_SVG`, классы `.vld-mark .vld-mark--valid`) у плитки «Добавлено»
+  и крупно в «Импорт завершён успешно!» и ДО показа окна зовёт
+  `marks.drawIn()` и `marks.cheer()` с задержками под проявление окна. Круг,
+  плитка и волна описаны в `<style>` партиала
+  `import-results-modal.php`, цвет — только `--mac-ok*`. Крупная галочка —
+  только когда ошибок нет. Стережёт `tests/import-results-ok.test.cjs`.
 - **«Найти по списку»** (`assets/js/modules/find-by-list.js`, окно
   `#findByListModal`). `POST /api/accounts/find-by-list` `{text, csrf}` →
   `AccountsService::findByPastedList()`: `PastedListMatcher::parse()` режет
