@@ -1,0 +1,149 @@
+/**
+ * Панель выбранных уступает место раскрытому выпадающему списку.
+ *
+ * Панель выбранных («Сбросить», «Статус», «Поле», «CSV», «Удалить») — fixed
+ * у нижнего края: на телефоне во всю ширину над вкладками (core-touch.css,
+ * раздел 6), от 1200px — стеклянная «таблетка» внизу посередине
+ * (core-mac.css). Выпадающие списки фильтров живут внутри #filtersBody, а у
+ * него `contain: layout` (core-plugins.css) — это свой слой, и любой z-index
+ * списка внутри него ниже панели (1035 на телефоне, 1030 на широком экране).
+ * Поднять список над панелью нельзя ничем.
+ *
+ * Что было (стенд 08.12.2026, отмечено 3 строки): на 390×844 панель
+ * (610–778px) закрывала низ каждого из пяти списков фильтров — «Статус» на
+ * 168px, «Гео» на 135px, остальные на 21–63px; щелчок в эту часть списка
+ * попадал в панель. На широком экране то же при низком экране или списке у
+ * нижнего края: 1280×720 — «Статус» на 52px, 1440×900 — «Гео» на 22px.
+ *
+ * Что делает модуль: когда раскрытый список ложится на панель, панель
+ * уезжает вниз — тот же уход, что без выбора (класс is-yielding, правила
+ * рядом с body.has-selection в core-touch.css и core-mac.css). Все списки
+ * закрылись — панель возвращается. Отметка строк не трогается.
+ *
+ * Чего здесь нет, нарочно:
+ *  - список, который панель не задевает, панель не двигает: на широком
+ *    экране «таблетка» почти никогда не мешает, и ездить на каждый щелчок
+ *    по фильтру ей незачем;
+ *  - ушедшая панель не возвращается, пока открыт хоть один список, даже если
+ *    его прокрутили выше неё: иначе при прокрутке она бы выезжала и уезжала
+ *    на каждом шаге;
+ *  - от 768 до 1199px панель — обычный ряд над таблицей (не fixed) и никому
+ *    не мешает, поэтому модуль её не трогает;
+ *  - списки не из Bootstrap (выбор статуса в окнах, меню колонки) сюда не
+ *    входят: окна лежат выше панели, колонка — в стороне.
+ *
+ * Почему проверка не в момент shown.bs.dropdown, а следующей задачей:
+ * Bootstrap шлёт shown сразу после создания Popper, а Popper расставляет
+ * список микрозадачей позже — в обработчике shown список ещё не на месте.
+ * Плюс список «выпрыгивает» (mac-pop-in: scale .96 и сдвиг на 4px, 0,22с) —
+ * поэтому проверка повторяется по animationend. requestAnimationFrame не
+ * годится: в скрытой вкладке кадров нет, и панель так и лежала бы на списке.
+ *
+ * Стережёт tests/selection-dock.test.cjs, правила — tests/test_toolbar_dock.php.
+ */
+(function () {
+  'use strict';
+
+  var DOCK = '.toolbar-row--selection';
+  var OPEN_MENUS = '.dropdown-menu.show';
+  var YIELD = 'is-yielding';
+  /** Список, кончившийся ближе 8px к панели, на глаз уже «лежит» на ней. */
+  var GAP = 8;
+
+  var dock = null;
+  var timer = 0;
+  var watching = false;
+
+  /**
+   * Пересекаются ли два прямоугольника. Панель раздувается на gap сверху и
+   * снизу. Касание по краю без зазора — не пересечение.
+   *
+   * @param {{left:number,right:number,top:number,bottom:number}} menu
+   * @param {{left:number,right:number,top:number,bottom:number}} bar
+   * @param {number} [gap]
+   * @returns {boolean}
+   */
+  function overlaps(menu, bar, gap) {
+    var g = gap || 0;
+    return menu.right > bar.left && menu.left < bar.right &&
+      menu.bottom > bar.top - g && menu.top < bar.bottom + g;
+  }
+
+  /**
+   * Должна ли панель уйти: хоть один из раскрытых списков на ней.
+   *
+   * @param {Array<Object>} menuRects прямоугольники раскрытых списков
+   * @param {Object} barRect прямоугольник панели на её обычном месте
+   * @returns {boolean}
+   */
+  function shouldYield(menuRects, barRect) {
+    for (var i = 0; i < menuRects.length; i++) {
+      var r = menuRects[i];
+      if (r.width > 0 && r.height > 0 && overlaps(r, barRect, GAP)) return true;
+    }
+    return false;
+  }
+
+  /** Панель сейчас на экране и плавает (телефон или от 1200px). */
+  function dockFloats() {
+    if (!document.body.classList.contains('has-selection')) return false;
+    var cs = window.getComputedStyle(dock);
+    return cs.position === 'fixed' && cs.visibility !== 'hidden';
+  }
+
+  function watch(on) {
+    if (on === watching) return;
+    watching = on;
+    var fn = on ? 'addEventListener' : 'removeEventListener';
+    window[fn]('scroll', schedule, { passive: true });
+    window[fn]('resize', schedule, { passive: true });
+  }
+
+  function release() {
+    dock.classList.remove(YIELD);
+    watch(false);
+  }
+
+  function update() {
+    timer = 0;
+    var menus = document.querySelectorAll(OPEN_MENUS);
+    if (!menus.length) {
+      release();
+      return;
+    }
+    watch(true);
+    if (dock.classList.contains(YIELD) || !dockFloats()) return;
+    var bar = dock.getBoundingClientRect();
+    if (!(bar.width > 0 && bar.height > 0)) return;
+    var rects = [];
+    for (var i = 0; i < menus.length; i++) rects.push(menus[i].getBoundingClientRect());
+    if (shouldYield(rects, bar)) dock.classList.add(YIELD);
+  }
+
+  function schedule() {
+    if (!timer) timer = window.setTimeout(update, 0);
+  }
+
+  function onAnimationEnd(e) {
+    var t = e.target;
+    if (t && t.classList && t.classList.contains('dropdown-menu')) schedule();
+  }
+
+  /**
+   * Начать следить за выпадающими списками. Без панели на странице ничего не
+   * делает; повторный вызов тоже.
+   */
+  function init() {
+    if (dock) return;
+    dock = document.querySelector(DOCK);
+    if (!dock) return;
+    document.addEventListener('shown.bs.dropdown', schedule);
+    document.addEventListener('hidden.bs.dropdown', schedule);
+    document.addEventListener('animationend', onAnimationEnd);
+  }
+
+  window.DashboardSelectionDock = {
+    init: init,
+    logic: { overlaps: overlaps, shouldYield: shouldYield, GAP: GAP }
+  };
+})();

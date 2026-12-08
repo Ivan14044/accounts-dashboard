@@ -472,6 +472,16 @@ body { -webkit-tap-highlight-color: transparent; }
     visibility: visible;
     transition: transform .25s cubic-bezier(.2, .8, .2, 1), visibility 0s;
   }
+  /* Раскрытый выпадающий список лёг на панель — панель уходит вниз, как
+     без выбора, и возвращается, когда список закрыли (класс ставит
+     selection-dock.js). Поднять список выше нельзя: фильтры — свой слой
+     (contain: layout у #filtersBody). Стенд 08.12.2026, 390×844: панель
+     закрывала низ «Статуса» на 168px. */
+  body.has-selection .toolbar-row--selection.is-yielding {
+    transform: translate3d(0, calc(100% + 120px), 0);
+    visibility: hidden;
+    transition: transform .25s cubic-bezier(.2, .8, .2, 1), visibility 0s linear .25s;
+  }
 
   .toolbar-row--selection .toolbar-selected {
     width: auto !important;

@@ -36,6 +36,13 @@ class DashboardMain {
           logger.warn('⚠️ Модуль DashboardSelection не найден');
         }
       }
+
+      // Панель выбранных уходит, пока раскрытый список лежит на ней
+      if (typeof window.DashboardSelectionDock !== 'undefined') {
+        window.DashboardSelectionDock.init();
+      } else if (typeof logger !== 'undefined') {
+        logger.warn('⚠️ Модуль DashboardSelectionDock не найден');
+      }
       
       // Инициализация модуля фильтров
       if (typeof window.DashboardFilters !== 'undefined') {

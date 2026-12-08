@@ -2115,6 +2115,16 @@ html.mac-ui .sb-open-i {
     /* появление — с лёгкой пружиной */
     transition: opacity .3s var(--mac-ease), transform .5s cubic-bezier(.34, 1.36, .64, 1), visibility 0s;
   }
+  /* Раскрытый выпадающий список лёг на панель — она уходит так же, как без
+     выбора, и возвращается после закрытия (selection-dock.js). Список
+     фильтров выше панели не поднять: #filtersBody — свой слой. Стенд
+     08.12.2026: 1280×720 — «Статус» под панелью на 52px. */
+  html.mac-ui body.has-selection .toolbar-row--selection.is-yielding {
+    opacity: 0;
+    visibility: hidden;
+    transform: translate(-50%, 22px) scale(.97);
+    transition: opacity .18s ease, transform .18s ease, visibility 0s linear .18s;
+  }
   /* Низ страницы (переключатель страниц) не прячется под панелью */
   html.mac-ui body.has-selection { padding-bottom: 88px; }
 
@@ -2970,9 +2980,17 @@ html.mac-ui .modal .card { background-color: var(--mac-btn-glass); }
   html.mac-ui .sb-item:active,
   html.mac-ui input[type="checkbox"]:active { transform: none; }
   html.mac-ui input[type="checkbox"] { transition: none; }
-  /* Панель выбранных появляется и исчезает без выезда и пружины */
+}
+/* Панель выбранных появляется и исчезает без выезда и пружины. Только от
+   1200px: translate(-50%) центрирует «таблетку», а ниже панель — другая
+   (телефон — core-touch.css, планшет — обычный ряд). До 08.12.2026 это
+   правило стояло без условия на ширину, и при «меньше движения» панель на
+   телефоне уезжала влево на полширины (−179…195px при экране 390), а на
+   планшете — ряд кнопок над таблицей (от −414px при 1024). */
+@media (prefers-reduced-motion: reduce) and (min-width: 1200px) {
   html.mac-ui .toolbar-row--selection,
-  html.mac-ui body.has-selection .toolbar-row--selection { transition: none; transform: translate(-50%, 0); }
+  html.mac-ui body.has-selection .toolbar-row--selection,
+  html.mac-ui body.has-selection .toolbar-row--selection.is-yielding { transition: none; transform: translate(-50%, 0); }
 }
 
 
