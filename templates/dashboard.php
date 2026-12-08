@@ -1106,6 +1106,16 @@ require_once __DIR__ . '/../includes/AnimatedIcons.php'; // значки кно�
       </div>
       <div class="modal-body">
         <p class="status-preview__scope" id="statusScopeLine"></p>
+        <!-- Выбранные строки, которых нет на этой странице (с 08.12.2026):
+             отметки живут в браузере и переживают перезагрузку и смену
+             фильтра. Заполняет renderOffPage() в dashboard-modals.js. -->
+        <div class="status-offpage" id="statusOffPage" role="status" hidden>
+          <i class="fas fa-triangle-exclamation status-offpage__icon" aria-hidden="true"></i>
+          <div class="status-offpage__body">
+            <span id="statusOffPageText"></span>
+            <button type="button" class="btn btn-sm btn-secondary status-offpage__drop" id="statusOffPageDrop">Снять с них отметку</button>
+          </div>
+        </div>
         <div class="mb-2">
           <label class="form-label" for="statusInput">Статус</label>
           <input type="text" class="form-control" id="statusInput"

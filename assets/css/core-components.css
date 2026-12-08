@@ -508,6 +508,31 @@
   font-size: 0.875rem;
   color: var(--color-text-secondary);
 }
+/* Выбранные строки, которых нет на этой странице (renderOffPage в
+   dashboard-modals.js, с 08.12.2026). Над полем: прочесть до выбора статуса. */
+.status-offpage {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: -4px 0 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--warning-50);
+  border: 1px solid var(--warning-200);
+  color: #92400e;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.status-offpage[hidden] { display: none; }
+.status-offpage__icon { margin-top: 3px; flex: none; }
+.status-offpage__body { min-width: 0; }
+.status-offpage__drop { display: block; margin-top: 8px; }
+.status-offpage__drop[hidden] { display: none; }
+[data-bs-theme="dark"] .status-offpage {
+  background: rgba(245, 158, 11, 0.12);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.35);
+}
 .status-preview {
   margin-top: 14px;
   padding: 12px 14px;

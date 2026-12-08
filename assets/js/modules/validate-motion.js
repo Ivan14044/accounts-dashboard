@@ -26,6 +26,11 @@
  * пришедшую пачку каскадом и держит только последние FEED_CAP строк — иначе
  * окно с проверкой 5 000 аккаунтов растянулось бы без конца.
  *
+ * Та же зелёная галочка празднует и итог загрузки файла с аккаунтами
+ * (marks.cheer, с 08.12.2026 по просьбе владельца: «такая же зелёная
+ * галочка красивая с анимацией»; зовёт dashboard-upload.js). Движение одно
+ * на оба окна — поэтому здесь, а не копией.
+ *
  * Наружу: window.DashboardValidateMotion = { logic, calm, ring, feed, marks }.
  * Чистая логика (logic) гоняется tests/validate-motion.test.cjs без браузера,
  * разметку и связь с окном стережёт tests/test_validate_motion_markup.php.
@@ -255,23 +260,33 @@
   // ── Искры ──
 
   var sparkRaf = 0;
-  var sparkTimer = 0;   // отложенный запуск из finale(): окно могли закрыть раньше
+  var sparkTimer = 0;   // отложенный запуск из finale()/cheer(): окно могли закрыть раньше
+  var sparkCanvas = null; // где искры сейчас летят: кольцо проверки или итог загрузки
+
+  function clearCanvas(canvas) {
+    if (!canvas || !canvas.getContext) return;
+    var c = canvas.getContext('2d');
+    if (c) c.clearRect(0, 0, canvas.width, canvas.height);
+  }
 
   function stopSparks() {
     if (sparkTimer) { clearTimeout(sparkTimer); sparkTimer = 0; }
     if (sparkRaf) { cancelAnimationFrame(sparkRaf); sparkRaf = 0; }
-    var canvas = document.getElementById('vldSparks');
-    if (canvas && canvas.getContext) {
-      var c = canvas.getContext('2d');
-      if (c) c.clearRect(0, 0, canvas.width, canvas.height);
-    }
+    clearCanvas(sparkCanvas);
+    clearCanvas(document.getElementById('vldSparks'));
+    sparkCanvas = null;
   }
 
   /**
    * Короткий разлёт зелёных искр («валидный», --mac-ok) вокруг кольца (~0,9 с). Чистое
    * украшение: не дорисовалось — ничего не потеряно.
+   *
+   * @param {HTMLCanvasElement} canvas холст с центром там же, где root
+   * @param {HTMLElement} root откуда разлетаются (и откуда берётся цвет)
+   * @param {number} [radius] где рождаются искры, px от центра; без него — за
+   *   краем дуги кольца проверки
    */
-  function sparks(canvas, root) {
+  function sparks(canvas, root, radius) {
     if (!canvas || !canvas.getContext || calm()) return;
     var dpr = Math.min(2, window.devicePixelRatio || 1);
     var w = canvas.clientWidth, h = canvas.clientHeight;
@@ -285,7 +300,7 @@
       (css.getPropertyValue('--mac-accent') || '').trim() || 'currentColor';
     // Рождаются сразу за краем кольца (радиус дуги — 50 из 120 его ширины):
     // искры прямо на дуге выглядели бусинами на кольце (стенд, 390px).
-    var ringR = (root ? root.clientWidth : w / 1.9) * 50 / 120 + 7;
+    var ringR = radius > 0 ? radius : (root ? root.clientWidth : w / 1.9) * 50 / 120 + 7;
     var cx = w / 2, cy = h / 2, ps = [];
     for (var i = 0; i < 42; i++) {
       var a = Math.random() * Math.PI * 2;
@@ -296,6 +311,8 @@
         r: 1.1 + Math.random() * 2, c: accent, life: 0.7 + Math.random() * 0.3 });
     }
     if (sparkRaf) { cancelAnimationFrame(sparkRaf); sparkRaf = 0; }
+    if (sparkCanvas && sparkCanvas !== canvas) clearCanvas(sparkCanvas);
+    sparkCanvas = canvas;
     function frame() {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
@@ -394,6 +411,40 @@
         play(ripple, [{ transform: 'scale(1)', opacity: 0.9 }, { transform: 'scale(1.9)', opacity: 0 }],
           { duration: 760, delay: d + 300 + lag, easing: 'cubic-bezier(.2,.8,.2,1)' });
       });
+    },
+
+    /**
+     * «Всё прошло хорошо» вне окна проверки — итог загрузки файла
+     * (dashboard-upload.js, с 08.12.2026). Те же движения, что у плитки
+     * «Валидные» и финала кольца: круг мягко вырастает, по нему рисуется
+     * зелёная галочка, расходятся две волны и разлетаются искры.
+     * Конечный вид круг и галочка имеют сами (разметка); здесь только путь к
+     * нему, поэтому без кадров итог всё равно виден.
+     *
+     * @param {HTMLElement} badge круг: внутри .vld-mark path, .vld-ripple и
+     *   canvas для искр (всё необязательно)
+     * @param {number} [delay] мс до начала — окно ещё проявляется
+     */
+    cheer: function (badge, delay) {
+      if (!badge || calm()) return;
+      var d = delay || 0;
+      // Без отскока, как «вдох» кольца: пружина выглядела дёшево
+      play(badge, [{ transform: 'scale(.4)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }],
+        { duration: 520, delay: d, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
+      drawStroke(badge.querySelector('.vld-mark path'), d + 260, 560);
+      var ripple = badge.querySelector('.vld-ripple');
+      [0, 240].forEach(function (lag) {
+        play(ripple, [{ transform: 'scale(1)', opacity: 0.9 }, { transform: 'scale(2.1)', opacity: 0 }],
+          { duration: 820, delay: d + 520 + lag, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      });
+      var canvas = badge.querySelector('canvas');
+      if (canvas) {
+        if (sparkTimer) clearTimeout(sparkTimer);
+        sparkTimer = setTimeout(function () {
+          sparkTimer = 0;
+          sparks(canvas, badge, badge.clientWidth / 2 + 6);
+        }, d + 640);
+      }
     }
   };
 

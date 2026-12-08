@@ -2602,11 +2602,13 @@ html.mac-ui .modal .csv-preview em.text-muted { color: var(--mac-ink-2) !importa
    списку». «Внимание» — нейтральный лист, как .alert-warning; «ошибка» —
    тот же спокойный «опасный», что и везде. */
 html.mac-ui .status-preview__alert.is-warning,
+html.mac-ui .status-offpage,
 html.mac-ui .action-journal__confirm {
   background: var(--mac-fill-2);
   border-color: var(--mac-sep-2);
   color: var(--mac-ink);
 }
+html.mac-ui .status-offpage__icon { color: var(--mac-warn); }
 html.mac-ui .status-preview__alert.is-error {
   background: var(--mac-danger-soft);
   border-color: var(--mac-danger-line);

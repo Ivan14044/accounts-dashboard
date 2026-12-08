@@ -91,6 +91,49 @@ function getAllRowIdsOnPage() {
   return RowIdsCache.get();
 }
 
+/**
+ * Отмеченные строки, которых нет на текущей странице.
+ *
+ * Отметки живут в браузере (localStorage) и переживают перезагрузку, смену
+ * фильтра и страницы. Отметка вне страницы бывает нужной — «Найти по
+ * списку» отмечает найденные, где бы они ни были, — а бывает забытой: на
+ * проде 08.12.2026 у владельца висели 100 отметок с прошлого раза, на
+ * странице «disabled» их не было видно, а окно «Статус» сменило бы статус и
+ * им. Поэтому окна действий показывают это число (initStatusModal).
+ *
+ * «На странице» — все строки текущей страницы таблицы, в том числе ушедшие
+ * за край экрана (getAllRowIdsOnPage), а не только видимые глазом.
+ *
+ * @return {number[]} номера строк; пусто в режиме «все по фильтру» — он
+ *   про фильтр, а не про отметки
+ */
+function getOffPageIds() {
+  if (selectedAllFiltered || selectedIds.size === 0) return [];
+  const onPage = new Set(getAllRowIdsOnPage());
+  const out = [];
+  // Number(): старые отметки в localStorage могли лечь строками
+  selectedIds.forEach(function (id) {
+    if (!onPage.has(Number(id))) out.push(id);
+  });
+  return out;
+}
+
+/**
+ * Снять отметку со строк, которых нет на текущей странице (см. getOffPageIds).
+ * Пишет в localStorage и обновляет счётчики, как обычное снятие галочки.
+ *
+ * @return {number} сколько отметок снято
+ */
+function dropOffPage() {
+  const off = getOffPageIds();
+  if (!off.length) return 0;
+  off.forEach(function (id) { selectedIds.delete(id); });
+  (window.scheduleIdle || function(fn) { setTimeout(fn, 0); })(saveSelectedIds);
+  updateSelectedCount();
+  updateSelectedOnPageCounter();
+  return off.length;
+}
+
 // Функция для обновления класса выбранной строки
 function updateRowSelectedClass(row, isSelected) {
   if (!row) return;
@@ -431,6 +474,8 @@ window.DashboardSelection = {
   getAllRowIdsOnPage: getAllRowIdsOnPage,
   updateRowSelectedClass: updateRowSelectedClass,
   getSelectedIds: () => selectedIds,
+  getOffPageIds: getOffPageIds,
+  dropOffPage: dropOffPage,
   getSelectedAllFiltered: () => selectedAllFiltered,
   setSelectedAllFiltered: (value) => { selectedAllFiltered = value; },
   getFilteredTotalLive: () => filteredTotalLive,

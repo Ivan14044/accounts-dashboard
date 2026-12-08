@@ -461,6 +461,12 @@
     previewContainer.classList.remove('d-none');
   }
   
+  // Зелёная галочка «валидного» (как в окне проверки, validate-motion.js):
+  // рисуется штрихом — pathLength 1, отступ штриха 1 → 0. Вид — стили
+  // .vld-mark/.vld-mark--valid главной и import-results-modal.php.
+  const OK_MARK_SVG = '<svg class="vld-mark vld-mark--valid" viewBox="0 0 16 16" focusable="false">' +
+    '<path pathLength="1" d="M3.5 8.5l3 3 6-7"/></svg>';
+
   /**
    * Показывает модальное окно с детальными результатами импорта
    * 
@@ -498,12 +504,15 @@
     }
     
     // Общая статистика
-    html += '<div class="row g-3 mb-4">';
+    html += '<div class="row g-3 mb-4 imp-tiles">';
     
+    // «Добавлено» — та же рисованная зелёная галочка, что у «Валидных» в окне
+    // проверки (просьба владельца 08.12.2026); дорисовывает её marks.drawIn
+    // ниже. Был шрифтовой кружок цвета «успеха» — на главной он графитовый.
     if (created > 0) {
-      html += '<div class="col-md-3"><div class="card border-success"><div class="card-body text-center">';
-      html += '<i class="fas fa-check-circle fa-2x text-success mb-2"></i>';
-      html += '<h3 class="mb-0">' + created + '</h3>';
+      html += '<div class="col-md-3"><div class="card border-success imp-tile imp-tile--ok"><div class="card-body text-center">';
+      html += '<span class="imp-tile__icon vld-icon" aria-hidden="true">' + OK_MARK_SVG + '</span>';
+      html += '<h3 class="mb-0 imp-tile__num">' + created + '</h3>';
       html += '<small class="text-muted">Добавлено</small>';
       html += '</div></div></div>';
     }
@@ -608,10 +617,13 @@
       html += '</div>';
     }
     
-    // Сообщение об успехе
-    if (!hasErrors && (created > 0 || updated > 0)) {
-      html += '<div class="alert alert-success text-center">';
-      html += '<i class="fas fa-check-circle fa-3x mb-3"></i>';
+    // Сообщение об успехе. Крупная зелёная галочка празднует только здесь —
+    // при ошибках этой строки нет, и праздновать нечего.
+    const allGood = !hasErrors && (created > 0 || updated > 0);
+    if (allGood) {
+      html += '<div class="alert alert-success text-center imp-done">';
+      html += '<div class="imp-done__badge" aria-hidden="true"><span class="vld-ripple"></span>' + OK_MARK_SVG +
+        '<canvas class="imp-done__sparks"></canvas></div>';
       html += '<h5>Импорт завершён успешно!</h5>';
       html += '<p class="mb-0">Все аккаунты были обработаны без ошибок.</p>';
       html += '</div>';
@@ -652,6 +664,16 @@
           document.body.removeChild(ta);
         }
       });
+    }
+
+    // Движение заводим ДО показа: задержки рассчитаны на проявление окна
+    // (~0,2 с), а конечный вид у галочек уже стоит в разметке — без кадров
+    // (скрытая вкладка) человек всё равно видит итог. «Меньше движения»
+    // проверяет сам модуль. Нет модуля — окно просто без движения.
+    const M = window.DashboardValidateMotion;
+    if (M && M.marks) {
+      if (created > 0 && typeof M.marks.drawIn === 'function') M.marks.drawIn(body.querySelector('.imp-tiles'), 260);
+      if (allGood && typeof M.marks.cheer === 'function') M.marks.cheer(body.querySelector('.imp-done__badge'), 320);
     }
 
     // Показываем модальное окно
@@ -977,7 +999,8 @@
     init: initialize,
     handleUpload,
     validateCsvFile,
-    showCsvPreview
+    showCsvPreview,
+    showImportResults
   };
 
   function bindForm() {
