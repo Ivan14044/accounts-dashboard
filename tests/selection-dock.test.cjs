@@ -18,6 +18,7 @@
  *   4) панель возвращается, только когда закрыты ВСЕ списки, и не
  *      выезжает обратно от прокрутки, пока список открыт;
  *   5) прокрутка и смена размера слушаются только при открытом списке.
+ *   6) так же уходит кнопка «Наверх» — с отметкой строк и без неё.
  *
  * Поддельная страница здесь — минимум, который модуль трогает: панель,
  * <body> с классом has-selection, раскрытые .dropdown-menu.show, события
@@ -57,6 +58,9 @@ function page(opts) {
     visibility: 'visible',
     dock: rect(8, 610, 382, 778),
     withDock: true,
+    // Кнопка «Наверх» на стенде 390×844: 40×40 в правом нижнем углу над вкладками
+    withButton: false,
+    btn: rect(336, 737, 376, 777),
   }, opts);
 
   const timers = [];
@@ -66,12 +70,15 @@ function page(opts) {
 
   const dockCls = new Set();
   const dockEl = { classList: classList(dockCls), getBoundingClientRect: () => o.dock };
+  const btnCls = new Set(['scroll-to-top']);
+  const btnEl = { classList: classList(btnCls), getBoundingClientRect: () => o.btn };
   const bodyCls = new Set(o.selection ? ['has-selection'] : []);
 
   const document = {
     body: { classList: classList(bodyCls) },
     querySelector(sel) {
       if (sel === '.toolbar-row--selection') return o.withDock ? dockEl : null;
+      if (sel === '#scrollToTop') return o.withButton ? btnEl : null;
       return null;
     },
     querySelectorAll(sel) {
@@ -125,6 +132,7 @@ function page(opts) {
     /** Выполнить отложенные задачи (setTimeout 0). */
     flush() { while (timers.length) timers.shift()(); },
     yielding() { return dockCls.has('is-yielding'); },
+    btnYielding() { return btnCls.has('is-yielding'); },
   };
 }
 
@@ -319,4 +327,53 @@ test('повторный init не задваивает подписки', () =>
   assert.equal(p.docHandlers['shown.bs.dropdown'].length, 1);
   assert.equal(p.docHandlers['hidden.bs.dropdown'].length, 1);
   assert.equal(p.docHandlers.animationend.length, 1);
+});
+
+// ── Кнопка «Наверх» ─────────────────────────────────────────────────────
+// Стенд 08.12.2026, 390×844: «Status RK», раскрытый у низа экрана (551–778px),
+// — кнопка (336–376 × 737–777) закрывала число у последней строки.
+
+test('кнопка «Наверх» под концом списка — уходит', () => {
+  const p = page({ withButton: true });
+  p.api.init();
+  p.open(rect(8, 551, 382, 778));
+  p.flush();
+  assert.equal(p.btnYielding(), true);
+});
+
+test('список кончился выше кнопки — кнопка на месте', () => {
+  const p = page({ withButton: true });
+  p.api.init();
+  p.open(rect(8, 192, 382, 420));
+  p.flush();
+  assert.equal(p.btnYielding(), false);
+});
+
+test('кнопка уходит и без отмеченных строк, панель при этом не трогается', () => {
+  const p = page({ withButton: true, selection: false });
+  p.api.init();
+  p.open(rect(8, 551, 382, 778));
+  p.flush();
+  assert.equal(p.btnYielding(), true);
+  assert.equal(p.yielding(), false);
+});
+
+test('все списки закрыли — кнопка возвращается', () => {
+  const p = page({ withButton: true });
+  p.api.init();
+  const m = p.open(rect(8, 551, 382, 778));
+  p.flush();
+  assert.equal(p.btnYielding(), true);
+  p.close(m);
+  p.flush();
+  assert.equal(p.btnYielding(), false);
+});
+
+test('на странице только кнопка, без панели — модуль всё равно следит', () => {
+  const p = page({ withButton: true, withDock: false });
+  p.api.init();
+  assert.ok(p.docHandlers['shown.bs.dropdown'], 'подписка на раскрытие есть');
+  p.open(rect(8, 551, 382, 778));
+  p.flush();
+  assert.equal(p.btnYielding(), true);
 });

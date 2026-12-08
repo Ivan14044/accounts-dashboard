@@ -306,5 +306,46 @@ sfCheck('dashboard-main.js запускает модуль', function () {
     return array((bool)preg_match('~DashboardStatusFilter\.init\s*\(~', $code), 'нет вызова DashboardStatusFilter.init()');
 });
 
+// ── Остальные списки фильтров на телефоне (08.12.2026) ───────────────────────
+// Подгонку высоты по месту до нижних вкладок умел только «Статус»; «Гео»,
+// «Валюта», «Статус Marketplace», «Status RK» уходили под вкладки на 10–53px
+// (стенд). Правило одно — DashboardStatusFilter.fitBelow, а зовёт его для
+// остальных modules/filter-menu-fit.js; поведение — tests/filter-menu-fit.test.cjs.
+sfCheck('filter-menu-fit.js — после status-filter.js и раньше dashboard-main.js', function () use ($ROOT, $moduleRel) {
+    require_once $ROOT . '/includes/AssetBundles.php';
+    $files = AssetBundles::files('dashboard.sync.js');
+    $fit  = array_search('assets/js/modules/filter-menu-fit.js', $files, true);
+    $sf   = array_search($moduleRel, $files, true);
+    $main = array_search('assets/js/modules/dashboard-main.js', $files, true);
+    if ($fit === false) {
+        return array(false, 'filter-menu-fit.js нет в манифесте dashboard.sync.js');
+    }
+    return array($sf !== false && $sf < $fit && $main !== false && $fit < $main,
+        'нужен порядок status-filter.js → filter-menu-fit.js → dashboard-main.js');
+});
+
+sfCheck('dashboard-main.js запускает подгонку остальных списков', function () {
+    $code = sfStripJsComments(sfSource('assets/js/modules/dashboard-main.js'));
+    return array((bool)preg_match('~DashboardFilterMenuFit\.init\s*\(~', $code), 'нет вызова DashboardFilterMenuFit.init()');
+});
+
+sfCheck('правило подгонки одно: filter-menu-fit.js зовёт fitBelow, своего расчёта нет', function () use ($moduleRel) {
+    $sf  = sfStripJsComments(sfSource($moduleRel));
+    $fit = sfStripJsComments(sfSource('assets/js/modules/filter-menu-fit.js'));
+    if (!preg_match('~fitBelow\s*:\s*fitBelow~', $sf) || !preg_match('~screenBounds\s*:\s*screenBounds~', $sf)) {
+        return array(false, 'status-filter.js должен отдавать наружу fitBelow и screenBounds');
+    }
+    if (!preg_match('~\.fitBelow\s*\(~', $fit)) {
+        return array(false, 'filter-menu-fit.js не зовёт DashboardStatusFilter.fitBelow');
+    }
+    return array(strpos($fit, 'menuFit(') === false && strpos($fit, 'scrollBy(') === false,
+        'в filter-menu-fit.js своя копия расчёта — правило должно жить в status-filter.js');
+});
+
+sfCheck('«Статус» подгоняется через тот же fitBelow', function () use ($moduleRel) {
+    $body = sfFunctionBody(sfStripJsComments(sfSource($moduleRel)), 'fitMenu');
+    return array($body !== null && (bool)preg_match('~fitBelow\s*\(~', $body), 'fitMenu() должна звать fitBelow()');
+});
+
 echo "\nИтого: пройдено $passed, упало $failures\n";
 exit($failures > 0 ? 1 : 0);

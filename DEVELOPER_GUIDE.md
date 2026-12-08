@@ -447,6 +447,22 @@ $rows = Database::getInstance()->prepare("SELECT * FROM accounts WHERE status = 
     «выпрыгивание» меняет размер. От 768 до 1199px панель — обычный ряд,
     модуль её не трогает. Стерегут `tests/selection-dock.test.cjs` и
     `tests/test_toolbar_dock.php`.
+  - **На телефоне списки фильтров не уходят под нижние вкладки.** Полоса
+    разделов (`.workspace-header > .workspace-nav`) закреплена внизу, а
+    Popper знает только край экрана. Высоту под место до вкладок считает
+    `DashboardStatusFilter.fitBelow(toggle, menu, preferred, min)`:
+    «Статус» зовёт её сам (с выключенным переворотом), остальные списки
+    внутри `.filters-modern` — `modules/filter-menu-fit.js` в
+    `shown.bs.dropdown` (список уже виден и измерим, а Popper ставит его
+    следующей микрозадачей — то есть по новой высоте и прокрутке).
+    `preferred` — меньшее из своей высоты списка и потолка из стилей,
+    `min` — 220px; после `hidden.bs.dropdown` высота из `style` прежняя.
+    Новый выпадающий список в фильтрах подхватывается сам.
+  - Кнопка «Наверх» (`#scrollToTop`, fixed справа внизу) уходит так же,
+    как панель, — тем же `selection-dock.js`, класс `is-yielding`, правило
+    `.scroll-to-top.show.is-yielding` во встроенных стилях
+    `templates/dashboard.php`. Её место меряется и пока она спрятана: она
+    появляется по прокрутке, а прокрутку делает и сама подгонка списка.
   - Сдвиг `translate(-50%)` у панели — только внутри медиа «от 1200px»,
     включая правило для «уменьшить движение»: ниже панель живёт по
     другим правилам, и сдвиг уводил её на полширины за край (было до
@@ -881,9 +897,10 @@ MIT): там это React-компоненты с библиотекой motion,
 |--------|------------|
 | `dashboard-main.js` | Координация инициализации модулей |
 | `dashboard-selection.js` | Выбор строк, selectedIds, selectAll |
-| `selection-dock.js` | Панель выбранных уезжает, пока раскрытый выпадающий список лежит на ней (`is-yielding`) |
+| `selection-dock.js` | Панель выбранных и кнопка «Наверх» (`#scrollToTop`) уходят, пока раскрытый выпадающий список лежит на них (`is-yielding`) |
 | `dashboard-filters.js` | Фильтры, слайдеры pharma/friends |
 | `status-filter.js` | Список статусов: закреплённые/недавние (localStorage по таблице), «только этот» по щелчку на названии, поиск с раскладкой и транслитом, «Все»/«Очистить», подпись кнопки, счётчики. Единственный владелец списка — не добавляйте ему обработчиков в другие файлы. Чистая логика — `DashboardStatusFilter.logic`, тесты — `tests/status-filter.test.cjs` |
+| `filter-menu-fit.js` | На телефоне остальные списки фильтров (кроме «Статуса») кончаются над нижними вкладками: высоту и прокрутку страницы считает `DashboardStatusFilter.fitBelow()` — то же правило, что у «Статуса» (`menuFit`), своей копии расчёта нет. На компьютере не делает ничего. Тесты — `tests/filter-menu-fit.test.cjs` |
 | `sidebar.js` | Боковая колонка главной (≥1200px): статусы, закреплённые, тема. Своего фильтра нет — всё через `DashboardStatusFilter` |
 | `window-motion.js` | Плавное раскрытие блоков и рост окон Bootstrap — см. «Движение в окнах» |
 | `dashboard-refresh.js` | refreshDashboardData, collectRefreshParams, setTableLoadingState |

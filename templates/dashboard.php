@@ -341,6 +341,9 @@ require_once __DIR__ . '/../includes/AnimatedIcons.php'; // значки кно�
       font-size: 1.125rem;
     }
     .scroll-to-top.show { opacity: 1; visibility: visible; transform: translateY(0); }
+    /* Раскрытый выпадающий список лежит на кнопке — она уходит, как без
+       прокрутки (класс ставит modules/selection-dock.js) */
+    .scroll-to-top.show.is-yielding { opacity: 0; visibility: hidden; transform: translateY(20px); pointer-events: none; }
     .scroll-to-top:hover { background: var(--primary-700); transform: translateY(-2px); box-shadow: 0 8px 24px rgba(37, 99, 235, 0.36); }
 
     /* ── Page loader ── */

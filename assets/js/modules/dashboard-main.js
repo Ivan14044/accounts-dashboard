@@ -64,6 +64,13 @@ class DashboardMain {
         logger.warn('⚠️ Модуль DashboardStatusFilter не найден');
       }
 
+      // На телефоне списки фильтров кончаются над нижними вкладками
+      if (typeof window.DashboardFilterMenuFit !== 'undefined') {
+        window.DashboardFilterMenuFit.init();
+      } else if (typeof logger !== 'undefined') {
+        logger.warn('⚠️ Модуль DashboardFilterMenuFit не найден');
+      }
+
       // Кнопка «Свернуть статусы» над карточками
       if (typeof window.DashboardStatusCards !== 'undefined') {
         window.DashboardStatusCards.init();

@@ -1,5 +1,6 @@
 /**
- * Панель выбранных уступает место раскрытому выпадающему списку.
+ * Панель выбранных и кнопка «Наверх» уступают место раскрытому выпадающему
+ * списку.
  *
  * Панель выбранных («Сбросить», «Статус», «Поле», «CSV», «Удалить») — fixed
  * у нижнего края: на телефоне во всю ширину над вкладками (core-touch.css,
@@ -19,6 +20,16 @@
  * уезжает вниз — тот же уход, что без выбора (класс is-yielding, правила
  * рядом с body.has-selection в core-touch.css и core-mac.css). Все списки
  * закрылись — панель возвращается. Отметка строк не трогается.
+ *
+ * Кнопка «Наверх» (#scrollToTop, круглая, fixed в правом нижнем углу; на
+ * телефоне — над вкладками) лежит поверх списков по той же причине. Стенд
+ * 08.12.2026, 390×844: раскрытый у низа экрана «Status RK» — кнопка
+ * закрывала число у последней строки («Не указано»), то же у «Гео» на
+ * 375×667. Уходит так же — классом is-yielding (правило рядом с
+ * .scroll-to-top.show в templates/dashboard.php). Её место меряется, даже
+ * пока она спрятана: она появляется по прокрутке (auto-refresh.js), а
+ * прокрутка бывает и из-за самого списка (подгонка по месту,
+ * filter-menu-fit.js).
  *
  * Чего здесь нет, нарочно:
  *  - список, который панель не задевает, панель не двигает: на широком
@@ -50,7 +61,11 @@
   /** Список, кончившийся ближе 8px к панели, на глаз уже «лежит» на ней. */
   var GAP = 8;
 
+  var TOP_BUTTON = '#scrollToTop';
+
   var dock = null;
+  var topBtn = null;
+  var started = false;
   var timer = 0;
   var watching = false;
 
@@ -100,8 +115,14 @@
   }
 
   function release() {
-    dock.classList.remove(YIELD);
+    if (dock) dock.classList.remove(YIELD);
+    if (topBtn) topBtn.classList.remove(YIELD);
     watch(false);
+  }
+
+  /** Прямоугольник есть на экране (у пустого места ширина или высота 0). */
+  function hasBox(r) {
+    return r.width > 0 && r.height > 0;
   }
 
   function update() {
@@ -112,12 +133,22 @@
       return;
     }
     watch(true);
-    if (dock.classList.contains(YIELD) || !dockFloats()) return;
-    var bar = dock.getBoundingClientRect();
-    if (!(bar.width > 0 && bar.height > 0)) return;
-    var rects = [];
-    for (var i = 0; i < menus.length; i++) rects.push(menus[i].getBoundingClientRect());
-    if (shouldYield(rects, bar)) dock.classList.add(YIELD);
+    var rects = null;
+    function menuRects() {
+      if (!rects) {
+        rects = [];
+        for (var i = 0; i < menus.length; i++) rects.push(menus[i].getBoundingClientRect());
+      }
+      return rects;
+    }
+    if (dock && !dock.classList.contains(YIELD) && dockFloats()) {
+      var bar = dock.getBoundingClientRect();
+      if (hasBox(bar) && shouldYield(menuRects(), bar)) dock.classList.add(YIELD);
+    }
+    if (topBtn && !topBtn.classList.contains(YIELD)) {
+      var btn = topBtn.getBoundingClientRect();
+      if (hasBox(btn) && shouldYield(menuRects(), btn)) topBtn.classList.add(YIELD);
+    }
   }
 
   function schedule() {
@@ -130,13 +161,15 @@
   }
 
   /**
-   * Начать следить за выпадающими списками. Без панели на странице ничего не
-   * делает; повторный вызов тоже.
+   * Начать следить за выпадающими списками. Без панели и без кнопки
+   * «Наверх» на странице ничего не делает; повторный вызов тоже.
    */
   function init() {
-    if (dock) return;
+    if (started) return;
     dock = document.querySelector(DOCK);
-    if (!dock) return;
+    topBtn = document.querySelector(TOP_BUTTON);
+    if (!dock && !topBtn) return;
+    started = true;
     document.addEventListener('shown.bs.dropdown', schedule);
     document.addEventListener('hidden.bs.dropdown', schedule);
     document.addEventListener('animationend', onAnimationEnd);

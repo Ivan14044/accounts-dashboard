@@ -270,6 +270,23 @@ foreach ($macRules as $r) {
 check('сдвиг панели в core-mac.css — только от 1200px (на телефоне и планшете её место задают другие слои)',
     !$bad, implode('; ', $bad));
 
+echo "── Кнопка «Наверх» уступает раскрытому списку\n";
+// Стенд 08.12.2026, 390×844: «Status RK», раскрытый у низа экрана, — круглая
+// кнопка «Наверх» лежала на последней строке и закрывала её число. Класс
+// is-yielding ставит тот же selection-dock.js; правило живёт рядом с
+// .scroll-to-top.show во встроенных стилях главной.
+preg_match_all('~<style[^>]*>(.*?)</style>~s', $tpl, $styleBlocks);
+$tplRules = css_rules(implode("\n", $styleBlocks[1]));
+$anyMedia = static function ($m) { return strpos($m, 'prefers-') === false; };
+$btnShow = last_decl($tplRules, '.scroll-to-top.show', 'opacity', $anyMedia);
+check('у кнопки «Наверх» есть видимое состояние .show (иначе проверка ниже ни о чём)', $btnShow === '1', $btnShow);
+check('ушедшая кнопка прозрачна и не ловит нажатия',
+    last_decl($tplRules, '.scroll-to-top.show.is-yielding', 'opacity', $anyMedia) === '0'
+    && last_decl($tplRules, '.scroll-to-top.show.is-yielding', 'visibility', $anyMedia) === 'hidden'
+    && last_decl($tplRules, '.scroll-to-top.show.is-yielding', 'pointer-events', $anyMedia) === 'none');
+$dockJs = (string)file_get_contents($ROOT . '/assets/js/modules/selection-dock.js');
+check('selection-dock.js следит и за кнопкой #scrollToTop', strpos($dockJs, "'#scrollToTop'") !== false);
+
 echo "── Модуль подключён\n";
 require_once $ROOT . '/includes/AssetBundles.php';
 $sync = AssetBundles::files('dashboard.sync.js');
