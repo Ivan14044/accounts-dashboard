@@ -2726,6 +2726,23 @@ html.mac-ui .toast {
   backdrop-filter: var(--mac-win-blur);
   box-shadow: var(--mac-win-lens), var(--mac-pop-shadow);
 }
+/* Меню Bootstrap — то же стекло, но с !important. core-theme.css заливает
+   .dropdown-menu `background: #fff !important` (и рамку, и тень тоже),
+   core-dark.css — `background: var(--bg-primary) !important`; правило выше
+   им проигрывало, и на проде 08.12.2026 у всех 9 меню главной был сплошной
+   фон: размытие включено, а видно его не было. Сила селектора здесь
+   (0,2,1) больше, чем у тёмного (0,2,0); «меньше прозрачности» в разделе 7
+   тоже !important и стоит ниже — он по-прежнему главнее. */
+html.mac-ui .dropdown-menu {
+  background: var(--mac-win-glow), var(--mac-glass-sheen), var(--mac-pop-glass) !important;
+  border-color: transparent !important;
+  -webkit-backdrop-filter: var(--mac-win-blur);
+  backdrop-filter: var(--mac-win-blur);
+  box-shadow: var(--mac-win-lens), var(--mac-pop-shadow) !important;
+}
+/* Строка списка статусов «в полёте» (закрепление) красится цветом листа,
+   чтобы не просвечивать текстом по соседям; у стекла это сплошной --mac-win. */
+html.mac-ui .status-dropdown-menu { --sf-surface: var(--mac-win); }
 @media (prefers-reduced-motion: no-preference) {
   html.mac-ui .dropdown-menu.show,
   html.mac-ui .status-picker-list:not([hidden]),
@@ -2836,29 +2853,31 @@ html.mac-ui .find-list__group.is-warning .find-list__group-title { color: var(--
      • главная — блик сверху (background-image поверх цвета акцента) и
        мягкая тень своего цвета снизу; при нажатии чуть проседает;
      • подсказки, раскрывашки, плитки — светлая кромка сверху.
+   Выпадающие меню — тоже: поиск в списке статусов и «Очистить» в тёмной
+   теме лежали на стекле меню сплошными плашками (стенд, 08.12.2026).
    !important — у старых слоёв поля и кнопки красятся с ним же
    (core-theme.css, core-dark.css). Стережёт tests/test_liquid_glass.php. */
-html.mac-ui :is(.modal, .app-dialog, .offcanvas) :is(.form-control, .form-select, textarea, select, input[type="text"], input[type="email"], input[type="password"], input[type="search"], input[type="number"]) {
+html.mac-ui :is(.modal, .app-dialog, .offcanvas, .dropdown-menu) :is(.form-control, .form-select, textarea, select, input[type="text"], input[type="email"], input[type="password"], input[type="search"], input[type="number"]) {
   background-color: var(--mac-field) !important;
   border-color: var(--mac-field-line) !important;
   box-shadow: var(--mac-field-in) !important;
 }
-html.mac-ui :is(.modal, .app-dialog, .offcanvas) :is(.form-control, .form-select, textarea, select, input[type="text"], input[type="email"], input[type="password"], input[type="search"], input[type="number"]):focus {
+html.mac-ui :is(.modal, .app-dialog, .offcanvas, .dropdown-menu) :is(.form-control, .form-select, textarea, select, input[type="text"], input[type="email"], input[type="password"], input[type="search"], input[type="number"]):focus {
   border-color: var(--mac-accent) !important;
   box-shadow: var(--mac-field-in), 0 0 0 3.5px color-mix(in srgb, var(--mac-accent) 26%, transparent) !important;
 }
-html.mac-ui :is(.modal, .app-dialog, .offcanvas) :is(.form-control, .form-select, textarea, select, input[type="text"], input[type="email"], input[type="password"], input[type="search"], input[type="number"]):disabled {
+html.mac-ui :is(.modal, .app-dialog, .offcanvas, .dropdown-menu) :is(.form-control, .form-select, textarea, select, input[type="text"], input[type="email"], input[type="password"], input[type="search"], input[type="number"]):disabled {
   background-color: var(--mac-fill-2) !important;
   box-shadow: none !important;
 }
 
-html.mac-ui :is(.modal, .app-dialog, .offcanvas) :is(.btn-secondary, .btn-outline-secondary, .btn-light):not(.active) {
+html.mac-ui :is(.modal, .app-dialog, .offcanvas, .dropdown-menu) :is(.btn-secondary, .btn-outline-secondary, .btn-light):not(.active) {
   background-color: var(--mac-btn-glass) !important;
   border-color: var(--mac-btn-line) !important;
   box-shadow: var(--mac-btn-in) !important;
   color: var(--mac-ink) !important;
 }
-html.mac-ui :is(.modal, .app-dialog, .offcanvas) :is(.btn-secondary, .btn-outline-secondary, .btn-light):not(.active):is(:hover, .show, [aria-expanded="true"]):not(:disabled) {
+html.mac-ui :is(.modal, .app-dialog, .offcanvas, .dropdown-menu) :is(.btn-secondary, .btn-outline-secondary, .btn-light):not(.active):is(:hover, .show, [aria-expanded="true"]):not(:disabled) {
   background-color: var(--mac-btn-glass-hover) !important;
 }
 
@@ -2872,10 +2891,10 @@ html.mac-ui :is(.modal, .app-dialog, .offcanvas, .toast) .btn-danger {
 html.mac-ui :is(.modal, .app-dialog, .offcanvas, .toast) :is(.btn-primary, .btn-success, .btn-warning, .btn-danger):disabled {
   box-shadow: var(--mac-gloss-in) !important;
 }
-html.mac-ui :is(.modal, .app-dialog, .offcanvas) .btn {
+html.mac-ui :is(.modal, .app-dialog, .offcanvas, .dropdown-menu) .btn {
   transition: color .15s ease, background-color .15s ease, border-color .15s ease, box-shadow .2s ease, transform .2s cubic-bezier(.16, 1, .3, 1);
 }
-html.mac-ui :is(.modal, .app-dialog, .offcanvas) .btn:active:not(:disabled) {
+html.mac-ui :is(.modal, .app-dialog, .offcanvas, .dropdown-menu) .btn:active:not(:disabled) {
   transform: scale(.97);
   transition-duration: .08s;
 }

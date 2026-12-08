@@ -252,6 +252,102 @@ foreach ($surfaces as $sel => $what) {
     check("{$what} — в списке «меньше прозрачности»", isset($rt[$sel]));
 }
 
+/**
+ * Сила селектора: array(id, класс/атрибут/псевдокласс, элемент/псевдоэлемент).
+ * Аргументы :not()/:is()/:has() считаются как обычная часть селектора — для
+ * правил этого проекта этого хватает (:where() в стилях проекта нет).
+ */
+function specificity($sel)
+{
+    $s = (string)preg_replace('~\[[^\]]*\]~', '[]', $sel);
+    $c = preg_match_all('~::[\w-]+~', $s);
+    $s = (string)preg_replace('~::[\w-]+~', ' ', $s);
+    $s = (string)preg_replace('~:(?:not|is|has)\(~', ' (', $s);
+    $a = preg_match_all('~#[\w-]+~', $s);
+    $b = preg_match_all('~\.[\w-]+|\[\]|:[\w-]+~', $s);
+    $c += preg_match_all('/(?:^|[\s>+~(])[a-zA-Z][\w-]*/', $s);
+    return array($a, $b, $c);
+}
+
+/** Последняя составная часть селектора — то, к чему правило применяется. */
+function last_compound($sel)
+{
+    $parts = preg_split('/\s*[\s>+~]\s*/', trim((string)preg_replace('~\([^)]*\)~', '()', $sel)));
+    return (string)end($parts);
+}
+
+echo "── Чужое !important на фон, рамку и тень не перекрывает стекло\n";
+/*
+ * Найдено на проде 08.12.2026 сразу после выкладки стекла: core-theme.css
+ * красит .dropdown-menu `background: #ffffff !important` (и рамку, и тень
+ * тоже с !important), core-dark.css — `[data-bs-theme="dark"]
+ * .dropdown-menu { background: var(--bg-primary) !important }`. Правило
+ * стекла без !important проигрывало обоим: размытие у меню было (его никто
+ * не перебивал), но под сплошной заливкой стекла не видно ни в одной теме.
+ * Значит: каждое чужое !important на фон, рамку или тень всплывающей
+ * поверхности перебито правилом стекла — тоже !important и с не меньшей
+ * силой селектора (core-mac.css в бандле последний, при равной силе
+ * выигрывает он).
+ */
+require_once $ROOT . '/includes/AssetBundles.php';
+$targets = array(
+    'html.mac-ui .dropdown-menu'          => '~\.(?:[\w-]+-)?dropdown-menu(?![\w-])~',
+    'html.mac-ui .app-dialog'             => '~\.app-dialog(?![\w-])~',
+    'html.mac-ui .quick-search-container' => '~\.quick-search-container(?![\w-])~',
+    'html.mac-ui .offcanvas'              => '~\.offcanvas(?![\w-])~',
+    'html.mac-ui .status-picker-list'     => '~\.status-picker-list(?![\w-])~',
+    'html.mac-ui .sb-menu'                => '~\.sb-menu(?![\w-])~',
+    'html.mac-ui .toast'                  => '~\.toast(?![\w-])~',
+);
+$needs = array(
+    'background' => array('background'), 'background-color' => array('background'), 'background-image' => array('background'),
+    'box-shadow' => array('box-shadow'),
+    'border' => array('border', 'border-color'), 'border-color' => array('border', 'border-color'),
+);
+$foreignHits = 0;
+foreach (AssetBundles::files('core.css') as $rel) {
+    if (substr($rel, -12) === 'core-mac.css') { continue; }
+    $fkf = array();
+    foreach (css_parse((string)file_get_contents($ROOT . '/' . $rel), $fkf) as $fr) {
+        foreach ($fr['decl'] as $prop => $val) {
+            if (!isset($needs[$prop]) || stripos($val, '!important') === false) { continue; }
+            foreach ($fr['selectors'] as $fs) {
+                $lc = last_compound($fs);
+                if (strpos($lc, '::') !== false) { continue; }
+                foreach ($targets as $glassSel => $re) {
+                    if (!preg_match($re, $lc)) { continue; }
+                    $foreignHits++;
+                    $won = false;
+                    foreach (rules_for($rules, $glassSel) as $gr) {
+                        if (!isset($gr['decl']['backdrop-filter']) || strpos($gr['decl']['backdrop-filter'], '--mac-win-blur') === false) { continue; }
+                        foreach ($needs[$prop] as $own) {
+                            if (isset($gr['decl'][$own]) && stripos($gr['decl'][$own], '!important') !== false
+                                && specificity($glassSel) >= specificity($fs)) { $won = true; }
+                        }
+                    }
+                    $short = basename($rel) . ': ' . preg_replace('~\s+~', ' ', $fs) . " { {$prop} … !important }";
+                    check("стекло {$glassSel} сильнее, чем {$short}", $won);
+                }
+            }
+        }
+    }
+}
+check('проверка видит чужие !important (в core-theme и core-dark они есть)', $foreignHits >= 3, (string)$foreignHits);
+
+echo "── «Меньше прозрачности» сильнее стекла с !important\n";
+foreach ($surfaces as $sel => $what) {
+    if (strpos($sel, '::') !== false) { continue; }
+    $ok = false;
+    foreach ($rules as $r) {
+        if (strpos($r['media'], 'prefers-reduced-transparency') === false) { continue; }
+        foreach ($r['selectors'] as $s) {
+            if (preg_replace('~\s+~', ' ', $s) === $sel && isset($r['decl']['background'])
+                && stripos($r['decl']['background'], '!important') !== false) { $ok = true; }
+        }
+    }
+    check("{$what}: сплошной фон «меньше прозрачности» — !important", $ok);
+}
+
 echo "── Поля и кнопки окон — стеклянные, не сплошные\n";
 $fieldRule = null;
 $btnRule = null;
@@ -273,6 +369,12 @@ check('правило поля покрывает и выпадающий спи
     && strpos(implode(',', $fieldRule['selectors']), 'textarea') !== false);
 check('вторичная кнопка в окне — полупрозрачная (--mac-btn-glass)',
     $btnRule !== null && strpos($btnRule['decl']['background-color'], 'var(--mac-btn-glass)') !== false);
+// Поиск в списке статусов и «Очистить» лежали на стекле меню сплошными
+// плашками (#fff в светлой, #141416 в тёмной) — стенд, 08.12.2026.
+check('поле в выпадающем меню — то же стеклянное правило',
+    $fieldRule !== null && strpos(implode(',', $fieldRule['selectors']), '.dropdown-menu') !== false);
+check('вторичная кнопка в выпадающем меню — то же стеклянное правило',
+    $btnRule !== null && strpos(implode(',', $btnRule['selectors']), '.dropdown-menu') !== false);
 check('блик главной кнопки — background-image (цвет акцента не тронут)',
     $glossRule !== null && strpos($glossRule['decl']['background-image'], 'var(--mac-gloss)') !== false
     && !isset($glossRule['decl']['background']));
