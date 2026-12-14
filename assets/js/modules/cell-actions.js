@@ -144,9 +144,50 @@
 
   window.CellActions = { detach: detachPanel };
 
+  /**
+   * Идёт ли прокрутка (modules/scroll-calm.js). Пока идёт, панель не ставим:
+   * строки едут под неподвижной мышкой, и панель перескакивала бы со строки
+   * на строку на каждый щелчок колеса — 101 перенос за 100 щелчков на стенде
+   * 14.12.2026, а вместе с подсветкой строки это и было «мерцание при
+   * прокрутке». Каждый перенос ещё и пересчитывает ячейку в большой таблице:
+   * без панели не показанных кадров за прогон 66–83 вместо 157–193.
+   *
+   * @returns {boolean}
+   */
+  function scrollCalm() {
+    return !!(window.DashboardScrollCalm && window.DashboardScrollCalm.isCalm());
+  }
+
   function onMouseOver(e) {
     const t = e.target;
     if (!(t instanceof Element)) return;
+    if (scrollCalm()) { removePanel(); return; }
+    showFor(t);
+  }
+
+  /**
+   * Прокрутка началась — панель уходит сразу, а не уезжает вверх вместе со
+   * своей строкой. Закончилась — встаёт в ячейку под курсором: браузер
+   * наведение уже пересчитал, а нового mouseover не будет, мышь ведь стоит.
+   *
+   * @param {CustomEvent} e detail.calm — true в начале прокрутки, false после
+   */
+  function onScrollCalm(e) {
+    if (e.detail && e.detail.calm) { removePanel(); return; }
+    // Сначала строка (их ≤ 200), потом ячейка в ней: «td:hover» по всей
+    // таблице перебрал бы все ~10 000 ячеек.
+    const tr = document.querySelector('#accountsTable tbody tr:hover');
+    const td = tr && tr.querySelector('td:hover');
+    if (td) showFor(td);
+  }
+
+  /**
+   * Поставить панель в ячейку под элементом t (или убрать, если ячейка не
+   * для неё: служебная колонка, правка, вне таблицы).
+   *
+   * @param {Element} t элемент под курсором
+   */
+  function showFor(t) {
     if (panel && panel.contains(t)) return;
 
     const td = t.closest('#accountsTable tbody td.ac-cell, #accountsTable tbody td[data-col]');
@@ -274,6 +315,7 @@
     if (!table) return; // страница без таблицы аккаунтов
 
     document.addEventListener('mouseover', onMouseOver, { passive: true });
+    document.addEventListener('dashboard:scrollcalm', onScrollCalm);
     document.addEventListener('click', function (e) {
       if (!(e.target instanceof Element)) return;
       const btn = e.target.closest('.cha-copy');

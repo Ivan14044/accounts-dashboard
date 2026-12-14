@@ -149,7 +149,7 @@
   background: transparent;
 }
 
-.ac-table tbody tr:hover {
+.ac-table:where(:not(.is-scrolling)) tbody tr:hover {
   background: var(--gray-50);
 }
 
@@ -158,7 +158,7 @@
   border-left: 3px solid var(--gray-400);
 }
 
-.ac-table tbody tr.row-selected:hover {
+.ac-table:where(:not(.is-scrolling)) tbody tr.row-selected:hover {
   background: var(--gray-100) !important;
 }
 
@@ -193,8 +193,8 @@
 .ac-table td.ac-cell--actions {
   background: #ffffff;
 }
-.ac-table tbody tr:hover .ac-cell--checkbox,
-.ac-table tbody tr:hover .ac-cell--actions {
+.ac-table:where(:not(.is-scrolling)) tbody tr:hover .ac-cell--checkbox,
+.ac-table:where(:not(.is-scrolling)) tbody tr:hover .ac-cell--actions {
   background: var(--gray-50);
 }
 .ac-table tr.row-selected .ac-cell--checkbox,
@@ -218,7 +218,7 @@
 .ac-table td.ac-cell--actions {
   background: #ffffff;
 }
-.ac-table tbody tr:hover .ac-cell--actions {
+.ac-table:where(:not(.is-scrolling)) tbody tr:hover .ac-cell--actions {
   background: var(--gray-50);
 }
 .ac-table tr.row-selected .ac-cell--actions {

@@ -161,6 +161,12 @@ class DashboardMain {
         window.DashboardPinnedRows.init();
       }
 
+      // Во время прокрутки строки под неподвижной мышкой не подсвечиваются и
+      // не получают панельку кнопок — иначе под курсором мелькает полоска.
+      if (window.DashboardScrollCalm && typeof window.DashboardScrollCalm.init === 'function') {
+        window.DashboardScrollCalm.init();
+      }
+
       this.initialized = true;
       
       if (typeof logger !== 'undefined') {
