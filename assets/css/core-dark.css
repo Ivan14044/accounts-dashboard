@@ -143,16 +143,16 @@
 [data-bs-theme="dark"] .ac-table td.ac-cell--actions {
   background: var(--bg-primary);
 }
-[data-bs-theme="dark"] .ac-table tbody tr:hover,
+[data-bs-theme="dark"] .ac-table:where(:not(.is-scrolling)) tbody tr:hover,
 [data-bs-theme="dark"] .table tbody tr:hover {
   background: var(--bg-secondary);
 }
-[data-bs-theme="dark"] .ac-table tbody tr:hover .ac-cell--checkbox,
-[data-bs-theme="dark"] .ac-table tbody tr:hover .ac-cell--actions {
+[data-bs-theme="dark"] .ac-table:where(:not(.is-scrolling)) tbody tr:hover .ac-cell--checkbox,
+[data-bs-theme="dark"] .ac-table:where(:not(.is-scrolling)) tbody tr:hover .ac-cell--actions {
   background: var(--bg-secondary);
 }
 [data-bs-theme="dark"] .ac-table tbody tr.row-selected,
-[data-bs-theme="dark"] .ac-table tbody tr.row-selected:hover {
+[data-bs-theme="dark"] .ac-table:where(:not(.is-scrolling)) tbody tr.row-selected:hover {
   background: var(--bg-active) !important;
   border-left-color: var(--primary-500);
 }

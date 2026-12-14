@@ -52,7 +52,7 @@ body {
   .stat-card:hover,
   .header-action-btn:hover,
   .user-profile:hover,
-  .ac-table tbody tr:hover {
+  .ac-table:where(:not(.is-scrolling)) tbody tr:hover {
     /* Возвращаем неактивный вид: hover на тач — ловушка */
     transition: none;
   }

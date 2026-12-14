@@ -569,10 +569,10 @@ body { -webkit-tap-highlight-color: transparent; }
   /* Непрозрачный фон, иначе при прокрутке сквозь галочку видны буквы
      соседних колонок (на телефоне фон ячейки сбрасывается в прозрачный). */
   #accountsTable td.ac-cell--checkbox { background-color: #fff !important; }
-  #accountsTable tbody tr:hover td.ac-cell--checkbox { background-color: var(--gray-50, #f9fafb) !important; }
+  #accountsTable:where(:not(.is-scrolling)) tbody tr:hover td.ac-cell--checkbox { background-color: var(--gray-50, #f9fafb) !important; }
   #accountsTable tr.row-selected td.ac-cell--checkbox { background-color: var(--gray-100, #f3f4f6) !important; }
   [data-bs-theme="dark"] #accountsTable td.ac-cell--checkbox { background-color: var(--bg-primary) !important; }
-  [data-bs-theme="dark"] #accountsTable tbody tr:hover td.ac-cell--checkbox { background-color: var(--bg-secondary) !important; }
+  [data-bs-theme="dark"] #accountsTable:where(:not(.is-scrolling)) tbody tr:hover td.ac-cell--checkbox { background-color: var(--bg-secondary) !important; }
   [data-bs-theme="dark"] #accountsTable tr.row-selected td.ac-cell--checkbox { background-color: var(--bg-active) !important; }
   #accountsTable thead th.ac-cell--checkbox { z-index: 53 !important; }
   #accountsTable td.ac-cell--id,
@@ -584,11 +584,11 @@ body { -webkit-tap-highlight-color: transparent; }
     box-shadow: 1px 0 0 var(--gray-200, #e5e7eb);
   }
   #accountsTable thead th[data-col="id"] { z-index: 52; background: var(--gray-50, #f9fafb); }
-  #accountsTable tbody tr:hover td.ac-cell--id { background: var(--gray-50, #f9fafb); }
+  #accountsTable:where(:not(.is-scrolling)) tbody tr:hover td.ac-cell--id { background: var(--gray-50, #f9fafb); }
   #accountsTable tr.row-selected td.ac-cell--id { background: var(--gray-100, #f3f4f6); }
   [data-bs-theme="dark"] #accountsTable td.ac-cell--id { background: var(--bg-primary); }
   [data-bs-theme="dark"] #accountsTable thead th[data-col="id"] { background: var(--bg-secondary); }
-  [data-bs-theme="dark"] #accountsTable tbody tr:hover td.ac-cell--id { background: var(--bg-secondary); }
+  [data-bs-theme="dark"] #accountsTable:where(:not(.is-scrolling)) tbody tr:hover td.ac-cell--id { background: var(--bg-secondary); }
   [data-bs-theme="dark"] #accountsTable tr.row-selected td.ac-cell--id { background: var(--bg-active); }
 
   /* Счётчик над таблицей: на ≤479px core-mobile.css прятал подписи и

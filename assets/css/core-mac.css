@@ -917,7 +917,7 @@ html.mac-ui .page-item.active .page-link {
    соседних колонок. В светлой при наведении на выбранную строку ячейки
    становились светлее самой строки. */
 html.mac-ui .ac-table tbody tr.row-selected,
-html.mac-ui .ac-table tbody tr.row-selected:hover {
+html.mac-ui .ac-table:where(:not(.is-scrolling)) tbody tr.row-selected:hover {
   background: var(--mac-row-sel) !important;
 }
 html.mac-ui .ac-table tbody tr.row-selected { --cha-bg: var(--mac-row-sel); }

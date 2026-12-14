@@ -110,6 +110,7 @@ class AssetBundles
             'assets/js/modules/sidebar.js',                  // боковая колонка главной; ПОСЛЕ status-filter.js и status-changes.js, запускает dashboard-main.js ниже
             'assets/js/modules/sidebar-folders.js',          // правка папок в колонке (меню, перетаскивание); запускает sidebar.js
             'assets/js/modules/table-pinned-rows.js',        // закреплённые ячейки только у строк рядом с экраном; запускает dashboard-main.js ниже
+            'assets/js/modules/scroll-calm.js',              // во время прокрутки строки под мышкой не подсвечиваются; запускает dashboard-main.js ниже
             'assets/js/modules/dashboard-main.js',
             'assets/js/sticky-scrollbar.js',
             'assets/js/table-module.js',
