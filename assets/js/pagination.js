@@ -43,7 +43,7 @@
 
     // Запрашиваем новые данные (глобальная функция из dashboard-refresh.js)
     if (typeof window.refreshDashboardData === 'function') {
-      window.refreshDashboardData();
+      window.refreshDashboardData({ navigation: true });
     }
   }
 
@@ -127,7 +127,7 @@
     }
 
     if (typeof window.refreshDashboardData === 'function') {
-      window.refreshDashboardData();
+      window.refreshDashboardData({ navigation: true });
     }
   }, false);
 

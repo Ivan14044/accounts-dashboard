@@ -114,7 +114,6 @@ function exportLogPageUrl(int $page): string {
            только токены --mac-*. До этого страница не знала тёмной темы
            вообще: у неё не было ни переключателя, ни скрипта темы. */
         .xl-filters { padding: 14px 18px; margin-bottom: 14px; }
-        .xl-table { overflow: hidden; }
         .xl-table .table { font-size: .875rem; }
         .xl-table .table th,
         .xl-table .table td { padding: 10px 14px; }
@@ -147,10 +146,10 @@ function exportLogPageUrl(int $page): string {
 <main class="solo-main solo-main--wide">
     <div class="solo-sheet xl-filters">
     <form method="get" class="row g-2 align-items-end">
-        <div class="col-sm-3 col-lg-2"><label class="form-label" for="date_from">С даты</label><input id="date_from" name="date_from" type="date" class="form-control" value="<?= exportLogEscape($dateFrom) ?>"></div>
-        <div class="col-sm-3 col-lg-2"><label class="form-label" for="date_to">По дату</label><input id="date_to" name="date_to" type="date" class="form-control" value="<?= exportLogEscape($dateTo) ?>"></div>
-        <div class="col-sm-3 col-lg-3"><label class="form-label" for="user">Логин</label><input id="user" name="user" class="form-control" value="<?= exportLogEscape($username) ?>"></div>
-        <div class="col-sm-3 col-lg-2"><label class="form-label" for="ip">IP</label><input id="ip" name="ip" class="form-control" value="<?= exportLogEscape($ip) ?>"></div>
+        <div class="col-sm-6 col-md-3 col-xl-2"><label class="form-label" for="date_from">С даты</label><input id="date_from" name="date_from" type="date" class="form-control" value="<?= exportLogEscape($dateFrom) ?>"></div>
+        <div class="col-sm-6 col-md-3 col-xl-2"><label class="form-label" for="date_to">По дату</label><input id="date_to" name="date_to" type="date" class="form-control" value="<?= exportLogEscape($dateTo) ?>"></div>
+        <div class="col-sm-6 col-md-3"><label class="form-label" for="user">Логин</label><input id="user" name="user" class="form-control" value="<?= exportLogEscape($username) ?>"></div>
+        <div class="col-sm-6 col-md-3 col-xl"><label class="form-label" for="ip">IP</label><input id="ip" name="ip" class="form-control" value="<?= exportLogEscape($ip) ?>"></div>
         <div class="col-auto"><button class="btn btn-primary" type="submit">Показать</button></div>
         <div class="col-auto"><a class="btn btn-outline-secondary" href="export_logs.php">Сбросить</a></div>
     </form>
@@ -160,7 +159,7 @@ function exportLogPageUrl(int $page): string {
         <div class="alert alert-info">Журнал пока пуст. Он появится после первой выгрузки с новой версией приложения.</div>
     <?php else: ?>
         <p class="solo-lead">Найдено записей: <?= number_format($total, 0, ',', ' ') ?>. Для TXT каждый фрагмент показан отдельно. Время — по часам сервера.</p>
-        <div class="solo-sheet xl-table table-responsive">
+        <div class="solo-sheet xl-table table-responsive" tabindex="0" role="region" aria-label="Журнал выгрузок">
             <table class="table table-hover align-middle mb-0">
                 <thead><tr><th>Время</th><th>Логин / IP</th><th>Источник</th><th>Формат</th><th>Объём</th><th>Статусы</th><th>Поля / фильтр</th><th>Результат</th></tr></thead>
                 <tbody>

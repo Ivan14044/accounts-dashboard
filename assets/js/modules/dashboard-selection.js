@@ -130,7 +130,6 @@ function dropOffPage() {
   off.forEach(function (id) { selectedIds.delete(id); });
   (window.scheduleIdle || function(fn) { setTimeout(fn, 0); })(saveSelectedIds);
   updateSelectedCount();
-  updateSelectedOnPageCounter();
   return off.length;
 }
 
@@ -171,6 +170,9 @@ function saveSelectedIds() {
 
 // Переключение выбора строки
 function toggleRowSelection(id, checked) {
+  // Ручное изменение отменяет режим «все по фильтру» и при клике
+  // по строке, и при клике прямо по галочке.
+  selectedAllFiltered = false;
   if (checked) {
     selectedIds.add(id);
     if (typeof logger !== 'undefined') {
@@ -184,9 +186,6 @@ function toggleRowSelection(id, checked) {
   }
   (window.scheduleIdle || function(fn) { setTimeout(fn, 0); })(saveSelectedIds);
   updateSelectedCount();
-  if (typeof logger !== 'undefined') {
-    logger.debug('📦 Список выбранных ID:', Array.from(selectedIds));
-  }
 }
 
 // Обновление счетчика выбранных строк
@@ -212,6 +211,7 @@ function updateSelectedCount() {
   // выезжает снизу, когда что-то отмечено (core-touch.css, раздел 6).
   document.body.classList.toggle('has-selection', selectedAllFiltered || count > 0);
   
+  updateSelectedOnPageCounter();
   const notice = getElementById('selectAllNotice');
   if (!notice) {
     if (typeof logger !== 'undefined') {
@@ -256,49 +256,27 @@ function updateSelectedCount() {
     notice.classList.add('d-none');
     noticeText.innerHTML = '';
   }
-  
-  // Обновляем компактный счётчик "Отмечено X из Y" через batchUpdater
-  if (typeof batchUpdater !== 'undefined' && typeof batchUpdater.add === 'function') {
-    batchUpdater.add('counter', updateSelectedOnPageCounter);
-  } else {
-    updateSelectedOnPageCounter();
-  }
 }
 
-// Дебаунсированная версия updateSelectedOnPageCounter для оптимизации
-const updateSelectedOnPageCounterDebounced = (typeof debounce !== 'undefined' && typeof debounce === 'function')
-  ? debounce(function updateSelectedOnPageCounter() {
-      const el = getElementById('selectedOnPageCount');
-      if (!el) return;
-      
-      const allRowIds = getAllRowIdsOnPage();
-      const selectedCount = allRowIds.filter(id => selectedAllFiltered || selectedIds.has(id)).length;
-      
-      el.textContent = String(selectedCount);
-      
-      const showingEl = getElementById('showingOnPageTop');
-      if (showingEl) {
-        showingEl.textContent = String(allRowIds.length);
-      }
-    }, 50)
-  : function updateSelectedOnPageCounter() {
-      const el = getElementById('selectedOnPageCount');
-      if (!el) return;
-      
-      const allRowIds = getAllRowIdsOnPage();
-      const selectedCount = allRowIds.filter(id => selectedAllFiltered || selectedIds.has(id)).length;
-      
-      el.textContent = String(selectedCount);
-      
-      const showingEl = getElementById('showingOnPageTop');
-      if (showingEl) {
-        showingEl.textContent = String(allRowIds.length);
-      }
-    };
-
-// Экспортируем функцию для обратной совместимости
+// Счётчик и общая галочка используют одни и те же ID всей страницы,
+// включая строки за пределами видимого окна виртуальной таблицы.
 function updateSelectedOnPageCounter() {
-  updateSelectedOnPageCounterDebounced();
+  const ids = getAllRowIdsOnPage();
+  let count = selectedAllFiltered ? ids.length : 0;
+  if (!selectedAllFiltered && selectedIds.size) {
+    for (const id of ids) if (selectedIds.has(id)) count++;
+  }
+  const current = getElementById('selectedOnPageCount');
+  if (current && current.textContent !== String(count)) current.textContent = String(count);
+  const total = getElementById('showingOnPageTop');
+  if (total && total.textContent !== String(ids.length)) total.textContent = String(ids.length);
+  const all = getElementById('selectAll');
+  if (all) {
+    const complete = count > 0 && count === ids.length;
+    const partial = count > 0 && count < ids.length;
+    if (all.checked !== complete) all.checked = complete;
+    if (all.indeterminate !== partial) all.indeterminate = partial;
+  }
 }
 
 // Инициализация состояния чекбоксов.
@@ -331,17 +309,7 @@ function initCheckboxStates() {
     }
   }
 
-  // selectAll-checkbox: использует кэшированный RowIdsCache (см. getAllRowIdsOnPage)
-  const selectAllCheckbox = getElementById('selectAll');
-  if (selectAllCheckbox) {
-    const allRowIds = getAllRowIdsOnPage();
-    let selectedCount = 0;
-    for (let i = 0; i < allRowIds.length; i++) {
-      if (selectedAllFiltered || selectedIds.has(allRowIds[i])) selectedCount++;
-    }
-    const next = allRowIds.length > 0 && selectedCount === allRowIds.length;
-    if (selectAllCheckbox.checked !== next) selectAllCheckbox.checked = next;
-  }
+  updateSelectedOnPageCounter();
 }
 
 // Обработчик изменения чекбокса "Выбрать все"
@@ -366,49 +334,17 @@ function handleSelectAllChange(isChecked, keepAllFilteredMode = false) {
     logger.debug(`[SELECT ALL] Выделение всех строк на странице: ${allRowIds.length} строк, checked: ${isChecked}`);
   }
   
-  // Используем батчинг для массового обновления чекбоксов
-  if (typeof batchDOM !== 'undefined' && typeof batchDOM === 'function') {
-    batchDOM(() => {
-      // Сначала обновляем selectedIds БЕЗ вызова toggleRowSelection (чтобы не вызывать updateSelectedCount 50+ раз)
-      allRowIds.forEach(rowId => {
-        if (isChecked) {
-          selectedIds.add(rowId);
-        } else {
-          selectedIds.delete(rowId);
-        }
-      });
-      
-      // Затем обновляем DOM элементы батчем
-      allRowIds.forEach(rowId => {
-        const checkbox = boxById.get(rowId);
-        if (checkbox) {
-          checkbox.checked = isChecked;
-          const row = checkbox.closest('tr[data-id]');
-          if (row) {
-            updateRowSelectedClass(row, isChecked);
-          }
-        }
-      });
-    })();
-  } else {
-    // Fallback без батчинга
-    allRowIds.forEach(rowId => {
-      if (isChecked) {
-        selectedIds.add(rowId);
-      } else {
-        selectedIds.delete(rowId);
-      }
-      const checkbox = boxById.get(rowId);
-      if (checkbox) {
-        checkbox.checked = isChecked;
-        const row = checkbox.closest('tr[data-id]');
-        if (row) {
-          updateRowSelectedClass(row, isChecked);
-        }
-      }
-    });
+  // Состояние меняется до выхода из обработчика. Иначе быстрый второй
+  // клик или открытие окна действий успевали прочитать старый список.
+  for (const rowId of allRowIds) {
+    if (isChecked) selectedIds.add(rowId);
+    else selectedIds.delete(rowId);
+    const checkbox = boxById.get(rowId);
+    if (!checkbox) continue;
+    if (checkbox.checked !== isChecked) checkbox.checked = isChecked;
+    updateRowSelectedClass(checkbox.closest('tr[data-id]'), isChecked);
   }
-  
+
   // После батча сохраняем в localStorage в idle
   (window.scheduleIdle || function(fn) { setTimeout(fn, 0); })(saveSelectedIds);
   
@@ -416,14 +352,7 @@ function handleSelectAllChange(isChecked, keepAllFilteredMode = false) {
     logger.debug('✅ Массовое выделение завершено. Всего выбрано:', selectedIds.size);
   }
   
-  // Обновляем счетчики через batchUpdater (если доступен)
-  if (typeof batchUpdater !== 'undefined' && typeof batchUpdater.add === 'function') {
-    batchUpdater.add('counter', updateSelectedOnPageCounter);
-    batchUpdater.add('count', updateSelectedCount);
-  } else {
-    updateSelectedCount();
-    updateSelectedOnPageCounter();
-  }
+  updateSelectedCount();
 }
 
 // Инициализация модуля
@@ -436,7 +365,6 @@ function initSelectionModule() {
   
   // Обновляем счетчики
   updateSelectedCount();
-  updateSelectedOnPageCounter();
   
   // Регистрируем обработчики событий
   document.addEventListener('change', function(e) {
@@ -455,7 +383,6 @@ function initSelectionModule() {
         if (row) {
           updateRowSelectedClass(row, e.target.checked);
         }
-        updateSelectedOnPageCounter();
       }
     }
   });
@@ -481,11 +408,12 @@ window.DashboardSelection = {
   getFilteredTotalLive: () => filteredTotalLive,
   setFilteredTotalLive: (value) => { filteredTotalLive = value; },
   clearSelection: () => {
+    const hadSelection = selectedAllFiltered || selectedIds.size > 0;
     selectedIds.clear();
     selectedAllFiltered = false;
+    if (hadSelection) initCheckboxStates();
     (window.scheduleIdle || function(fn) { setTimeout(fn, 0); })(saveSelectedIds);
     updateSelectedCount();
-    updateSelectedOnPageCounter();
   },
   invalidateCache: () => {
     RowIdsCache.invalidate();

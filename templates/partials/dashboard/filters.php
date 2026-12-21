@@ -1,5 +1,14 @@
 <?php require_once __DIR__ . '/../../../includes/Utils.php'; /* e(), format_count() — партиал самодостаточен */ ?>
 <?php require_once __DIR__ . '/../../../includes/AnimatedIcons.php'; /* значки с движением */ ?>
+<?php
+// Пустая граница диапазона не равна нулю. В частности, «до 0» —
+// полезный фильтр для поля количества, его тоже можно снять крестиком.
+$rangeLabel = static function ($from, $to): string {
+    if ((string)$from === '') return 'до ' . $to;
+    if ((string)$to === '') return 'от ' . $from;
+    return $from . '–' . $to;
+};
+?>
   <!-- Фильтры (Современный дизайн) -->
   <div class="filters-modern">
     <!-- Заголовок -->
@@ -103,18 +112,18 @@
         </div>
         <?php endif; ?>
 
-        <?php if (isset($ALL_COLUMNS['year_fan_page_1']) && (!empty($fpYearFrom) || !empty($fpYearTo))): ?>
+        <?php if (isset($ALL_COLUMNS['year_fan_page_1']) && (($fpYearFrom ?? '') !== '' || ($fpYearTo ?? '') !== '')): ?>
         <div class="filter-chip" data-filter="fp_year">
           <i class="fas fa-flag filter-chip-icon"></i>
-          <span>Год FP: <?= e($fpYearFrom ?: '∞') ?>—<?= e($fpYearTo ?: '∞') ?></span>
+          <span>Год FP: <?= e($rangeLabel($fpYearFrom ?? '', $fpYearTo ?? '')) ?></span>
           <button class="filter-chip-remove" title="Удалить">&times;</button>
         </div>
         <?php endif; ?>
         
-        <?php if (!empty($pharmaFrom) || !empty($pharmaTo)): ?>
+        <?php if (($pharmaFrom ?? '') !== '' || ($pharmaTo ?? '') !== ''): ?>
         <div class="filter-chip" data-filter="pharma">
           <i class="fas fa-pills filter-chip-icon"></i>
-          <span>Pharma: <?= e($pharmaFrom ?: '0') ?>-<?= e($pharmaTo ?: '∞') ?></span>
+          <span>Pharma: <?= e($rangeLabel($pharmaFrom ?? '', $pharmaTo ?? '')) ?></span>
           <button class="filter-chip-remove" title="Удалить">&times;</button>
         </div>
         <?php endif; ?>
@@ -135,10 +144,10 @@
         </div>
         <?php endif; ?>
         
-        <?php if (isset($ALL_COLUMNS['bm']) && (!empty($bmFrom) || !empty($bmTo))): ?>
+        <?php if (isset($ALL_COLUMNS['bm']) && (($bmFrom ?? '') !== '' || ($bmTo ?? '') !== '')): ?>
         <div class="filter-chip" data-filter="bm_range">
           <i class="fas fa-briefcase filter-chip-icon"></i>
-          <span>БМ: <?= e($bmFrom ?: '0') ?>—<?= e($bmTo ?: '∞') ?></span>
+          <span>БМ: <?= e($rangeLabel($bmFrom ?? '', $bmTo ?? '')) ?></span>
           <button class="filter-chip-remove" title="Удалить">&times;</button>
         </div>
         <?php endif; ?>
@@ -179,18 +188,18 @@
         </div>
         <?php endif; ?>
         
-        <?php if (!empty($friendsFrom) || !empty($friendsTo)): ?>
+        <?php if (($friendsFrom ?? '') !== '' || ($friendsTo ?? '') !== ''): ?>
         <div class="filter-chip" data-filter="friends">
           <i class="fas fa-users filter-chip-icon"></i>
-          <span>Друзья: <?= e($friendsFrom ?: '0') ?>-<?= e($friendsTo ?: '∞') ?></span>
+          <span>Друзья: <?= e($rangeLabel($friendsFrom ?? '', $friendsTo ?? '')) ?></span>
           <button class="filter-chip-remove" title="Удалить">&times;</button>
         </div>
         <?php endif; ?>
         
-        <?php if (!empty($yearCreatedFrom) || !empty($yearCreatedTo)): ?>
+        <?php if (($yearCreatedFrom ?? '') !== '' || ($yearCreatedTo ?? '') !== ''): ?>
         <div class="filter-chip" data-filter="year_created">
           <i class="fas fa-calendar filter-chip-icon"></i>
-          <span>Год: <?= e($yearCreatedFrom ?: '∞') ?>-<?= e($yearCreatedTo ?: '∞') ?></span>
+          <span>Год: <?= e($rangeLabel($yearCreatedFrom ?? '', $yearCreatedTo ?? '')) ?></span>
           <button class="filter-chip-remove" title="Удалить">&times;</button>
         </div>
         <?php endif; ?>
@@ -198,7 +207,7 @@
         <?php if (($limitRkFrom ?? '') !== '' || ($limitRkTo ?? '') !== ''): ?>
         <div class="filter-chip" data-filter="limit_rk">
           <i class="fas fa-chart-line filter-chip-icon"></i>
-          <span>Limit RK: <?= e($limitRkFrom ?: '0') ?>-<?= e($limitRkTo ?: '∞') ?></span>
+          <span>Limit RK: <?= e($rangeLabel($limitRkFrom ?? '', $limitRkTo ?? '')) ?></span>
           <button class="filter-chip-remove" title="Удалить">&times;</button>
         </div>
         <?php endif; ?>
@@ -295,11 +304,9 @@
                 enterkeyhint="search"
                 autocomplete="off">
               <i class="fas fa-search search-input-icon"></i>
-              <?php if ($q !== ''): ?>
-              <button type="button" class="search-input-clear" onclick="clearSearch()" title="Очистить">
-                <i class="fas fa-times"></i>
+              <button type="button" class="search-input-clear" onclick="clearSearch()" title="Очистить" aria-label="Очистить поиск по всем полям">
+                <i class="fas fa-times" aria-hidden="true"></i>
               </button>
-              <?php endif; ?>
             </div>
           </div>
           
@@ -460,7 +467,7 @@
               <?php
               $fpHasYearCols = isset($ALL_COLUMNS['year_fan_page_1']);
               $fpActive = ($hasFanPageParam ?? '') !== '';
-              $fpYearOn = $fpActive || !empty($fpYearFrom) || !empty($fpYearTo);
+              $fpYearOn = $fpActive || ($fpYearFrom ?? '') !== '' || ($fpYearTo ?? '') !== '';
               ?>
               <div class="fp-quick-cell <?= ($fpHasYearCols && $fpYearOn) ? 'expanded' : '' ?>" id="fpQuickCell">
                 <div class="toggle-switch-wrapper <?= $fpActive ? 'active' : '' ?>">
@@ -590,9 +597,7 @@
                     aria-controls="rangeFiltersBody">
               <?= AnimatedIcons::html('sliders') ?>
               <span>Дополнительные фильтры</span>
-              <?php if ($rangeFiltersActive > 0): ?>
-              <span class="range-filters-count"><?= (int)$rangeFiltersActive ?></span>
-              <?php endif; ?>
+              <span class="range-filters-count" <?= $rangeFiltersActive > 0 ? '' : 'hidden' ?>><?= (int)$rangeFiltersActive ?></span>
               <i class="fas fa-chevron-down range-filters-chevron" aria-hidden="true"></i>
             </button>
             <div class="collapse show" id="rangeFiltersBody">

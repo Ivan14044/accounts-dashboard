@@ -786,14 +786,7 @@ function activePeriod(): string {
             .al-stats .al-stat__label { font-size: 0.68rem; }
         }
 
-        /* Планшет и телефон боком (768–991px): колонка «Найти / Сбросить»
-           шириной col-md-1 (~60px) не вмещала две кнопки, и «Сбросить» вылезал
-           за край страницы (7px до правок; с кнопками 44px под палец — 23px).
-           Даём колонке ширину по содержимому — в строке фильтров на это есть
-           место (занято 11 из 12 долей). На ≥992px правило не действует. */
-        @media (min-width: 768px) and (max-width: 991.98px) {
-            .filters-card form > .col-md-1 { flex: 0 0 auto; width: auto; }
-        }
+        .al-filter-actions .btn { min-width: 44px; min-height: 44px; padding-inline: 10px; }
 
         /* Телефон: кнопки окна подробностей — сеткой 2×2, а не четыре узкие
            в ряд с текстом в три строки */
@@ -941,44 +934,44 @@ function activePeriod(): string {
         <!-- Фильтры -->
         <div class="solo-sheet filters-card">
             <form method="get" class="row g-3 align-items-end">
-                <div class="col-md-2 col-sm-6">
-                    <label class="form-label">Дата от</label>
-                    <input type="date" name="date_from" class="form-control" value="<?= e($dateFrom) ?>">
+                <div class="col-sm-6 col-md-3 col-xl-2">
+                    <label class="form-label" for="date_from">Дата от</label>
+                    <input id="date_from" type="date" name="date_from" class="form-control" value="<?= e($dateFrom) ?>">
                 </div>
-                <div class="col-md-2 col-sm-6">
-                    <label class="form-label">Дата до</label>
-                    <input type="date" name="date_to" class="form-control" value="<?= e($dateTo) ?>">
+                <div class="col-sm-6 col-md-3 col-xl-2">
+                    <label class="form-label" for="date_to">Дата до</label>
+                    <input id="date_to" type="date" name="date_to" class="form-control" value="<?= e($dateTo) ?>">
                 </div>
-                <div class="col-md-2 col-sm-6">
-                    <label class="form-label">Сотрудник</label>
-                    <select name="user" class="form-select">
+                <div class="col-sm-6 col-md-3 col-xl-2">
+                    <label class="form-label" for="filterUser">Сотрудник</label>
+                    <select name="user" id="filterUser" class="form-select">
                         <option value="">Все</option>
                         <?php foreach ($allUsers as $u): ?>
                             <option value="<?= e($u) ?>" <?= $filterUser === $u ? 'selected' : '' ?>><?= e($u) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="col-md-2 col-sm-6">
-                    <label class="form-label">Тип действия</label>
-                    <select name="field" class="form-select">
+                <div class="col-sm-6 col-md-3 col-xl-2">
+                    <label class="form-label" for="filterField">Тип действия</label>
+                    <select name="field" id="filterField" class="form-select">
                         <option value="">Все поля</option>
                         <?php foreach ($allFields as $f): ?>
                             <option value="<?= e($f) ?>" <?= $filterField === $f ? 'selected' : '' ?>><?= e(fieldLabel($f)) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="col-md-1 col-sm-6">
-                    <label class="form-label">ID акк.</label>
-                    <input type="number" inputmode="numeric" name="account_id" class="form-control"
+                <div class="col-sm-6 col-md-3 col-xl-1">
+                    <label class="form-label" for="filterAccountId">ID акк.</label>
+                    <input type="number" inputmode="numeric" name="account_id" id="filterAccountId" class="form-control"
                            placeholder="#" value="<?= $filterAccountId > 0 ? $filterAccountId : '' ?>">
                 </div>
-                <div class="col-md-2 col-sm-6">
-                    <label class="form-label">Поиск</label>
-                    <input type="text" enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false" name="search" class="form-control"
+                <div class="col-sm-6 col-md">
+                    <label class="form-label" for="filterSearch">Поиск</label>
+                    <input type="text" enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false" name="search" id="filterSearch" class="form-control"
                            placeholder="Поиск в значениях..." value="<?= e($filterSearch) ?>">
                 </div>
-                <div class="col-md-1 col-sm-12 d-flex gap-2">
-                    <button type="submit" class="btn btn-primary w-100">
+                <div class="al-filter-actions col-md-auto d-flex gap-2">
+                    <button type="submit" class="btn btn-primary flex-grow-1" title="Применить фильтры" aria-label="Применить фильтры">
                         <?= AnimatedIcons::html('search') ?>
                     </button>
                     <a href="admin_logs.php" class="btn btn-outline-secondary" title="Сбросить фильтры">

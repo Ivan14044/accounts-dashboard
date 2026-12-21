@@ -95,7 +95,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     } else {
                         $testConnection = testDatabaseConnection($dbConfig);
                         if (!$testConnection['success']) {
-                            $error = 'Ошибка подключения к БД: ' . htmlspecialchars($testConnection['error']);
+                            // Весь текст сообщения экранируется при выводе через e().
+                            $error = 'Ошибка подключения к БД: ' . $testConnection['error'];
                         } elseif (authenticate($dbConfig, $rememberMe)) {
                             $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
                             $host = $_SERVER['HTTP_HOST'];
@@ -312,6 +313,7 @@ $assetV = defined('ASSETS_VERSION') ? ASSETS_VERSION : (string) max(filemtime(__
        главной. Ошибка — мягкий «опасный», остальное — нейтральный лист. */
     .login-alert {
       padding: 12px 14px; margin-bottom: 20px;
+      overflow-wrap: anywhere;
       border-radius: 12px;
       font-size: var(--font-size-sm); line-height: 1.5;
       border: 1px solid var(--mac-sep);
@@ -340,7 +342,6 @@ $assetV = defined('ASSETS_VERSION') ? ASSETS_VERSION : (string) max(filemtime(__
       body { padding: 16px; }
       .login-card { padding: 28px 22px; border-radius: 18px; }
       .login-heading { font-size: var(--font-size-xl); }
-      .login-theme-toggle { top: 14px; right: 14px; }
       /* iOS не зумит поле при фокусе, если шрифт ≥ 16px */
       .login-input { font-size: 16px; }
     }
@@ -349,6 +350,13 @@ $assetV = defined('ASSETS_VERSION') ? ASSETS_VERSION : (string) max(filemtime(__
       body { padding: 12px; }
       .login-card { padding: 22px 16px; }
       .login-brand { margin-bottom: 22px; }
+    }
+
+    /* На узком экране переключателю нужно место над формой, в том числе
+       при открытой клавиатуре и при появлении сообщения об ошибке. */
+    @media (max-width: 639.98px) {
+      body { padding-top: calc(72px + env(safe-area-inset-top, 0px)); }
+      .login-theme-toggle { position: absolute; top: calc(14px + env(safe-area-inset-top, 0px)); right: 14px; }
     }
   </style>
   <!-- Мобильный слой: подключается последним, после стилей страницы (см. шапку файла) -->
@@ -393,7 +401,7 @@ $assetV = defined('ASSETS_VERSION') ? ASSETS_VERSION : (string) max(filemtime(__
           class="login-input"
           name="db_connection_string"
           id="db_connection_string"
-          placeholder="server=host;port=3306;user id=username;password=pass;database=dbname"
+          placeholder="server=host;port=3306;…"
           autocapitalize="off"
           autocorrect="off"
           spellcheck="false"

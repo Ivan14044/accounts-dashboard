@@ -103,3 +103,24 @@ test('галочки строк ищутся в таблице, а не по в�
   assert.equal(s.calls.docAll.filter((sel) => sel === '.row-checkbox').length, 0,
     'галочки строк лежат в таблице — по всему документу их не ищем');
 });
+
+test('отметки синхронно обновляют счётчик и три состояния общей галочки', () => {
+  const { api, byId } = load(2);
+  const all = byId.selectAll;
+  api.toggleRowSelection(1, true);
+  assert.equal(byId.selectedOnPageCount.textContent, '1');
+  assert.equal(all.indeterminate, true);
+  assert.equal(all.checked, false);
+  api.toggleRowSelection(2, true);
+  assert.equal(all.indeterminate, false);
+  assert.equal(all.checked, true);
+  api.setSelectedAllFiltered(true);
+  api.handleSelectAllChange(true, true);
+  api.toggleRowSelection(2, false);
+  assert.equal(api.getSelectedAllFiltered(), false);
+  assert.equal(all.indeterminate, true);
+  api.clearSelection();
+  assert.equal(byId.selectedOnPageCount.textContent, '0');
+  assert.equal(all.indeterminate, false);
+  assert.equal(all.checked, false);
+});

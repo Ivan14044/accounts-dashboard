@@ -66,11 +66,9 @@ $page        = isset($page)  ? (int)$page  : 1;
       $showingCount = count($rows);
       $showShowing  = (int)$pages > 1 || $showingCount !== (int)$filteredTotal;
     ?>
-    <?php if ($showShowing): ?>
+    <span class="dashboard-table__footer-showing"<?= $showShowing ? '' : ' style="display:none"' ?>>
       • Показывается: <span id="showingCount"><?= $showingCount ?></span>
-    <?php else: ?>
-      <span id="showingCount" class="d-none"><?= $showingCount ?></span>
-    <?php endif; ?>
+    </span>
     <span id="virtualizationHint" class="ms-2 d-none">
       <i class="fas fa-info-circle text-info" title="Виртуализация активна"></i>
       <span id="virtualizationStats">Видно <span id="visibleRowsCount">0</span> из <span id="totalRowsOnPage">0</span> строк</span>

@@ -200,3 +200,14 @@ test('после отмены журнал не предлагает отмен�
   await env.refreshDashboardData();
   assert.equal(env.calls.toasts.length, 2);
 });
+
+test('при навигации не запрашиваем журнал заново, обновление после записи остаётся немедленным', async () => {
+  const env = setup();
+  await settle(20);
+  env.srv.lastAction = 11;
+  env.calls.subs.forEach(fn => fn({ applied: true, navigation: true }));
+  await settle(20);
+  assert.equal(env.calls.toasts.length, 0);
+  await env.refreshDashboardData();
+  assert.equal(env.calls.toasts.length, 1);
+});

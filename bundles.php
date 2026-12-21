@@ -180,6 +180,7 @@ if ($bundles) {
        Раньше номер связки был синим, «полный набор кабинетов» — зелёным. */
     .bundle-card { margin-bottom: 10px; }
     .bundle-head { padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; }
+    .bundle-info { overflow-wrap: anywhere; }
     .bundle-num { font-weight: 700; color: var(--mac-ink); letter-spacing: -.01em; }
     .bundle-name { color: var(--mac-ink); }
     .bundle-meta { margin-top: 2px; color: var(--mac-ink-2); font-size: .8125rem; }
@@ -235,7 +236,7 @@ if ($bundles) {
       ?>
         <div class="solo-sheet bundle-card">
           <div class="bundle-head">
-            <div>
+            <div class="bundle-info">
               <span class="bundle-num">Связка №<?= e_html($num) ?></span>
               <?php if ($name !== ''): ?>
                 <span class="bundle-name ms-2"><?= e_html($name) ?></span>

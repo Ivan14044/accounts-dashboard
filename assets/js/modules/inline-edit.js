@@ -87,6 +87,7 @@
     // навсегда станет шире и получит второй комплект кнопок. См. докблок
     // CellActions.detach и tests/test_cell_hover_panel_layout.php.
     if (window.CellActions) window.CellActions.detach(wrap);
+    if (tableModule && tableModule.invalidateRow) tableModule.invalidateRow(wrap);
     var originalContent = wrap.innerHTML;
     var originalValue = oldVal;
     wrap.setAttribute('data-editing', 'true');
@@ -107,6 +108,9 @@
     input.style.flex = '1';
     setTimeout(function() {
       input.focus();
+      // При заблокированной прокрутке пользователь не сможет добраться
+      // до кнопок за правым краем. Показываем редактор целиком.
+      if (wrap.scrollIntoView) wrap.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       // input[type=number] не поддерживает выделение: и select(), и
       // setSelectionRange() бросают InvalidStateError. Уронить редактирование
       // это не успевает (ошибка вылетает после focus), но в консоли висел

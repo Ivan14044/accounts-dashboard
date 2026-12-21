@@ -48,7 +48,8 @@
     <?php if (!empty($availableTables) && count($availableTables) > 1): ?>
     <div class="table-selector dropdown">
       <button class="btn btn-sm btn-ghost dropdown-toggle" id="tableSelector" data-bs-toggle="dropdown" aria-expanded="false" title="Выбор таблицы">
-        <i class="fas fa-database me-1" aria-hidden="true"></i><?= e($currentTable ?? 'accounts') ?>
+        <i class="fas fa-database me-1" aria-hidden="true"></i>
+        <span class="text-truncate"><?= e($currentTable ?? 'accounts') ?></span>
       </button>
       <ul class="dropdown-menu" aria-labelledby="tableSelector" style="max-height:300px;overflow-y:auto">
         <?php foreach ($availableTables as $t): ?>

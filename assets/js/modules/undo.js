@@ -36,6 +36,7 @@
 
   let lastKnownActionId = null; // null = ещё не загружали
   let undoInProgress = false;
+  let lastCheckAt = 0;
   // Когда окно последний раз сказало о своём действии само (claim/notify).
   // 0 — никто ничего не говорил. Срок нужен, чтобы предупреждение о действии,
   // которое так и не дошло до базы, не съело сообщение о чужом через час.
@@ -99,6 +100,7 @@
     let action = null;
     try {
       action = await fetchLastAction();
+      lastCheckAt = Date.now();
     } catch (e) {
       return; // сеть/сервер недоступны — кнопку не трогаем
     }
@@ -174,7 +176,8 @@
 
     let action = null;
     try {
-      action = await fetchLastAction(); // всегда свежее состояние
+      action = await fetchLastAction();
+      lastCheckAt = Date.now(); // всегда свежее состояние
     } catch (e) { /* обработается ниже */ }
     if (!action) {
       if (window.Toast) window.Toast.info('Нечего отменять');
@@ -239,11 +242,14 @@
 
     btn.addEventListener('click', performUndo);
 
-    // После каждого AJAX-обновления данных проверяем, не появилось ли новое действие.
+    // Фильтрация и листание не создают действия. При навигации достаточно
+    // сверяться с другими вкладками раз в 10 секунд. После записи, ручного
+    // обновления или автообновления проверяем журнал сразу.
     // Подписка, а не обёртка над window.refreshDashboardData: обёртки от разных
     // модулей выстраивались в цепочку, зависящую от порядка загрузки скриптов.
     if (window.DashboardRefresh && typeof window.DashboardRefresh.onAfterRefresh === 'function') {
-      window.DashboardRefresh.onAfterRefresh(function () {
+      window.DashboardRefresh.onAfterRefresh(function (info) {
+        if (info && info.navigation && !claimedAt && Date.now() - lastCheckAt < 10000) return;
         refresh({ offerToast: true });
       });
     }

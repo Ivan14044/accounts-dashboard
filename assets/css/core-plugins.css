@@ -423,6 +423,12 @@
     color: var(--primary);
 }
 
+/* Одна кнопка очистки и при живом вводе, и при загрузке со значением из URL. */
+.search-input-modern::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    display: none;
+}
+
 .search-input-clear {
     position: absolute;
     right: var(--space-2);
@@ -651,12 +657,15 @@
 
 .quick-filters-grid {
     display: grid;
-    /* Ячейка уже (было 170px) и промежуток меньше — восемь переключателей
-       укладываются в одну строку на широком экране вместо двух. Ниже 150px
-       опускать нельзя: «Избранное» — одно длинное слово, и в ячейке 140px
-       оно обрезалось (проверено на 1280px). */
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    /* При ширине панели 1440px семь тумблеров занимают один ряд.
+       «Избранное» помещается за счёт меньших внутренних отступов. */
+    grid-template-columns: repeat(auto-fit, minmax(144px, 1fr));
     gap: var(--space-sm);
+}
+
+@media (min-width: 768px) {
+    .quick-filters-grid .toggle-switch-wrapper { padding-inline: 7px; }
+    .quick-filters-grid .toggle-switch-label-group { margin-right: 4px; }
 }
 
 /* Toggle Switch Container */

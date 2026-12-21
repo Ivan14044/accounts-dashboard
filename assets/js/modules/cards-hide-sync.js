@@ -36,7 +36,9 @@
 
   function hideCardImmediately(card, hiddenSet) {
     var cardId = card.getAttribute('data-card');
-    if (!cardId || !hiddenSet || !hiddenSet.has(cardId)) return;
+    if (!cardId || !hiddenSet) return;
+    var legacy = card.getAttribute('data-card-legacy');
+    if (!hiddenSet.has(cardId) && !(legacy && hiddenSet.has(legacy))) return;
 
     card.classList.add('hidden');
     card.style.setProperty('display', 'none', 'important');

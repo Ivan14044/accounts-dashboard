@@ -17,6 +17,10 @@ trait AccountsServiceStatsTrait {
         return $this->statistics->getStatistics($filter);
     }
 
+    public function getStatusTotals(): array {
+        return $this->statistics->getStatusTotals();
+    }
+
     /**
      * Кумулятивный total по дням для sparkline на дашборде.
      * Делегирует работу в StatisticsService

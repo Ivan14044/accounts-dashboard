@@ -254,8 +254,10 @@
   .av-title { font-size: 1.4rem; }
   .av-hero { align-items: stretch; }
   .av-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
-  /* В две колонки надпись подходит к краю кнопки — «таблетка» её зажимала */
-  .av-btn { padding: 0 8px; gap: 6px; font-size: .8125rem; border-radius: 12px; }
+  .av-btn {
+    min-height: 44px; height: auto; padding: 5px 8px; gap: 6px;
+    font-size: .8125rem; line-height: 1.2; white-space: normal; text-align: center; border-radius: 12px;
+  }
   .av-field { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 8px 14px; }
   .av-field dt { padding-top: 0; }
   .av-card-head { padding: 12px 14px; }
@@ -263,7 +265,7 @@
 }
 @media (pointer: coarse) {
   .av-copy { width: 40px; height: 40px; }
-  .av-btn { height: 42px; }
+  .av-btn { min-height: 44px; }
 }
 
 /* ── Уведомление (собирает account-view.js) ────────────── */

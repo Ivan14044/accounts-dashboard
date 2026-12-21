@@ -366,6 +366,12 @@ check('колонка скрыта по умолчанию', preg_match('/html\.
 check('колонка видна только от 1200px', preg_match('/@media \(min-width: 1200px\) \{\s*html\.mac-ui \.sb \{ display: flex; \}/', $mac) === 1);
 check('поле поиска без белой подложки общих полей',
     preg_match('/\.sb-search input \{[^}]*background: transparent !important/s', $mac) === 1);
+check('одно кольцо включает лупу, общий :focus-visible не обводит текст повторно',
+    preg_match('/\.sb-search:focus-within\s*\{[^}]*outline:\s*2px solid var\(--mac-accent\)/', $mac) === 1
+    && preg_match('/\.sb-search input:focus-visible\s*\{[^}]*outline:\s*none !important/', $mac) === 1);
+check('наведение на строку без булавки не скрывает число',
+    strpos($mac, '.sb-row:hover .sb-status .sb-count') === false
+    && strpos($mac, '.sb-row:not(.sb-row--empty):hover .sb-status .sb-count') !== false);
 check('уважает «уменьшить прозрачность»', strpos($mac, 'prefers-reduced-transparency: reduce') !== false);
 check('заголовок «где я» — только на широком экране',
     preg_match('/html\.mac-ui \.wt-view \{ display: none; \}/', $mac) === 1

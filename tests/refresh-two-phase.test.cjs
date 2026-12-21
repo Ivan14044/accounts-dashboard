@@ -64,7 +64,7 @@ function setup(search) {
   const context = {
     document: {
       getElementById: id => elements[id] || null,
-      querySelector: sel => (sel === '[data-card="total"] .stat-value' ? total : null),
+      querySelector: sel => (sel === '[data-card="total"] .stat-value' ? total : elements[sel] || null),
       querySelectorAll: sel => (sel === '.stat-card[data-card^="status:"]' ? cards : []),
       createElement: () => el(),
     },
@@ -80,6 +80,28 @@ const tick = () => new Promise(r => setTimeout(r, 0));
 const json = body => ({ ok: true, json: async () => Object.assign({ success: true }, body) });
 const tableBody = { rows: [], filteredTotal: 26, page: 1, pages: 1, totals: { all: 26 }, byStatus: [] };
 const statsBody = { statsOnly: true, totals: { all: 146397 }, byStatus: { king: 26, used: 700 }, filteredTotal: 26 };
+
+test('футер показывает актуальную длину страницы и освобождает место после фильтрации', async () => {
+  const t = setup('');
+  const nav = ['nav', 'divider', 'pageinfo'].map(name =>
+    t.elements['.dashboard-table__footer-' + name] = el());
+  const showing = t.elements['.dashboard-table__footer-showing'] = el();
+  const count = t.elements.showingCount = el();
+  const top = t.elements.showingCountTop = el();
+  const jump = t.elements.pageJumpInput = el();
+  for (const [page, pages, length, filteredTotal] of [
+    [1, 3, 25, 53], [3, 3, 3, 53], [1, 1, 2, 2], [1, 1, 0, 0], [1, 2, 25, 34],
+  ]) {
+    const done = t.refresh({ light: true });
+    t.requests.at(-1).resolve(json({ page, pages, filteredTotal, rows: Array(length).fill({}) }));
+    await done;
+    assert.equal(count.textContent, String(length));
+    assert.equal(count.textContent, top.textContent);
+    assert.equal(jump.value, String(page));
+    assert.equal(jump.max, String(pages));
+    for (const item of [...nav, showing]) assert.equal(item.style.display, pages > 1 ? '' : 'none');
+  }
+});
 
 test('таблица — лёгким запросом, и «Загрузка» снимается, не дожидаясь счётчиков', async () => {
   const t = setup('?status%5B%5D=king');
@@ -106,6 +128,7 @@ test('счётчики приходят вторым запросом с тем 
   assert.equal(t.requests.length, 2, 'после таблицы уходит запрос счётчиков');
   const q = new URL(t.requests[1].url, 'https://x/').searchParams;
   assert.equal(q.get('stats_only'), '1');
+  assert.equal(q.get('counts_only'), '1');
   assert.equal(q.get('light'), null);
   assert.deepEqual(q.getAll('status[]'), ['king']);
   assert.equal(t.elements.statsRow.attributes['aria-busy'], 'true');

@@ -198,3 +198,40 @@ test('галочки окна настроек не прячутся вмест�
   assert.equal(m.ths[1].style.display, 'none');
   for (const r of m.rows) assert.equal(r.cells.some((c) => c.getAttribute('data-col') === 'login'), false);
 });
+
+test('повторный ответ сохраняет строки и обновляет значения скрытых полей', () => {
+  const { tm, tbody } = loadTableModule(['email']);
+  let writes = 0;
+  Object.defineProperty(tbody, 'innerHTML', { set(html) {
+    writes++;
+    this.rows = Array.from(html.matchAll(/<tr /g), () => ({}));
+  } });
+  const data = { ...DATA, rows: [...DATA.rows, { id: 9, status: 'ready' }] };
+  tm.updateRows(data);
+  const changed = structuredClone(data);
+  changed.rows[0].email = 'other@example.org';
+  assert.equal(tm.updateRows(changed), false);
+  assert.equal(tm.getRowValue(7, 'email'), 'other@example.org');
+  assert.equal(writes, 1);
+  changed.rows[1].status = 'invalid';
+  assert.equal(tm.updateRows(changed), true);
+  assert.match(tbody.rows[1].outerHTML, /data-tone="danger"/);
+  assert.equal(tbody.rows[0].outerHTML, undefined);
+  tm.invalidateRow({ closest: () => tbody.rows[0] });
+  assert.equal(tm.updateRows(changed), true);
+  assert.match(tbody.rows[0].outerHTML, /data-id="7"/);
+  assert.equal(writes, 1);
+  tm.updateRows({ ...data, rows: [] });
+  tm.updateRows(data);
+  assert.equal(writes, 3);
+});
+
+test('после смены страницы сохраняются статус, кнопка открытия и ссылка на связку', () => {
+  const { tm } = loadTableModule([]);
+  const html = tm.renderRow({ id: 7, bundle: 7, status: null }, ['id', 'status', 'bundle']);
+  assert.match(html, /data-tone="warning"/);
+  assert.match(html, /Пустой статус/);
+  assert.match(html, /class="btn-table-open"/);
+  assert.match(html, /href="\?q=7"/);
+  assert.match(html, /главный/);
+});

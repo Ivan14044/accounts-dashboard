@@ -111,10 +111,32 @@
 /* Контейнер скролла: containment для FPS (ограничить влияние layout/paint при скролле) */
 #tableWrap {
   contain: layout paint;
+  container-type: inline-size;
+  /* Переход к полю с клавиатуры учитывает закреплённую шапку. */
+  scroll-padding-top: 4rem;
   /* Изоляция стилей внутри скролла — меньше перерасчётов снаружи */
   isolation: isolate;
   /* Отдельный compositor layer — GPU-скролл без перерасчёта остальной страницы */
   will-change: transform;
+}
+
+@media (min-width: 992px) {
+  #tableWrap { scroll-padding-inline: 60px 150px; }
+}
+
+/* Пустая строка занимает все столбцы. Её середина обычно за правым
+   краем экрана. Центрируем сообщение в видимой части прокрутки. */
+#tableWrap:has(.ac-row--empty) {
+  min-height: 0;
+}
+#accountsTable .ac-row--empty td {
+  padding-inline: 0;
+}
+#accountsTable .ac-row--empty td > * {
+  display: block;
+  position: sticky;
+  left: 0;
+  width: 100cqi;
 }
 
 /* ── САМА ТАБЛИЦА ── */
@@ -264,12 +286,12 @@
 
 .editable-field-wrap[data-editing="true"] {
   position: relative;
-  z-index: 60;
-  background: white;
+  background: var(--bg-primary);
   padding: 4px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-medium);
   display: inline-flex;
+  scroll-margin-inline: 8px;
 }
 
 .editable-field-wrap input,
@@ -333,6 +355,26 @@
 .ac-table tbody tr { --cha-bg: var(--gray-50); }
 .ac-table tbody tr.row-selected { --cha-bg: var(--gray-100); }
 
+/* Место под кнопки задано до наведения. Иначе в коротких полях
+   «Имя» и «Пароль» сами кнопки выходят за пределы абсолютной панели,
+   особенно когда на сенсорном экране их размер увеличен до 44px. */
+#accountsTable { --cell-action-size: 28px; }
+@media (pointer: fine) {
+  .density-compact #accountsTable { --cell-action-size: 22px; }
+}
+@media (pointer: coarse) {
+  #accountsTable { --cell-action-size: 44px; }
+}
+#accountsTable td[data-col] {
+  min-width: calc(var(--cell-action-size) + 16px);
+}
+#accountsTable .editable-field-wrap {
+  min-width: calc(2 * var(--cell-action-size) + 2px);
+}
+#accountsTable .pw-mask {
+  min-width: calc(3 * var(--cell-action-size) + 4px);
+}
+
 .cell-hover-actions {
   position: absolute;
   top: 0;
@@ -341,22 +383,19 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  padding-right: var(--space-4);
-  /* Слева — растяжка градиента: текст под панелью уходит в фон плавно,
-     а не обрывается прямоугольником. */
-  padding-left: var(--space-3);
-  /* Панель не имеет права вылезти за свою ячейку и закрыть соседнюю колонку.
-     Без ограничения на узкой колонке (first_name, 83,2 px при собственной
-     ширине панели 95 px) она заходила на 11,8 px на предыдущую ячейку —
-     замерено на стенде 2026-08-10. */
+  padding-inline: 8px;
   max-width: 100%;
-  background: linear-gradient(to right, rgba(0, 0, 0, 0) 0, var(--cha-bg) var(--space-3), var(--cha-bg) 100%);
+  background: linear-gradient(to right, transparent, var(--cha-bg) 8px);
 }
 
-/* Кнопкам нельзя сжиматься: при max-width на узкой ячейке flex сплющил бы их
-   и иконки поехали бы. Пусть лучше съедят внутренний отступ панели. */
 .cell-hover-actions > button {
-  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--cell-action-size);
+  height: var(--cell-action-size);
+  padding: 0;
 }
 
 /* ── ЧЕКБОКСЫ ДОПОЛНИТЕЛЬНАЯ ЦЕНТРОВКА ── */
@@ -419,26 +458,57 @@
   align-items: center;
   gap: var(--space-4);
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
 }
 
+/* Строки и быстрый переход остаются рядом, когда список страниц
+   переносится целиком. Обёртка нужна для скрытия навигации при поиске. */
 .dashboard-table__footer-nav {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
+  display: contents;
 }
 
-/* Блок быстрого перехода: [Стр.:] [поле] [Перейти].
-   Кнопка не ужимается — иначе flex сжимал её до 44px при нужных 56px, и подпись
-   «Перейти» обрезалась прямо внутри кнопки (замерено на 375, 768 и 1280).
-   Ужимается поле ввода: для номера страницы 3.5rem достаточно. */
-.dashboard-table__footer-select #pageJumpBtn {
-  flex: 0 0 auto;
+/* Широкая пагинация встречается и на десктопе, особенно при открытой
+   боковой панели. Перенос зависит от ширины футера, а не окна. */
+.dashboard-table__footer nav {
+  min-width: 0;
+  max-width: 100%;
+}
+.dashboard-table__footer .pagination {
+  flex-wrap: wrap;
+  justify-content: center;
+  row-gap: 6px;
+}
+
+.dashboard-table__footer-info > span,
+.dashboard-table__footer-select {
   white-space: nowrap;
 }
 
+#accountsTableSection .dashboard-table__footer-controls label {
+  margin-bottom: 0 !important;
+}
+
+.dashboard-table__footer-controls :is(.form-select, .form-control, .btn, .page-link) {
+  height: 38px;
+  padding-block: 4px;
+}
+
+.dashboard-table__footer-controls .page-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 10px;
+}
+
+/* Четырёхзначный номер и встроенные стрелки числового поля. */
 .dashboard-table__footer-select .dashboard-table__footer-page-input {
-  flex: 0 1 auto;
-  min-width: 3.5rem;
+  width: 5.5rem;
+  min-width: 0;
+}
+
+.dashboard-table__footer-select #pageJumpBtn {
+  flex: none;
 }
 
 /* Тонкий вертикальный разделитель между per-page и блоком навигации.
@@ -492,13 +562,6 @@
 }
 
 /* ── АДАПТИВНОСТЬ ── */
-@media (max-width: 992px) {
-  .ac-cell--checkbox, .ac-cell--actions {
-    position: static; /* Отключаем sticky на мобилках */
-    background: transparent !important;
-  }
-}
-
 @media (max-width: 768px) {
   .dashboard-table {
     border-radius: var(--radius-md);

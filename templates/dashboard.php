@@ -38,7 +38,10 @@ require_once __DIR__ . '/../includes/AnimatedIcons.php'; // значки кно�
   <script>
     (function(){try{var a=JSON.parse(localStorage.getItem('dashboard_hidden_cards')||'[]');
       if(!Array.isArray(a)||!a.length)return;
-      var css=a.map(function(id){return '.stat-card[data-card="'+String(id).replace(/["\\]/g,'\\$&')+'"]';}).join(',')+'{display:none!important}';
+      var css=a.map(function(id){
+        var key=String(id).replace(/["\\]/g,'\\$&');
+        return '.stat-card[data-card="'+key+'"],.stat-card[data-card-legacy="'+key+'"]';
+      }).join(',')+'{display:none!important}';
       var s=document.createElement('style');s.id='preHiddenCards';s.textContent=css;document.head.appendChild(s);
       document.addEventListener('DOMContentLoaded',function(){s.remove();});}catch(e){}})();
   </script>
@@ -352,9 +355,9 @@ require_once __DIR__ . '/../includes/AnimatedIcons.php'; // значки кно�
       background: var(--bg-primary);
       z-index: 9999;
       display: flex; align-items: center; justify-content: center;
-      transition: opacity 300ms ease, visibility 300ms ease;
+      transition: opacity 40ms ease-out, visibility 40ms;
     }
-    .page-loader.hidden { opacity: 0; visibility: hidden; }
+    .page-loader.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
     .page-loader .middle { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); }
 
     /* ── Textarea inside table ── */
@@ -548,12 +551,12 @@ require_once __DIR__ . '/../includes/AnimatedIcons.php'; // значки кно�
   </button>
 
 <!-- Модалка полного значения -->
-<div class="modal fade" id="cellModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="cellModal" tabindex="-1" aria-labelledby="cellModalTitle" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-scrollable">
     <div class="modal-content">
       <div class="modal-header">
         <h5 class="modal-title" id="cellModalTitle">Полное значение</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
       </div>
       <div class="modal-body">
         <pre class="mono bg-light p-3 rounded" id="cellModalBody" 
@@ -572,14 +575,14 @@ require_once __DIR__ . '/../includes/AnimatedIcons.php'; // значки кно�
 <?php require_once __DIR__ . '/partials/dashboard/modals/settings-modal.php'; ?>
 
 <!-- Модалка подтверждения удаления -->
-<div class="modal fade" id="deleteConfirmModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog">
+<div class="modal fade" id="deleteConfirmModal" tabindex="-1" aria-labelledby="deleteConfirmTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-scrollable">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title text-danger">
+        <h5 class="modal-title text-danger" id="deleteConfirmTitle">
           <i class="fas fa-exclamation-triangle me-2"></i>Подтверждение удаления
         </h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
       </div>
       <div class="modal-body">
         <p>Вы действительно хотите удалить <strong id="deleteCount">0</strong> выбранных аккаунтов?</p>
@@ -826,7 +829,7 @@ require_once __DIR__ . '/../includes/AnimatedIcons.php'; // значки кно�
         <form id="customCardForm">
           <!-- Название карточки -->
           <div class="mb-3">
-            <label class="form-label fw-semibold small">Название карточки</label>
+            <label class="form-label fw-semibold small" for="customCardName">Название карточки</label>
             <input type="text" class="form-control form-control-sm" id="customCardName" placeholder="Например: Готовые к продаже с Email" required>
           </div>
 
@@ -1048,7 +1051,7 @@ require_once __DIR__ . '/../includes/AnimatedIcons.php'; // значки кно�
               <i class="fas fa-tag me-1"></i>Действие при клике
             </h6>
             <div class="mb-2">
-              <label class="form-label small">Установить статус</label>
+              <label class="form-label small" for="customCardTargetStatus">Установить статус</label>
               <select class="form-select form-select-sm" id="customCardTargetStatus" data-status-options>
                 <option value="">Не изменять статус</option>
                 <?php foreach ($statuses as $st): ?>
@@ -1064,7 +1067,7 @@ require_once __DIR__ . '/../includes/AnimatedIcons.php'; // значки кно�
 
           <!-- Цвет карточки -->
           <div class="mb-2">
-            <label class="form-label small">Цвет карточки</label>
+            <label class="form-label small" for="customCardColor">Цвет карточки</label>
             <div class="d-flex align-items-center gap-2">
               <input type="color" class="form-control form-control-color" id="customCardColor" value="#b35d27" style="width: 60px; height: 35px;">
               <span class="text-muted" style="font-size: 0.75rem;">Выберите цвет для карточки</span>
@@ -1098,14 +1101,14 @@ require_once __DIR__ . '/../includes/AnimatedIcons.php'; // значки кно�
 <!-- Модалка смены статуса. Статус — одно поле (07.12.2026): набираешь —
      подсказки с числом аккаунтов; есть такой — переносим, нет — создаётся.
      Раньше было два поля через «или», и набранное молча побеждало выбранное. -->
-<div class="modal fade" id="statusModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog">
+<div class="modal fade" id="statusModal" tabindex="-1" aria-labelledby="statusModalTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-scrollable">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title">
+        <h5 class="modal-title" id="statusModalTitle">
           <i class="fas fa-tag me-2"></i>Изменить статус
         </h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
       </div>
       <div class="modal-body">
         <p class="status-preview__scope" id="statusScopeLine"></p>
@@ -1723,16 +1726,16 @@ require_once __DIR__ . '/../includes/AnimatedIcons.php'; // значки кно�
 </div>
 
 <!-- Модалка массового редактирования поля -->
-<div class="modal fade" id="bulkFieldModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog">
+<div class="modal fade" id="bulkFieldModal" tabindex="-1" aria-labelledby="bulkFieldTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-scrollable">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title"><i class="fas fa-edit me-2"></i>Массовое изменение поля</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        <h5 class="modal-title" id="bulkFieldTitle"><i class="fas fa-edit me-2"></i>Массовое изменение поля</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
       </div>
       <div class="modal-body">
         <div class="mb-3">
-          <label class="form-label">Поле</label>
+          <label class="form-label" for="bulkFieldSelect">Поле</label>
           <select class="form-select" id="bulkFieldSelect">
             <?php foreach ($ALL_COLUMNS as $k => $title): if (in_array($k, ['id'])) continue; ?>
               <option value="<?= e($k) ?>"><?= e($title) ?> (<?= e($k) ?>)</option>
@@ -1740,7 +1743,7 @@ require_once __DIR__ . '/../includes/AnimatedIcons.php'; // значки кно�
           </select>
         </div>
         <div class="mb-3">
-          <label class="form-label">Значение</label>
+          <label class="form-label" for="bulkFieldValue">Значение</label>
           <input type="text" class="form-control" id="bulkFieldValue" placeholder="Введите значение">
         </div>
         <div class="alert alert-warning small" id="bulkGlobalWarning" style="display: none;">

@@ -46,6 +46,9 @@
   function syncNumericRange(params, prefix, fromId, toId, sliderId) {
     const fromInput = getEl(fromId);
     const toInput = getEl(toId);
+    // У современных полей есть name, но нет id. Их значения уже в URL
+    // формы. Старая синхронизация со слайдером стирала оба параметра.
+    if (!fromInput && !toInput) return;
     const slider = getEl(sliderId);
     const min = slider ? parseInt(slider.getAttribute('data-min') || '0', 10) : null;
     const max = slider ? parseInt(slider.getAttribute('data-max') || '0', 10) : null;
@@ -166,6 +169,8 @@
 
       const showingCountTopEl = byId('showingCountTop');
       if (showingCountTopEl) showingCountTopEl.textContent = String(rowsLen);
+      const showingCountEl = byId('showingCount');
+      if (showingCountEl) showingCountEl.textContent = String(rowsLen);
       const showingOnPageTopEl = byId('showingOnPageTop');
       if (showingOnPageTopEl) showingOnPageTopEl.textContent = String(rowsLen);
       if (filteredTotalNum !== null) {
@@ -227,19 +232,18 @@
           }
         }
       }
-      // Обёртки (footer-nav div + divider + pageinfo span) рендерятся всегда,
-      // но могут быть скрыты через style="display:none" при initial pages<=1.
-      // Переключаем видимость на основе текущего data.pages.
+      // Как в footer.php: у одной страницы не оставляем пустое место
+      // под кнопки и не повторяем число найденных строк.
       if (typeof data.pages === 'number') {
         const multi = data.pages > 1;
         const footerNav = document.querySelector('.dashboard-table__footer-nav');
         const footerDivider = document.querySelector('.dashboard-table__footer-divider');
         const pageInfo = document.querySelector('.dashboard-table__footer-pageinfo');
         [footerNav, footerDivider, pageInfo].forEach(el => {
-          if (!el) return;
-          el.style.display = '';
-          el.style.visibility = multi ? 'visible' : 'hidden';
+          if (el) el.style.display = multi ? '' : 'none';
         });
+        const showing = document.querySelector('.dashboard-table__footer-showing');
+        if (showing) showing.style.display = multi || rowsLen !== filteredTotalNum ? '' : 'none';
       }
 
       // ── Фаза 2: применение данных к DOM ──────────────────────────────────
@@ -271,8 +275,9 @@
         }
 
         // Таблица (основная тяжёлая операция)
+        let rowsChanged = true;
         if (window.tableModule && typeof window.tableModule.updateRows === 'function') {
-          window.tableModule.updateRows(data);
+          rowsChanged = window.tableModule.updateRows(data) !== false;
         }
         if (typeof performance !== 'undefined' && performance.mark) {
           performance.mark('refresh-end');
@@ -295,29 +300,23 @@
           window.DashboardSelection.invalidateCache();
         }
 
-        // Пагинация уже обновлена СИНХРОННО в Фазе 1.5 (до rAF) — здесь только pageJumpInput
-        if (typeof data.page === 'number') {
-          const pageJumpInput = document.getElementById('pageJumpInput');
-          if (pageJumpInput) {
-            pageJumpInput.value = String(data.page);
-            if (typeof data.pages === 'number') pageJumpInput.max = String(data.pages);
-          }
-        }
-
         if (window.DashboardSelection && typeof window.DashboardSelection.updateSelectedOnPageCounter === 'function') {
           window.DashboardSelection.updateSelectedOnPageCounter();
         }
 
-        // Скрываем прелоадер после полного обновления DOM
-        const resultBody = getS('#accountsTable tbody');
-        if (resultBody && resultBody.animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-          resultBody.animate([{ opacity: 0.65 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
-        }
+        // Данные видны сразу. Анимация opacity у всего tbody создавала
+        // отдельный слой на десятки тысяч ячеек при каждом перелистывании.
+        if (!rowsChanged) return;
 
         // Layout-обновления в следующем кадре (после reflow от таблицы)
         requestAnimationFrame(() => {
           const table = getEl('accountsTable');
           if (!table) return;
+          // TableModule сам планирует refreshLayout после записи строк.
+          if (window.tableModule && window.tableModule.refreshLayout) {
+            if (typeof window.updateStickyScrollbar === 'function') window.updateStickyScrollbar();
+            return;
+          }
           if (window.tableLayoutManager && typeof window.tableLayoutManager.refresh === 'function') {
             window.tableLayoutManager.refresh();
           } else if (typeof adjustTableDensity === 'function' && typeof syncHeaderWidths === 'function') {
@@ -383,7 +382,11 @@
       }
       // Параметры — те, с которыми ушёл запрос, а не текущий адрес: пока ответ
       // шёл, адрес мог уже смениться на следующий фильтр.
-      notifyAfterRefresh({ applied: applied, search: '?' + params.toString() });
+      notifyAfterRefresh({
+        applied: applied,
+        search: '?' + params.toString(),
+        ...(options && options.navigation ? { navigation: true } : {})
+      });
     }
   }
 
@@ -412,13 +415,26 @@
       }
     }
 
-    if (!data.byStatus || typeof data.byStatus !== 'object' || Object.keys(data.byStatus).length === 0) return;
+    if (!data.byStatus || typeof data.byStatus !== 'object') return;
+    const emptyValue = getEl('emptyStatusCount');
+    if (emptyValue) {
+      const n = Number(data.byStatus[''] || 0);
+      const emptyCard = emptyValue.closest('.stat-card');
+      if (emptyCard) {
+        emptyCard.classList.toggle('force-hidden', !n);
+        emptyCard.classList.toggle('d-none', !n);
+        const hidden = !n || emptyCard.classList.contains('hidden');
+        if (emptyCard.hidden !== hidden) emptyCard.hidden = hidden;
+      }
+      const text = n ? n.toLocaleString('ru-RU') : '–';
+      if (emptyValue.textContent !== text) emptyValue.textContent = text;
+    }
     const statusCards = document.querySelectorAll('.stat-card[data-card^="status:"]');
     log('Обновление карточек статистики:', { cards_found: statusCards.length, byStatus_keys: Object.keys(data.byStatus) });
     statusCards.forEach(cardElement => {
       const statusKey = cardElement.getAttribute('data-status');
       if (!statusKey) return;
-      const cnt = typeof data.byStatus[statusKey] !== 'undefined' ? data.byStatus[statusKey] : 0;
+      const cnt = Object.prototype.hasOwnProperty.call(data.byStatus, statusKey) ? data.byStatus[statusKey] : 0;
       const valEl = cardElement.querySelector('.stat-value');
       if (valEl) {
         if (typeof updateStatValue === 'function') {
@@ -465,6 +481,7 @@
     const statsParams = new URLSearchParams(baseParams);
     statsParams.delete('light');
     statsParams.set('stats_only', '1');
+    statsParams.set('counts_only', '1');
     const row = getEl('statsRow');
     if (row) row.setAttribute('aria-busy', 'true');
 
@@ -512,7 +529,7 @@
    * search — строка параметров, с которой запрос ушёл. Старым подписчикам,
    * которым это не нужно, аргумент не мешает.
    *
-   * @param {function({applied: boolean, search: string}): *} handler
+   * @param {function({applied: boolean, search: string, navigation?: boolean}): *} handler
    * @returns {Function} функция отписки
    */
   function onAfterRefresh(handler) {

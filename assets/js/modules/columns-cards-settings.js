@@ -20,6 +20,23 @@
 (function () {
   'use strict';
 
+  // Старое «status:_» скрывало сразу все русские статусы. При чтении
+  // восстанавливаем ту же группу. Следующее ручное сохранение запишет
+  // точные ключи, и каждый флажок после этого уже независим.
+  function resolveHiddenCardKeys(ids) {
+    if (!Array.isArray(ids)) return [];
+    if (!ids.some(id => /^status:\w*_\w*$/.test(id))) return ids;
+    const oldKeys = new Set(ids);
+    const keys = new Set(ids);
+    document.querySelectorAll('.stat-card[data-card-legacy]').forEach(card => {
+      const legacy = card.getAttribute('data-card-legacy');
+      if (!oldKeys.has(legacy)) return;
+      keys.delete(legacy);
+      keys.add(card.getAttribute('data-card'));
+    });
+    return Array.from(keys);
+  }
+
   // ===== Функции настроек =====
   function loadSettings() {
     try {
@@ -50,7 +67,7 @@
       try {
         const savedHidden = localStorage.getItem(LS_KEY_HIDDEN_CARDS);
         if (savedHidden) {
-          hiddenCards.push(...JSON.parse(savedHidden));
+          hiddenCards.push(...resolveHiddenCardKeys(JSON.parse(savedHidden)));
         }
       } catch (e) {
         logger.error('Error loading hidden cards in loadSettings:', e);
@@ -226,6 +243,22 @@
     }
   }
 
+  // Устанавливаем видимость без замеров и анимации. Используется и
+  // при массовом выборе, когда весь список меняется за один кадр.
+  function setCardVisible(card, visible) {
+    card.classList.toggle('hidden', !visible);
+    card.classList.remove('d-none', 'force-hidden');
+    card.hidden = !visible;
+    if (visible) {
+      ['display', 'opacity', 'visibility', 'pointer-events'].forEach(prop => card.style.removeProperty(prop));
+    } else {
+      card.style.setProperty('display', 'none', 'important');
+      card.style.setProperty('opacity', '0', 'important');
+      card.style.setProperty('visibility', 'hidden', 'important');
+      card.style.setProperty('pointer-events', 'none', 'important');
+    }
+  }
+
   function toggleCardVisibility(cardName, visible) {
     if (!cardName || cardName.trim() === '') {
       logger.warn('toggleCardVisibility: cardName is empty');
@@ -249,45 +282,8 @@
     const grid = cardElement.parentElement;
     const motion = document.readyState === 'complete' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const positions = motion ? new Map(Array.from(grid.querySelectorAll('.stat-card')).filter(el => el.offsetHeight).map(el => [el, el.getBoundingClientRect()])) : new Map();
-    if (visible) {
-      // КРИТИЧНО: сначала убираем класс hidden, иначе CSS правило с !important не даст показать карточку
-      cardElement.classList.remove('hidden', 'd-none', 'force-hidden');
-      cardElement.removeAttribute('hidden');
-    
-      // Принудительно устанавливаем стили через setProperty с important, чтобы переопределить CSS
-      // Это необходимо, так как CSS имеет правила с !important для показа карточек
-      cardElement.style.setProperty('display', 'flex', 'important');
-      cardElement.style.setProperty('opacity', '1', 'important');
-      cardElement.style.setProperty('visibility', 'visible', 'important');
-      cardElement.style.setProperty('pointer-events', 'auto', 'important');
-    
-      // Через небольшую задержку сбрасываем important, чтобы не ломать другие стили
-      // Но оставляем класс hidden удаленным
-      requestAnimationFrame(() => {
-        if (cardElement && !cardElement.classList.contains('hidden')) {
-          // Проверяем, что карточка все еще должна быть видима
-          // Сбрасываем inline стили, чтобы CSS правила работали нормально
-          cardElement.style.removeProperty('display');
-          cardElement.style.removeProperty('opacity');
-          cardElement.style.removeProperty('visibility');
-          cardElement.style.removeProperty('pointer-events');
-        }
-      });
-    } else {
-      // Скрываем карточку: добавляем класс hidden и устанавливаем стили
-      cardElement.classList.add('hidden');
-      cardElement.setAttribute('hidden', '');
-    
-      // Используем setProperty с important для переопределения CSS правил с !important
-      cardElement.style.setProperty('display', 'none', 'important');
-      cardElement.style.setProperty('opacity', '0', 'important');
-      cardElement.style.setProperty('visibility', 'hidden', 'important');
-      cardElement.style.setProperty('pointer-events', 'none', 'important');
-    
-      // Убираем другие классы скрытия для чистоты
-      cardElement.classList.remove('d-none', 'force-hidden');
-    }
-  
+    setCardVisible(cardElement, visible);
+
     positions.forEach((before, el) => {
       if (!el.offsetHeight || !el.animate) return;
       const after = el.getBoundingClientRect();
@@ -301,9 +297,11 @@
   // Наружу — всё, что зовут снаружи: dashboard-init.js, table-module.js
   // (applySavedColumnVisibility после перерисовки) и dashboard-stats.js.
   window.loadSettings               = loadSettings;
+  window.resolveHiddenCardKeys      = resolveHiddenCardKeys;
   window.saveSettings               = saveSettings;
   window.toggleColumnVisibility     = toggleColumnVisibility;
   window.applySavedColumnVisibility = applySavedColumnVisibility;
   window.getHiddenColumns           = getHiddenColumns;
+  window.setCardVisible             = setCardVisible;
   window.toggleCardVisibility       = toggleCardVisibility;
 })();

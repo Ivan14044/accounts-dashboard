@@ -113,6 +113,26 @@ try {
     }
     
     $service = new AccountsService($tableName);
+    $light = isset($_GET['light']) && ($_GET['light'] === '1' || $_GET['light'] === 'true');
+    // Только счётчики, без строк таблицы. Обновление после действия идёт в два
+    // запроса: сначала light (строки + число найденного, ~0,3 с на рабочей
+    // панели), потом этот (карточки статусов). Пересчёт статистики после своей
+    // правки занимает там 1,1–1,3 с, и раньше таблица ждала его под
+    // «Загрузка данных…». См. assets/js/modules/dashboard-refresh.js.
+    $statsOnly = !$light && isset($_GET['stats_only']) && $_GET['stats_only'] === '1';
+
+    // Панели во второй фазе нужны только общие числа. Число найденных
+    // строк уже пришло в light. Обычный stats_only сохраняет полный ответ.
+    if ($statsOnly && ($_GET['counts_only'] ?? '') === '1') {
+        $counts = $service->getStatusTotals();
+        ResponseHeaders::setJsonHeaders();
+        json_success([
+            'statsOnly' => true,
+            'totals' => ['all' => $counts['total']],
+            'byStatus' => (object)$counts['byStatus'],
+        ]);
+    }
+
     $filter = $service->createFilterFromRequest($_GET);
     $paginationParams = RequestHandler::getPaginationParams();
     $page = $paginationParams['page'];
@@ -121,14 +141,6 @@ try {
     $sortParams = RequestHandler::getSortParams($meta['all']);
     $sort = $sortParams['sort'];
     $dir = $sortParams['dir'];
-
-    $light = isset($_GET['light']) && ($_GET['light'] === '1' || $_GET['light'] === 'true');
-    // Только счётчики, без строк таблицы. Обновление после действия идёт в два
-    // запроса: сначала light (строки + число найденного, ~0,3 с на рабочей
-    // панели), потом этот (карточки статусов). Пересчёт статистики после своей
-    // правки занимает там 1,1–1,3 с, и раньше таблица ждала его под
-    // «Загрузка данных…». См. assets/js/modules/dashboard-refresh.js.
-    $statsOnly = !$light && isset($_GET['stats_only']) && $_GET['stats_only'] === '1';
 
     if ($light) {
         $filteredTotal = $service->getAccountsCount($filter);
