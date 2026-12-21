@@ -23,6 +23,21 @@
    */
   let refreshController = null;
   let loadingTimer = null;
+  let statsFreshUntil = 0;
+  // Только память этой вкладки. До подтверждения сервера старая выдача
+  // не показывается. Храним исходный JSON, т.к. редактор меняет объекты строк.
+  const recentPages = new Map();
+  const pageLifetime = 60000;
+  function rememberPage(url, tag, text) {
+    recentPages.delete(url);
+    if (!tag || !text || text.length > 512 * 1024) return;
+    if (recentPages.size >= 6) recentPages.delete(recentPages.keys().next().value);
+    // При сжатии прокси может ослабить ETag, сохранив тот же отпечаток.
+    recentPages.set(url, { tag: tag.replace(/^W\//, ''), text, expires: Date.now() + pageLifetime });
+  }
+  if (typeof window.addEventListener === 'function') {
+    window.addEventListener('pagehide', () => recentPages.clear());
+  }
   /**
    * Контроллер ЖИВОГО запроса счётчиков (второй фазы) или null.
    *
@@ -147,16 +162,23 @@
     setTableLoadingState(true);
 
     try {
+      const headers = { 'X-Requested-With': 'XMLHttpRequest' };
+      const saved = recentPages.get(url);
+      if (saved && saved.expires > Date.now()) headers['If-None-Match'] = saved.tag;
       const res = await fetch(url, {
         credentials: 'same-origin',
         signal,
         cache: 'no-store',
-        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        headers
       });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const data = await res.json();
+      const same = res.status === 304 && !!headers['If-None-Match'];
+      if (!res.ok && !same) throw new Error('HTTP ' + res.status);
+      const tag = same ? saved.tag : res.headers && res.headers.get('ETag');
+      const text = same ? saved.text : (tag ? await res.text() : null);
+      const data = text ? JSON.parse(text) : await res.json();
       if (signal.aborted || refreshController !== myController) return;
       if (!data.success) throw new Error(data.error || 'Не удалось обновить данные');
+      if (!same) rememberPage(url, tag, text);
       if (typeof performance !== 'undefined' && performance.mark) {
         performance.mark('refresh-data-received');
       }
@@ -333,7 +355,11 @@
       }
       applyDataToDom();
       applied = true;
-      if (!isLight) loadStats(params);
+      // Сводка общая для всех фильтров этой таблицы. Навигация её не
+      // меняет, а после записи или ручного обновления читаем сразу.
+      if (!isLight && (!(options && options.navigation) || Date.now() >= statsFreshUntil)) {
+        loadStats(params);
+      }
 
     } catch (error) {
       if (error.name === 'AbortError' || (error.message && error.message.includes && error.message.includes('aborted'))) {
@@ -476,6 +502,7 @@
    */
   function loadStats(baseParams) {
     cancelStats();
+    statsFreshUntil = 0;
     const ctrl = new AbortController();
     statsController = ctrl;
     const statsParams = new URLSearchParams(baseParams);
@@ -499,6 +526,7 @@
         if (statsController !== ctrl) return;
         if (!data || !data.success) throw new Error((data && data.error) || 'Не удалось обновить счётчики');
         applyStatsToDom(data);
+        statsFreshUntil = Date.now() + 10000;
       })
       .catch(err => {
         if (statsController !== ctrl || (err && err.name === 'AbortError')) return;

@@ -28,6 +28,23 @@ $LONG_FIELDS  = isset($LONG_FIELDS)  && is_array($LONG_FIELDS)  ? $LONG_FIELDS  
 $NUMERIC_COLS = isset($NUMERIC_COLS) && is_array($NUMERIC_COLS) ? $NUMERIC_COLS : [];
 $CLIP_LEN     = isset($CLIP_LEN)     ? (int)$CLIP_LEN     : 80;
 $TOKEN_CLIP   = isset($TOKEN_CLIP)   ? (int)$TOKEN_CLIP   : 20;
+
+// Видимость колонок известна только в браузере. В обычных ячейках
+// передаём только текст. Обёртки редактора получат оставшиеся после
+// скрытия колонок (columns-cards-settings.js). Пустота помечена явно:
+// «—» может быть и настоящим значением. Для ссылок, паролей, статусов
+// и длинных значений сохраняем специальную разметку.
+$emptyCells = [];
+$plainCellStarts = [];
+foreach ($ALL_COLUMNS as $key => $_title) {
+    if (in_array($key, ['id', 'password', 'email_password', 'actions', 'status'], true)) continue;
+    $cellStart = '<td class="ac-cell" data-col="' . e($key) . '"'
+        . (in_array($key, $NUMERIC_COLS, true) ? ' data-field-type="numeric"' : '');
+    $emptyCells[$key] = $cellStart . ' data-plain="empty">—</td>';
+    if (!in_array($key, ['login', 'email', 'token', 'bundle', 'social_url'], true)) {
+        $plainCellStarts[$key] = $cellStart . ' data-plain>';
+    }
+}
 ?>
 <tbody id="accountsTableBody">
 <?php if (!$rows): ?>
@@ -45,7 +62,18 @@ $TOKEN_CLIP   = isset($TOKEN_CLIP)   ? (int)$TOKEN_CLIP   : 20;
                  title="ID записи: <?= (int)$r['id'] ?>">
         </div>
       </td>
-      <?php foreach ($ALL_COLUMNS as $k => $title): $v = $r[$k]; $isLong = is_string($v) && (strlen($v) > $CLIP_LEN || in_array($k, $LONG_FIELDS, true)); ?>
+      <?php foreach ($ALL_COLUMNS as $k => $title):
+        $v = $r[$k];
+        if (($v === null || $v === '') && isset($emptyCells[$k])) {
+            echo $emptyCells[$k];
+            continue;
+        }
+        $isLong = is_string($v) && (strlen($v) > $CLIP_LEN || in_array($k, $LONG_FIELDS, true));
+        if (!$isLong && isset($plainCellStarts[$k])) {
+            echo $plainCellStarts[$k], e((string)$v), '</td>';
+            continue;
+        }
+      ?>
         <?php if ($k === 'id'): ?>
           <td class="ac-cell ac-cell--id" data-col="<?= e($k) ?>">
             <span class="fw-bold text-primary">#<?= (int)$v ?></span>
@@ -70,11 +98,7 @@ $TOKEN_CLIP   = isset($TOKEN_CLIP)   ? (int)$TOKEN_CLIP   : 20;
           $isNumeric     = isset($NUMERIC_COLS) && in_array($k, $NUMERIC_COLS, true);
           $fieldTypeAttr = $isNumeric ? ' data-field-type="numeric"' : '';
           ?>
-          <?php if (($v === null || $v === '') && $k !== 'password' && $k !== 'email_password' && $k !== 'id' && $k !== 'actions' && $k !== 'status'): ?>
-            <div class="editable-field-wrap" data-row-id="<?= (int)$r['id'] ?>" data-field="<?= e($k) ?>"<?= $fieldTypeAttr ?>>
-              <span class="text-muted field-value">—</span>
-            </div>
-          <?php elseif ($k === 'email'): ?>
+          <?php if ($k === 'email'): ?>
             <div class="editable-field-wrap" data-row-id="<?= (int)$r['id'] ?>" data-field="<?= e($k) ?>">
               <a href="mailto:<?= e($v) ?>" class="text-decoration-none field-value">
                 <?= e($v) ?>

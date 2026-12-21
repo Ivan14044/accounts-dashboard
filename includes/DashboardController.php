@@ -181,16 +181,17 @@ class DashboardController {
             $dir = strtolower(get_param('dir', 'asc')) === 'desc' ? 'DESC' : 'ASC';
         }
         
-        // Получаем статистику
-        $stats = $this->service->getStatistics($filter);
-        $filteredTotal = $stats['filteredTotal'];
-
-        // Двухфазный поиск: если точный поиск (фаза 1) не дал результатов — откат на LIKE (фаза 2)
+        // В шаблоне нужны только общие группы и точный размер выдачи.
+        // В частности, не считаем Email + 2FA для невидимой карточки.
+        $stats = $this->service->getStatusTotals();
+        uksort($stats['byStatus'], 'strnatcasecmp');
+        $hasFilters = $filter->getConditionsCount() > 0;
+        $filteredTotal = $hasFilters ? $this->service->getDashboardCount($filter) : $stats['total'];
         if ($filteredTotal === 0 && $filter->canFallbackToLikeSearch()) {
             $filter->fallbackToLikeSearch();
-            $stats = $this->service->getStatistics($filter);
-            $filteredTotal = $stats['filteredTotal'];
+            $filteredTotal = $this->service->getDashboardCount($filter);
         }
+        $stats['filteredTotal'] = $filteredTotal;
 
         // Что сказать про режим поиска: считаем здесь, пока рядом известны и
         // факт отката, и итоговое число строк. Без плашки откат выглядел как
@@ -214,7 +215,7 @@ class DashboardController {
         $offset = ($page - 1) * $perPage;
         
         // Получаем данные таблицы
-        $rows = $this->service->getAccounts($filter, $sort, $dir, $perPage, $offset);
+        $rows = $hasFilters && $filteredTotal === 0 ? [] : $this->service->getDashboardRows($filter, $sort, $dir, $perPage, $offset);
         
         // Получаем все уникальные значения фильтров одним оптимизированным запросом
         $uniqueFilterValues = $this->service->getUniqueFilterValues();
@@ -285,7 +286,6 @@ class DashboardController {
         $totals = ['all' => $stats['total']];
         $recentAll = null;
         $byStatus = $stats['byStatus'];
-        $countEmailTwoFa = $stats['emailTwoFa'] ?? 0;
 
         // 7-day sparkline data for "Всего аккаунтов" stat-card
         try {
@@ -366,7 +366,6 @@ class DashboardController {
             'totals' => $totals,
             'recentAll' => $recentAll,
             'byStatus' => $byStatus,
-            'countEmailTwoFa' => $countEmailTwoFa,
             'dailyTotals' => $dailyTotals,
             'CLIP_LEN' => $CLIP_LEN,
             'TOKEN_CLIP' => $TOKEN_CLIP,
