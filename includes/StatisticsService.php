@@ -86,6 +86,71 @@ class StatisticsService {
         });
     }
 
+    /**
+     * Только число найденных строк панели. Выгрузка, массовые операции,
+     * избранное, точный поиск и сами строки всегда читаются из БД напрямую.
+     *
+     * Учитываем изменения в пределах одной секунды, включая внешние записи.
+     * Старые строки с автоматическим updated_at при изменении переходят в
+     * свежую часть. Её считаем каждый раз. Для старой сверяем число строк
+     * (включая корзину) и сумму их id по индексу updated_at. При изменении
+     * состава заново считаем весь фильтр. Не используем округлённый MAX.
+     */
+    public function getDashboardCount(FilterBuilder $filter): int {
+        $where = $filter->getWhereClause(false);
+        $params = $filter->getParams();
+        $ts = $this->metadata->getColumn('updated_at');
+        $id = $this->metadata->getColumn('id');
+        if (!Config::FEATURE_STATS_CACHING || Config::STATS_FILE_CACHE_TTL <= 0
+            || $filter->getConditionsCount() !== 1 || strpos($where, ' LIKE ') === false
+            || stripos($where, 'SELECT ') !== false || self::viewerJustWrote()
+            || !preg_match('/^(timestamp|datetime)\b/i', $ts['type'] ?? '') || empty($ts['key'])
+            || stripos($ts['extra'] ?? '', 'on update current_timestamp') === false
+            || ($id['key'] ?? '') !== 'PRI' || strpos($id['type'] ?? '', 'int') === false) {
+            return $this->db->getCount($this->table, FilterBuilder::whereBody($where), $params);
+        }
+
+        $conn = $this->db->getConnection();
+        $config = $_SESSION['db_config'] ?? [];
+        $key = hash('sha256', serialize([
+            $conn->host_info, $config['host'] ?? '', $config['port'] ?? '', $config['user'] ?? '',
+            Database::nameOf($conn), $conn->character_set_name(), $this->table, $where, $params
+        ]));
+        $table = "`{$this->table}`";
+        $saved = StatsCache::readCount($key);
+        if (isset($saved['cutoff'], $saved['n'], $saved['ids'], $saved['hits'])
+            && is_string($saved['cutoff']) && preg_match('/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/D', $saved['cutoff'])
+            && is_int($saved['n']) && is_string($saved['ids']) && is_int($saved['hits']) && $saved['hits'] >= 0
+            && $saved['hits'] <= $saved['n']) {
+            // Оба подзапроса в одном снимке InnoDB. Даже при смене статуса
+            // между запросами одна и та же строка не учитывается дважды.
+            // На старых базах встречается NULL. Такие строки всегда проверяем.
+            $recent = ($ts['null'] ?? '') === 'NO' ? 'updated_at >= ?' : '(updated_at >= ? OR updated_at IS NULL)';
+            $sql = "SELECT COUNT(*) AS n, COALESCE(SUM(id),0) AS ids,
+                        (SELECT COUNT(*) FROM $table $where AND $recent) AS recent
+                    FROM $table WHERE updated_at < ?";
+            $check = $this->db->prepare($sql, array_merge($params, [$saved['cutoff'], $saved['cutoff']]))[0];
+            if ((int)$check['n'] === $saved['n'] && (string)$check['ids'] === $saved['ids']) {
+                return $saved['hits'] + (int)$check['recent'];
+            }
+        }
+
+        // NOW() постоянен в пределах запроса. Граница по часам самой БД,
+        // с запасом относительно TTL, чтобы недавние записи всегда были живыми.
+        $cutoff = 'NOW() - INTERVAL 2 MINUTE';
+        $sql = "SELECT matched.total, matched.hits, $cutoff AS cutoff, historical.n, historical.ids
+                FROM (SELECT COUNT(*) AS total, COUNT(CASE WHEN updated_at < $cutoff THEN 1 END) AS hits
+                      FROM $table $where) AS matched
+                CROSS JOIN (SELECT COUNT(*) AS n, COALESCE(SUM(id),0) AS ids
+                            FROM $table WHERE updated_at < $cutoff) AS historical";
+        $row = $this->db->prepare($sql, $params)[0];
+        StatsCache::writeCount($key, [
+            'cutoff' => $row['cutoff'], 'n' => (int)$row['n'],
+            'ids' => (string)$row['ids'], 'hits' => (int)$row['hits']
+        ]);
+        return (int)$row['total'];
+    }
+
     private function queryStatusTotals(): array {
         $where = $this->metadata->columnExists('deleted_at') ? 'WHERE deleted_at IS NULL' : '';
         if (!$this->metadata->columnExists('status')) {

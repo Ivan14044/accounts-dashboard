@@ -56,7 +56,7 @@
           isChecked = visibleColumns.includes(colName) || newCols.includes(colName);
         }
         cb.checked = isChecked;
-        toggleColumnVisibility(colName, isChecked);
+        if (isChecked) askedColumns.delete(colName);
       });
       // Сохраняем актуально известный список колонок
       localStorage.setItem(LS_KEY_KNOWN_COLS, JSON.stringify(ALL_COL_KEYS));
@@ -88,6 +88,28 @@
     } catch (e) {
       logger.error('Error loading settings:', e);
     }
+
+    // Сначала убираем скрытые колонки. При недоступном localStorage
+    // оставляем исходные галочки, но редакторы всё равно должны работать.
+    applySavedColumnVisibility();
+  }
+
+  // Только первая загрузка. Строки после AJAX уже содержат редакторы.
+  function preparePlainCell(cell, empty) {
+    const wrap = document.createElement('div');
+    wrap.className = 'editable-field-wrap';
+    wrap.dataset.rowId = cell.parentElement.dataset.id;
+    wrap.dataset.field = cell.dataset.col;
+    if (cell.dataset.fieldType === 'numeric') {
+      wrap.dataset.fieldType = 'numeric';
+      delete cell.dataset.fieldType;
+    }
+    const value = document.createElement('span');
+    value.className = empty ? 'text-muted field-value' : 'field-value';
+    value.textContent = cell.textContent;
+    wrap.appendChild(value);
+    cell.replaceChildren(wrap);
+    delete cell.dataset.plain;
   }
 
   function saveSettings() {
@@ -172,10 +194,17 @@
       const seen = present ? null : new Set();
       const cells = row.cells;
       for (let c = cells.length - 1; c >= 0; c--) {
-        const col = cells[c].getAttribute('data-col');
+        const cell = cells[c];
+        const col = cell.getAttribute('data-col');
         if (!col) continue; // галочка, избранное, «Открыть»
-        if (hidden.has(col)) cells[c].remove();
-        else if (seen) seen.add(col);
+        if (hidden.has(col)) {
+          cell.remove();
+          continue;
+        }
+        // Виртуализация подставляет остальные исходные строки при прокрутке.
+        const plain = cell.getAttribute('data-plain');
+        if (plain !== null) preparePlainCell(cell, plain === 'empty');
+        if (seen) seen.add(col);
       }
       if (seen) present = seen;
     }
@@ -218,7 +247,7 @@
 
   /**
    * Показать/спрятать колонку. Состояние берётся из галочек окна настроек,
-   * аргументы — ради старых вызовов (dashboard-init.js, loadSettings).
+   * аргументы — ради старых вызовов (dashboard-init.js).
    * Работа откладывается до конца текущего события: «Выбрать все» шлёт по
    * событию на колонку, а пройтись по таблице и перерисовать строки надо
    * один раз.

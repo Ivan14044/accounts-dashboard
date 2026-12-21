@@ -9,6 +9,15 @@
  */
 trait AccountsServiceQueryTrait {
     /**
+     * Данные для отрисовки таблицы. Для JSON после выборки остаётся
+     * вызвать RefreshRowsClipper::clip(), который добавит список _clipped.
+     * Экспорт и массовые действия продолжают получать полные записи.
+     */
+    public function getDashboardRows(FilterBuilder $filter, string $sort, string $dir, int $limit, int $offset): array {
+        return $this->repository->getDashboardRows($filter, $this->buildOrderBy($sort, $dir), $limit, $offset);
+    }
+
+    /**
      * Получение списка аккаунтов с фильтрами и пагинацией
      * Делегирует работу в AccountsRepository
      *
