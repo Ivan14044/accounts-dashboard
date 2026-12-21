@@ -94,7 +94,7 @@ class StatisticsService {
      * Старые строки с автоматическим updated_at при изменении переходят в
      * свежую часть. Её считаем каждый раз. Для старой сверяем число строк
      * (включая корзину) и сумму их id по индексу updated_at. При изменении
-     * состава заново считаем весь фильтр. Не используем округлённый MAX.
+     * состава пересчитываем только изменившиеся диапазоны.
      */
     public function getDashboardCount(FilterBuilder $filter): int {
         // Обе фазы работают с одним фильтром. Когда точных совпадений нет,
@@ -108,16 +108,56 @@ class StatisticsService {
         return $count;
     }
 
-    /** Проверяем сохранённый агрегат до использования его границы и чисел в запросе. */
+    /** В файле только числовые агрегаты по диапазонам, без значений полей. */
     private function savedCount(string $key): ?array {
         $saved = StatsCache::readCount($key);
-        if (isset($saved['cutoff'], $saved['n'], $saved['ids'], $saved['hits'])
-            && is_string($saved['cutoff']) && preg_match('/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/D', $saved['cutoff'])
-            && is_int($saved['n']) && is_string($saved['ids']) && is_int($saved['hits'])
-            && $saved['hits'] >= 0 && $saved['hits'] <= $saved['n']) {
-            return $saved;
+        if (!isset($saved['cutoff'], $saved['groups'], $saved['hits'])
+            || !is_string($saved['cutoff']) || !preg_match('/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/D', $saved['cutoff'])
+            || !is_array($saved['groups']) || !is_array($saved['hits'])) return null;
+        foreach ($saved['hits'] as $block => $count) {
+            if (!is_int($count) || $count < 0 || $count > ($saved['groups'][$block][0] ?? -1)) return null;
         }
-        return null;
+        return $saved;
+    }
+
+    /**
+     * Вычисляем только изменившиеся диапазоны по первичному ключу.
+     * Сверяем состав повторно внутри того же SELECT, что и результаты.
+     * Если строки успели измениться ещё раз, не смешиваем разные снимки.
+     */
+    private function repairGroups(array $current, array $old, string $cutoff, FilterBuilder $filter, ?FilterBuilder $like): ?array {
+        $ranges = [];
+        $ids = [];
+        foreach ($current as $block => $stamp) {
+            if (($old[$block] ?? null) === $stamp) continue;
+            if ($block < 0 || $block > (PHP_INT_MAX >> 9) || count($ranges) >= 32) return null;
+            $ranges[] = 'id BETWEEN ? AND ?';
+            $ids[] = $block << 9;
+            $ids[] = ($block << 9) + 511;
+        }
+        if (!$ranges) return [];
+        $params = $filter->getParams();
+        $condition = FilterBuilder::whereBody($filter->getWhereClause(false));
+        $extra = '';
+        if ($like) {
+            $conditionLike = FilterBuilder::whereBody($like->getWhereClause(false));
+            $extra = ", COUNT(CASE WHEN $conditionLike THEN 1 END) AS matchesLike";
+            $params = array_merge($params, $like->getParams());
+        }
+        $sql = "SELECT id >> 9 AS part, COUNT(*) AS n, SUM(id) AS ids,
+                       COUNT(CASE WHEN $condition THEN 1 END) AS hits $extra
+                FROM `{$this->table}` FORCE INDEX (PRIMARY)
+                WHERE updated_at < ? AND (" . implode(' OR ', $ranges) . ")
+                GROUP BY part";
+        $rows = $this->db->prepare($sql, array_merge($params, [$cutoff], $ids));
+        if (count($rows) !== count($ranges)) return null;
+        $repaired = [];
+        foreach ($rows as $row) {
+            $part = (int)$row['part'];
+            if (($current[$part] ?? null) !== [(int)$row['n'], (string)$row['ids']]) return null;
+            $repaired[$part] = $row;
+        }
+        return $repaired;
     }
 
     private function countDashboardPhase(FilterBuilder $filter, ?string &$boundary): int {
@@ -154,58 +194,76 @@ class StatisticsService {
         $key = $keyFor($filter);
         $table = "`{$this->table}`";
         $saved = $this->savedCount($key);
-        if ($saved) {
-            // Оба подзапроса в одном снимке InnoDB. Даже при смене статуса
-            // между запросами одна и та же строка не учитывается дважды.
-            // На старых базах встречается NULL. Такие строки всегда проверяем.
-            $recent = ($ts['null'] ?? '') === 'NO' ? 'updated_at >= ?' : '(updated_at >= ? OR updated_at IS NULL)';
-            $args = array_merge($params, [$saved['cutoff']]);
-            $extra = '';
-            // Если граница и состав старых записей совпадают, достаточно
-            // одного прохода индекса для обеих фаз, включая проверку нового ID.
-            if ($firstPhase && !$saved['hits']) {
-                $like = clone $filter;
-                $like->fallbackToLikeSearch();
-                $other = $this->savedCount($keyFor($like));
-                if ($other && $other['cutoff'] === $saved['cutoff'] &&
-                    $other['n'] === $saved['n'] && $other['ids'] === $saved['ids']) {
-                    $extra = ", (SELECT COUNT(*) FROM $table " . $like->getWhereClause(false)
-                        . " AND $recent) AS recentLike";
-                    $args = array_merge($args, $like->getParams(), [$saved['cutoff']]);
-                }
-            }
-            $sql = "SELECT COUNT(*) AS n, COALESCE(SUM(id),0) AS ids,
-                        (SELECT COUNT(*) FROM $table $where AND $recent) AS recent $extra
-                    FROM $table WHERE updated_at < ?";
-            $args[] = $saved['cutoff'];
-            $check = $this->db->prepare($sql, $args)[0];
-            if ((int)$check['n'] === $saved['n'] && (string)$check['ids'] === $saved['ids']) {
-                $boundary = $saved['cutoff'];
-                $hits = $saved['hits'] + (int)$check['recent'];
-                if ($hits === 0 && isset($check['recentLike'])) {
-                    $filter->fallbackToLikeSearch();
-                    return $other['hits'] + (int)$check['recentLike'];
-                }
-                return $hits;
+        $like = null;
+        $other = null;
+        if ($firstPhase && $saved && !$saved['hits']) {
+            $candidate = clone $filter;
+            $candidate->fallbackToLikeSearch();
+            $other = $this->savedCount($keyFor($candidate));
+            if ($other && $other['cutoff'] === $saved['cutoff'] && $other['groups'] === $saved['groups']) {
+                $like = $candidate;
             }
         }
 
-        // Общая граница по часам БД. Второй запрос сверяет состав
-        // самостоятельно: запись между фазами не должна потеряться.
-        $cutoff = $boundary ? '?' : 'NOW() - INTERVAL 10 MINUTE';
-        $sql = "SELECT matched.total, matched.hits, $cutoff AS cutoff, historical.n, historical.ids
-                FROM (SELECT COUNT(*) AS total, COUNT(CASE WHEN updated_at < $cutoff THEN 1 END) AS hits
-                      FROM $table $where) AS matched
-                CROSS JOIN (SELECT COUNT(*) AS n, COALESCE(SUM(id),0) AS ids
-                            FROM $table WHERE updated_at < $cutoff) AS historical";
-        $args = $boundary ? array_merge([$boundary, $boundary], $params, [$boundary]) : $params;
-        $row = $this->db->prepare($sql, $args)[0];
-        $boundary = $row['cutoff'];
-        StatsCache::writeCount($key, [
-            'cutoff' => $row['cutoff'], 'n' => (int)$row['n'],
-            'ids' => (string)$row['ids'], 'hits' => (int)$row['hits']
-        ]);
-        return (int)$row['total'];
+        // Диапазоны по 512 id. В InnoDB индекс updated_at содержит и id.
+        // При повторе читаем только индекс и свежие строки. Крупные разреженные
+        // таблицы не должны создавать в PHP или на диске огромные карты.
+        $stamp = $saved['cutoff'] ?? $boundary;
+        $cutoff = $stamp ? '?' : 'NOW() - INTERVAL 10 MINUTE';
+        $recent = ($ts['null'] ?? '') === 'NO' ? "updated_at >= $cutoff" : "(updated_at >= $cutoff OR updated_at IS NULL)";
+        $sql = "(SELECT 0 AS kind, id >> 9 AS part, COUNT(*) AS n, SUM(id) AS ids, NULL AS boundary
+                 FROM $table WHERE updated_at < $cutoff GROUP BY part LIMIT 1025)
+                UNION ALL
+                (SELECT 1, 0, COUNT(*) AS recent, 0, $cutoff FROM $table $where AND $recent)";
+        $args = $stamp ? array_merge([$stamp, $stamp], $params, [$stamp]) : $params;
+        if (!$saved) {
+            $sql .= " UNION ALL (SELECT 2, id >> 9 AS part, COUNT(*), 0, NULL
+                        FROM $table $where AND updated_at < $cutoff GROUP BY part LIMIT 1025)";
+            $args = array_merge($args, $params, $stamp ? [$stamp] : []);
+        } elseif ($like) {
+            $sql .= " UNION ALL (SELECT 3, 0, COUNT(*), 0, NULL FROM $table "
+                  . $like->getWhereClause(false) . " AND $recent)";
+            $args = array_merge($args, $like->getParams(), [$stamp]);
+        }
+        $counts = $this->db->prepare($sql, $args);
+        $groups = $hits = [];
+        $recentHits = $recentLike = 0;
+        foreach ($counts as $row) {
+            $part = (int)$row['part'];
+            $n = (int)$row['n'];
+            switch ((int)$row['kind']) {
+                case 0: $groups[$part] = [$n, (string)$row['ids']]; break;
+                case 1: $recentHits = $n; $boundary = $row['boundary']; break;
+                case 2: $hits[$part] = $n; break;
+                case 3: $recentLike = $n; break;
+            }
+        }
+        if (count($groups) > 1024 || count($hits) > 1024) {
+            return $this->db->getCount($this->table, FilterBuilder::whereBody($where), $params);
+        }
+        ksort($groups);
+        if (!$saved) {
+            StatsCache::writeCount($key, ['cutoff' => $boundary, 'groups' => $groups, 'hits' => $hits]);
+            return array_sum($hits) + $recentHits;
+        }
+
+        $changes = $this->repairGroups($groups, $saved['groups'], $boundary, $filter, $like);
+        if ($changes === null) {
+            return $this->db->getCount($this->table, FilterBuilder::whereBody($where), $params);
+        }
+        // Пустые после удаления диапазоны отсутствуют в новой карте.
+        $hits = array_intersect_key($saved['hits'], $groups);
+        $likeHits = $like ? array_intersect_key($other['hits'], $groups) : [];
+        foreach ($changes as $part => $row) {
+            $hits[$part] = (int)$row['hits'];
+            if ($like) $likeHits[$part] = (int)$row['matchesLike'];
+        }
+        $total = array_sum($hits) + $recentHits;
+        if (!$total && $like) {
+            $filter->fallbackToLikeSearch();
+            return array_sum($likeHits) + $recentLike;
+        }
+        return $total;
     }
 
     private function queryStatusTotals(): array {
