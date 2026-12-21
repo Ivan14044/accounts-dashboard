@@ -57,11 +57,21 @@ class ResponseHeaders {
 
         header("ETag: \"$etag\"");
 
-        // Проверяем If-None-Match для 304 ответа
-        if (isset($_SERVER['HTTP_IF_NONE_MATCH']) && $_SERVER['HTTP_IF_NONE_MATCH'] === "\"$etag\"") {
+        if (self::matchesETag($etag, $_SERVER['HTTP_IF_NONE_MATCH'] ?? '')) {
             http_response_code(304);
             exit;
         }
+    }
+
+    /**
+     * При сжатии хостинг добавляет -gzip внутри кавычек. Принимаем только
+     * ровно тот же отпечаток или его вариант от сжимающего прокси.
+     */
+    public static function matchesETag(string $etag, string $received): bool {
+        if (strncmp($received, 'W/', 2) === 0) {
+            $received = substr($received, 2);
+        }
+        return $received === '"' . $etag . '"' || $received === '"' . $etag . '-gzip"';
     }
 
     /**
