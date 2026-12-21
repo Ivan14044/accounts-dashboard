@@ -33,6 +33,17 @@ class RefreshRowsClipper
     const KEEP_FULL = ['id', 'login', 'email', 'password', 'email_password', 'social_url', 'status'];
 
     /**
+     * Строки из SQL используются и в JSON, и при первой отрисовке.
+     * Для ссылки на связку rows.php нужен полный номер даже при длине > 200.
+     * Не трогаем двоичные поля, где LEFT считает байты и может разрезать UTF-8.
+     */
+    public static function canProjectText(string $field, string $type): bool
+    {
+        return $field !== 'bundle' && !in_array($field, self::KEEP_FULL, true)
+            && preg_match('/^(?:tiny|medium|long)?text$/i', $type) === 1;
+    }
+
+    /**
      * @param array $rows строки из AccountsService::getAccounts()
      * @return array те же строки; у строки с обрезанными полями — ключ
      *               `_clipped` со списком имён этих полей

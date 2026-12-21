@@ -58,6 +58,26 @@ class StatsCache
     }
 
     /**
+     * Для произвольного поискового ввода ограничиваем число файлов 256 слотами.
+     * Совпадение слота без совпадения ключа — промах. В файле только отпечаток
+     * и числовые агрегаты, без запроса, полей или идентификаторов аккаунтов.
+     */
+    public static function readCount(string $digest): ?array
+    {
+        $entry = self::read(self::pathFor('count_' . substr($digest, 0, 2)));
+        if (!is_array($entry) || ($entry['key'] ?? null) !== $digest) {
+            return null;
+        }
+        return $entry;
+    }
+
+    public static function writeCount(string $digest, array $counts): void
+    {
+        self::write(self::pathFor('count_' . substr($digest, 0, 2)),
+            ['key' => $digest] + $counts, Config::STATS_FILE_CACHE_TTL);
+    }
+
+    /**
      * Читает значение, если файл есть и не протух.
      *
      * @param string $file

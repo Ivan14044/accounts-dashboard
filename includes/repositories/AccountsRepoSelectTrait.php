@@ -8,7 +8,14 @@
  *
  * Подключается в {@see AccountsRepository} через `use`.
  */
+require_once __DIR__ . '/../RefreshRowsClipper.php';
+
 trait AccountsRepoSelectTrait {
+    /** Страница таблицы с короткими фрагментами тяжёлых текстовых колонок. */
+    public function getDashboardRows(FilterBuilder $filter, string $orderBy, int $limit, int $offset): array {
+        return $this->selectAccountsPage($filter, $orderBy, $limit, $offset, false, null, true);
+    }
+
     /**
      * Получение списка аккаунтов с фильтрами и пагинацией
      *
@@ -20,6 +27,10 @@ trait AccountsRepoSelectTrait {
      * @return array
      */
     public function getAccounts(FilterBuilder $filter, string $orderBy, int $limit, int $offset, bool $includeDeleted = false, ?array $columns = null): array {
+        return $this->selectAccountsPage($filter, $orderBy, $limit, $offset, $includeDeleted, $columns, false);
+    }
+
+    private function selectAccountsPage(FilterBuilder $filter, string $orderBy, int $limit, int $offset, bool $includeDeleted, ?array $columns, bool $preview): array {
         // $columns !== null — выбрать только эти колонки (+ id для INNER JOIN USING(id)).
         // Лёгкий экспорт: не тащим все колонки (вкл. тяжёлые cookies/full_cookies) на 1000 строк,
         // когда в файл идёт лишь часть. null = все колонки (прежнее поведение, дашборд/CSV).
@@ -30,12 +41,23 @@ trait AccountsRepoSelectTrait {
         }
 
         $validCols = [];
+        $originalColumns = [];
         foreach ($meta as $col) {
             if (!$this->metadata->columnExists($col)) {
                 Logger::warning("Column '$col' does not exist in table '{$this->table}', skipping");
                 continue;
             }
-            $validCols[] = '`' . $col . '`';
+            $name = '`' . str_replace('`', '``', $col) . '`';
+            if ($preview && RefreshRowsClipper::canProjectText($col, $this->metadata->getColumn($col)['type'] ?? '')) {
+                // Лишний символ отличает значение ровно в MAX_CHARS от
+                // усечённого. LEFT считает символы и сохраняет NULL.
+                $validCols[] = "LEFT($name, " . (RefreshRowsClipper::MAX_CHARS + 1) . ") AS $name";
+                // В ORDER BY псевдоним SELECT имеет приоритет над исходной
+                // колонкой. Сортируем по полному значению в обоих SELECT.
+                $originalColumns[$name] = "`{$this->table}`.$name";
+            } else {
+                $validCols[] = $name;
+            }
         }
 
         if (empty($validCols)) {
@@ -54,9 +76,10 @@ trait AccountsRepoSelectTrait {
         $params[] = (int)$limit;
         $params[] = (int)$offset;
 
+        $outerOrder = $originalColumns ? strtr($orderBy, $originalColumns) : $orderBy;
         $sql = "SELECT $selectCols FROM {$this->table} "
              . "INNER JOIN ($innerSql) AS _page USING(id) "
-             . "ORDER BY $orderBy";
+             . "ORDER BY $outerOrder";
 
         $cacheKey = null;
         if (Config::FEATURE_STATS_CACHING && $limit <= 100) {

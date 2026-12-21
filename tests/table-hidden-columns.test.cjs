@@ -90,14 +90,18 @@ test('перерисовка из последнего ответа: есть д
 
 function cell(col, row) {
   const c = {
-    col, style: {}, row,
-    getAttribute: (n) => (n === 'data-col' ? col : null),
+    col, style: {}, row, parentElement: row, dataset: { col },
+    getAttribute(n) {
+      if (n === 'data-plain') return this.dataset.plain ?? null;
+      return n === 'data-col' ? col : null;
+    },
+    replaceChildren(wrap) { this.wrap = wrap; },
     remove() { const i = row.cells.indexOf(c); if (i !== -1) row.cells.splice(i, 1); },
   };
   return c;
 }
 function row(id, cols) {
-  const r = { id, cells: [], hasAttribute: (n) => n === 'data-id' };
+  const r = { id, dataset: { id: String(id) }, cells: [], hasAttribute: (n) => n === 'data-id' };
   r.cells.push({ getAttribute: () => null, style: {}, remove() {} }); // галочка — без data-col
   for (const c of cols) r.cells.push(cell(c, r));
   return r;
@@ -114,6 +118,7 @@ function loadSettingsModule({ cols, hidden, rowsCols, redraw }) {
   const calls = { qsa: [], redraw: [], refresh: 0 };
   const document = {
     getElementById: (id) => (id === 'accountsTable' ? table : null),
+    createElement: tag => ({ tag, dataset: {}, appendChild(child) { this.child = child; } }),
     querySelectorAll(sel) {
       calls.qsa.push(sel);
       if (sel === '.column-toggle') return toggles;
@@ -143,6 +148,62 @@ function loadSettingsModule({ cols, hidden, rowsCols, redraw }) {
 }
 
 const COLS = ['id', 'login', 'email', 'cookies', 'status'];
+
+test('первый показ создаёт редакторы только для оставшихся ячеек и не меняет значения', () => {
+  const cols = ['score', 'note', 'hidden'];
+  const m = loadSettingsModule({ cols, hidden: ['hidden'], rowsCols: cols });
+  m.store.dashboard_known_columns = JSON.stringify(cols);
+  const [, number, note, hidden] = m.rows[0].cells;
+  Object.assign(number.dataset, { plain: '', fieldType: 'numeric' });
+  number.textContent = '0';
+  note.dataset.plain = '';
+  note.textContent = '<b>текст</b> & "кавычки"';
+  hidden.dataset.plain = 'empty';
+  const empty = m.rows[1].cells[1];
+  Object.assign(empty.dataset, { plain: 'empty', fieldType: 'numeric' });
+  empty.textContent = '—';
+  m.window.loadSettings();
+  assert.equal(hidden.wrap, undefined);
+  assert.equal(m.rows[0].cells.includes(hidden), false);
+  assert.equal(number.wrap.tag, 'div');
+  assert.equal(number.wrap.className, 'editable-field-wrap');
+  assert.deepEqual(number.wrap.dataset, { rowId: '1', field: 'score', fieldType: 'numeric' });
+  assert.equal(number.wrap.child.textContent, '0');
+  assert.equal(number.wrap.child.className, 'field-value');
+  assert.equal(number.wrap.child.tag, 'span');
+  assert.deepEqual(number.dataset, { col: 'score' });
+  assert.deepEqual(note.wrap.dataset, { rowId: '1', field: 'note' });
+  assert.equal(note.wrap.child.textContent, note.textContent);
+  assert.equal(empty.wrap.child.className, 'text-muted field-value');
+  assert.equal(empty.wrap.child.textContent, '—');
+  assert.deepEqual(empty.wrap.dataset, { rowId: '2', field: 'score', fieldType: 'numeric' });
+
+  // Следующее окно виртуализации добавило ещё одну серверную строку.
+  const oldEditor = number.wrap;
+  const extra = row(8, cols);
+  const dash = extra.cells[2];
+  dash.dataset.plain = '';
+  dash.textContent = '—';
+  m.rows.push(extra);
+  m.window.applySavedColumnVisibility();
+  assert.equal(number.wrap, oldEditor);
+  assert.equal(dash.wrap.child.className, 'field-value');
+  assert.equal(dash.wrap.child.textContent, '—');
+  assert.equal(dash.wrap.dataset.rowId, '8');
+  assert.equal(m.calls.refresh, 0);
+});
+
+test('повреждённые настройки колонок не мешают редактировать серверные ячейки', () => {
+  const cols = ['note'];
+  const m = loadSettingsModule({ cols, hidden: [], rowsCols: cols });
+  m.store.dashboard_visible_columns = '{';
+  const note = m.rows[0].cells[1];
+  note.dataset.plain = '';
+  note.textContent = 'текст';
+  m.window.loadSettings();
+  assert.equal(note.wrap.child.textContent, 'текст');
+  assert.deepEqual(note.wrap.dataset, { rowId: '1', field: 'note' });
+});
 
 test('строки, пришедшие с сервером целиком, чистятся от скрытых колонок за один проход', () => {
   const m = loadSettingsModule({ cols: COLS, hidden: ['cookies', 'status'], rowsCols: COLS });

@@ -17,6 +17,10 @@ trait AccountsServiceStatsTrait {
         return $this->statistics->getStatistics($filter);
     }
 
+    public function getDashboardCount(FilterBuilder $filter): int {
+        return $this->statistics->getDashboardCount($filter);
+    }
+
     public function getStatusTotals(): array {
         return $this->statistics->getStatusTotals();
     }

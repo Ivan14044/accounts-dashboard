@@ -106,12 +106,12 @@ class ColumnMetadata {
         
         // Безопасный запрос через INFORMATION_SCHEMA
         $sql = "SELECT 
-                    COLUMN_NAME as Field,
-                    COLUMN_TYPE as Type,
-                    IS_NULLABLE as Null,
-                    COLUMN_KEY as Key,
-                    COLUMN_DEFAULT as Default,
-                    EXTRA as Extra
+                    COLUMN_NAME as `Field`,
+                    COLUMN_TYPE as `Type`,
+                    IS_NULLABLE as `Null`,
+                    COLUMN_KEY as `Key`,
+                    COLUMN_DEFAULT as `Default`,
+                    EXTRA as `Extra`
                 FROM INFORMATION_SCHEMA.COLUMNS 
                 WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?
                 ORDER BY ORDINAL_POSITION";
