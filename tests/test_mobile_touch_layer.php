@@ -238,9 +238,9 @@ check('у каждого <input type="number"> есть inputmode', function () 
 
 echo "── 5. Карточка «Email + 2FA» не мелькает\n";
 
-check('серверная карточка custom:email_twofa рендерится с hidden', function () {
-    $ok = (bool) preg_match('~<div class="stat-card[^"]*" data-card="custom:email_twofa"[^>]*\bhidden\b~', src('templates/partials/dashboard/stats-cards.php'));
-    return array($ok, 'карточка видна до запуска custom-cards.js — снова будет прыжок при загрузке');
+check('несуществующая карточка custom:email_twofa не попадает в HTML', function () {
+    return array(strpos(src('templates/partials/dashboard/stats-cards.php'), 'custom:email_twofa') === false,
+        'лишняя карточка до загрузки пользовательских настроек');
 });
 check('custom-cards.js по-прежнему удаляет все custom:* при запуске (на этом держится hidden)', function () {
     return array(strpos(src('assets/js/modules/custom-cards.js'), "row.querySelectorAll('[data-card^=\"custom:\"]').forEach(n => n.remove());") !== false,

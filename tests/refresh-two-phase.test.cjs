@@ -45,7 +45,7 @@ function statusCard(status) {
 function setup(search) {
   const requests = [];
   const fetch = (url, opts) => new Promise((resolve, reject) => {
-    const req = { url, resolve, reject, signal: opts && opts.signal };
+    const req = { url, resolve, reject, headers: opts.headers, signal: opts && opts.signal };
     if (req.signal) req.signal.addEventListener('abort', () => {
       const e = new Error('aborted'); e.name = 'AbortError'; reject(e);
     });
@@ -73,7 +73,7 @@ function setup(search) {
     console: { debug() {}, error() {}, warn() {} },
   };
   vm.runInNewContext(fs.readFileSync('assets/js/modules/dashboard-refresh.js', 'utf8'), context);
-  return { refresh: window.refreshDashboardData, requests, elements, cards, total, counted };
+  return { refresh: window.refreshDashboardData, requests, elements, cards, total, counted, window };
 }
 
 const tick = () => new Promise(r => setTimeout(r, 0));
@@ -190,4 +190,56 @@ test('обрезанное сервером значение не выдаётс
   assert.equal(tm.getRowValue(7, 'full_cookies'), null, 'обрезок → null, CellValues пойдёт на сервер');
   assert.equal(tm.getRowValue(7, 'cookies'), 'short');
   assert.equal(tm.getRowValue(7, 'two_fa'), '');
+});
+
+test('повторная страница требует подтверждения сервера и не берёт локально отредактированный объект', async () => {
+  const t = setup('?page=1');
+  let rendered;
+  t.window.tableModule = { updateRows: data => { rendered = data; } };
+  const start = () => t.refresh({ light: true });
+  const reply = (value, etag) => ({
+    ok: true, status: 200, headers: { get: () => etag },
+    text: async () => JSON.stringify({ ...tableBody, success: true, rows: [{ id: 1, value }] })
+  });
+  let pending = start();
+  t.requests[0].resolve(reply('исходное', 'W/"v1"'));
+  await pending;
+  assert.equal(rendered.rows[0].value, 'исходное');
+  rendered.rows[0].value = 'локальное';
+  pending = start();
+  assert.equal(t.requests[1].headers['If-None-Match'], '"v1"');
+  assert.equal(rendered.rows[0].value, 'локальное');
+  t.requests[1].resolve({ status: 304, ok: false });
+  await pending;
+  assert.equal(rendered.rows[0].value, 'исходное');
+  pending = start();
+  t.requests[2].resolve(reply('изменено в другой вкладке', '"v2"'));
+  await pending;
+  assert.equal(rendered.rows[0].value, 'изменено в другой вкладке');
+  t.window.location.search = '?page=2';
+  pending = start();
+  assert.equal(t.requests[3].headers['If-None-Match'], undefined);
+  t.requests[3].resolve(reply('другое', '"page2"'));
+  await pending;
+  assert.equal(rendered.rows[0].value, 'другое');
+});
+
+test('после успешной сводки навигация не дублирует её, явное обновление всегда перечитывает', async () => {
+  const t = setup('?page=1');
+  const first = t.refresh({ navigation: true });
+  t.requests[0].resolve(json(tableBody));
+  await first;
+  t.requests[1].resolve(json(statsBody));
+  await tick(); await tick();
+  t.window.location.search = '?page=2';
+  const next = t.refresh({ navigation: true });
+  t.requests[2].resolve(json(tableBody));
+  await next;
+  assert.equal(t.requests.length, 3);
+  const manual = t.refresh();
+  t.requests[3].resolve(json(tableBody));
+  await manual;
+  assert.equal(t.requests.length, 5);
+  t.requests[4].resolve(json(statsBody));
+  await tick();
 });

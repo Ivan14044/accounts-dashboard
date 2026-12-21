@@ -938,7 +938,7 @@ document.addEventListener('DOMContentLoaded', function() {
         } else if (target.type === 'checkbox' && QUICK_FILTER_PARAMS.indexOf(target.name) !== -1) {
             var wrapper = target.closest('.toggle-switch-wrapper');
             if (wrapper) wrapper.classList.toggle('active', target.checked);
-            scheduleFilters(65);
+            scheduleFilters(16);
         } else if (target.tagName === 'SELECT' && target.name !== 'per_page') {
             applyFormFiltersWithoutReload(filtersForm);
         }
@@ -947,7 +947,7 @@ document.addEventListener('DOMContentLoaded', function() {
     filtersForm.addEventListener('input', function(e) {
         if (e.target.id === 'modernSearchInput') {
             if (e.isComposing) cancelPendingFilters();
-            else if (!e.target.value) scheduleFilters(40);
+            else if (!e.target.value) scheduleFilters(0);
             else scheduleFilters(e.inputType === 'insertText' ? 115 : 85);
         } else if (e.target.classList.contains('range-input-modern')) {
             scheduleFilters(180);

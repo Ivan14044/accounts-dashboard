@@ -142,8 +142,9 @@ try {
     $sort = $sortParams['sort'];
     $dir = $sortParams['dir'];
 
+    $countStart = microtime(true);
     if ($light) {
-        $filteredTotal = $service->getAccountsCount($filter);
+        $filteredTotal = $service->getDashboardCount($filter);
     } else {
         $stats = $service->getStatistics($filter);
         $filteredTotal = $stats['filteredTotal'];
@@ -153,13 +154,14 @@ try {
     if ($filteredTotal === 0 && $filter->canFallbackToLikeSearch()) {
         $filter->fallbackToLikeSearch();
         if ($light) {
-            $filteredTotal = $service->getAccountsCount($filter);
+            $filteredTotal = $service->getDashboardCount($filter);
         } else {
             $stats = $service->getStatistics($filter);
             $filteredTotal = $stats['filteredTotal'];
         }
     }
 
+    $countMs = (int)round(1000 * (microtime(true) - $countStart));
     if ($statsOnly) {
         ResponseHeaders::setJsonHeaders();
         json_success([
@@ -193,7 +195,11 @@ try {
     $offset = ($page - 1) * $perPage;
     // Длинные значения (full_cookies ~33 КБ на аккаунт) — только началом:
     // таблица показывает 80 знаков, полное значение браузер догружает сам.
-    $rows = RefreshRowsClipper::clip($service->getAccounts($filter, $sort, $dir, $perPage, $offset));
+    // Пустой поиск не должен повторять полный проход по текстовым полям.
+    $rowsStart = microtime(true);
+    $rows = $light && $filteredTotal === 0 ? []
+        : RefreshRowsClipper::clip($service->getDashboardRows($filter, $sort, $dir, $perPage, $offset));
+    $rowsMs = (int)round(1000 * (microtime(true) - $rowsStart));
 
     // Вычисляем окно кнопок (те же правила, что в DashboardController)
     $prev = max(1, $page - 1);
@@ -250,7 +256,15 @@ try {
     
     // Устанавливаем заголовки для JSON ответа
     ResponseHeaders::setJsonHeaders();
-    
+    // Для перехода назад или очистки фильтра выдача часто уже есть во
+    // вкладке. Проверяем весь свежий ответ, в том числе порядок и пагинацию.
+    // Не разрешаем хранить данные в HTTP-кэше.
+    if ($light && ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'XMLHttpRequest') {
+        // В Performance видны только длительности, без запроса и значений полей.
+        header("Server-Timing: count;dur=$countMs, rows;dur=$rowsMs");
+        ResponseHeaders::setETag(hash('sha256', serialize($response)));
+    }
+
     json_success($response);
     
 } catch (Throwable $e) {
