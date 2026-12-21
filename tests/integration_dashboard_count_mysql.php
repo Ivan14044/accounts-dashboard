@@ -4,9 +4,19 @@ if (!getenv('TEST_DB_HOST')) { exit("SKIP: TEST_DB_HOST\n"); }
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 class DashboardCountConnection extends mysqli {
     public $checks = 0;
+    public $repairs = 0;
+    public $beforeRepair = null;
     #[\ReturnTypeWillChange]
     public function prepare($query) {
-        if (strpos($query, ' AS recent') !== false) $this->checks++;
+        if (strpos($query, ' AS recent') !== false && strpos($query, 'SELECT 2, id >> 9') === false) $this->checks++;
+        if (strpos($query, 'FORCE INDEX (PRIMARY)') !== false) {
+            $this->repairs++;
+            if ($this->beforeRepair) {
+                $callback = $this->beforeRepair;
+                $this->beforeRepair = null;
+                $callback();
+            }
+        }
         return parent::prepare($query);
     }
 }
@@ -79,6 +89,24 @@ try {
     verifyCount($service, $q+['exact'=>'1'], 1);
     $mysqli->query("DELETE FROM $tbl WHERE id=2026");
     verifyCount($service, $q, 1, true);
+    $mysqli->query("INSERT INTO $tbl (id,login,cookies,updated_at) VALUES
+        (511,'f','7812',NOW()-INTERVAL 2 DAY), (512,'g','7812',NOW()-INTERVAL 2 DAY),
+        (513,'h',NULL,NOW()-INTERVAL 2 DAY), (12288,'j','7812',NOW()-INTERVAL 2 DAY)");
+    $other = ['q'=>'7812'];
+    verifyCount($service, $other, 3, true);
+    $mysqli->query("UPDATE $tbl SET cookies=NULL WHERE id=512");
+    $mysqli->query("DELETE FROM $tbl WHERE id=12288");
+    $before = $mysqli->repairs;
+    verifyCount($service, $other, 1, true);
+    if ($mysqli->repairs === $before) throw new RuntimeException('Нет пересчёта изменившейся группы');
+    // Изменение между снимком индекса и чтением группы вынуждает пересчёт.
+    $mysqli->beforeRepair = function () use ($mysqli, $tbl) {
+        $mysqli->query("UPDATE $tbl SET cookies='7812' WHERE id=513");
+    };
+    verifyCount($service, $other, 2, true);
+    if ($mysqli->beforeRepair) throw new RuntimeException('Не проверена конкурентная запись');
+    $mysqli->query("UPDATE $tbl SET login='7812' WHERE id=511");
+    verifyCount($service, $other, 1, false);
     echo "OK: счётчик после обновлений, удаления, восстановления и точного совпадения\n";
 } finally {
     $mysqli->query("DROP TABLE $tbl");
