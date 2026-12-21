@@ -258,3 +258,45 @@ test('после успешной сводки навигация не дубл�
   t.requests[4].resolve(json(statsBody));
   await tick();
 });
+
+test('быстрый возврат готовит строки до ответа, но подтверждение, доступ к действиям и счётчик ждут сервер', async () => {
+  const t = setup('?page=1');
+  const grid = t.elements.accountsTable = { inert: false, contains: () => false, querySelector: () => null, setAttribute() {} };
+  const total = t.elements.foundTotalTop = el();
+  const tm = t.window.tableModule = { updateRows(data) { this.lastData = data; } };
+  const start = () => t.refresh({ navigation: true, light: true });
+  const reply = id => ({ ok: true, status: 200, headers: { get: () => '"' + id + '"' },
+    text: async () => JSON.stringify({ ...tableBody, success: true, filteredTotal: id, rows: [{ id }], perPage: 50 }) });
+  const complete = [];
+  t.window.DashboardRefresh.onAfterRefresh(info => complete.push(info.applied));
+  let pending = start();
+  t.requests[0].resolve(reply(1)); await pending;
+  t.window.location.search = '?page=2';
+  pending = start();
+  t.requests[1].resolve(reply(2)); await pending;
+  t.window.location.search = '?page=1';
+  pending = start();
+  assert.equal(grid.inert, true);
+  assert.equal(tm.lastData.rows[0].id, 1);
+  assert.equal(total.textContent, '2');
+  assert.deepEqual(complete, [true, true]);
+  t.requests[2].resolve(reply(3)); await pending;
+  assert.equal(grid.inert, false);
+  assert.equal(tm.lastData.rows[0].id, 3);
+  assert.equal(total.textContent, '3');
+  t.window.location.search = '?page=2';
+  pending = start();
+  assert.equal(grid.inert, true);
+  t.requests[3].resolve({ status: 503, ok: false }); await pending;
+  assert.equal(grid.inert, false);
+  assert.equal(tm.lastData.rows[0].id, 3);
+  pending = start();
+  assert.equal(grid.inert, true);
+  const manual = t.refresh({ light: true });
+  await pending;
+  assert.equal(grid.inert, false);
+  assert.equal(tm.lastData.rows[0].id, 3);
+  t.requests[5].resolve(reply(4)); await manual;
+  assert.equal(tm.lastData.rows[0].id, 4);
+  assert.deepEqual(complete, [true,true,true,false,false,true]);
+});

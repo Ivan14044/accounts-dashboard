@@ -24,8 +24,8 @@
   let refreshController = null;
   let loadingTimer = null;
   let statsFreshUntil = 0;
-  // Только память этой вкладки. До подтверждения сервера старая выдача
-  // не показывается. Храним исходный JSON, т.к. редактор меняет объекты строк.
+  // Только память этой вкладки. Храним исходный JSON, т.к. редактор меняет
+  // объекты строк. Каждый переход проверяется сервером.
   const recentPages = new Map();
   const pageLifetime = 60000;
   function rememberPage(url, tag, text) {
@@ -33,10 +33,41 @@
     if (!tag || !text || text.length > 512 * 1024) return;
     if (recentPages.size >= 6) recentPages.delete(recentPages.keys().next().value);
     // При сжатии прокси может ослабить ETag, сохранив тот же отпечаток.
-    recentPages.set(url, { tag: tag.replace(/^W\//, ''), text, expires: Date.now() + pageLifetime });
+    recentPages.set(url, { tag: tag.replace(/^W\//, ''), text, expires: Date.now() + pageLifetime, verified: Date.now() });
   }
   if (typeof window.addEventListener === 'function') {
     window.addEventListener('pagehide', () => recentPages.clear());
+    window.addEventListener('blur', () => recentPages.clear());
+  }
+
+  // При быстром возврате строим недавно просмотренные строки параллельно
+  // запросу. До ответа они недоступны для действий. Пагинация, число
+  // найденных и событие завершения всегда ждут подтверждения сервера.
+  let preview = null;
+  function prepareRecentRows(saved) {
+    const tm = window.tableModule;
+    const table = getEl('accountsTable');
+    if (!tm || !tm.lastData || !table || !('inert' in table) || table.inert ||
+        document.hidden || Date.now() - saved.verified > 8000 ||
+        window.DashboardSelection?.getSelectedAllFiltered?.() ||
+        window.DashboardSelection?.getSelectedIds?.()?.size ||
+        table.querySelector('[data-editing="true"], .row-checkbox:checked') ||
+        table.contains(document.activeElement)) return;
+    const snapshot = JSON.parse(saved.text);
+    if (!snapshot.rows.length || snapshot.perPage > 100 || tm.lastData.perPage > 100) return;
+    preview = { tm, table, previous: tm.lastData };
+    table.inert = true;
+    tm.updateRows(snapshot);
+  }
+  function finishPreview(confirmed) {
+    if (!preview) return;
+    const { tm, table, previous } = preview;
+    preview = null;
+    try {
+      if (!confirmed) tm.updateRows(previous);
+    } finally {
+      table.inert = false;
+    }
   }
   /**
    * Контроллер ЖИВОГО запроса счётчиков (второй фазы) или null.
@@ -143,6 +174,7 @@
     if (refreshController) {
       try { refreshController.abort(); } catch(_) {}
     }
+    finishPreview(false);
     cancelStats();
     const isLight = !!(options && (options.light === true || options.light === 'true'));
     const params = new URLSearchParams(window.location.search);
@@ -165,14 +197,23 @@
 
     try {
       const headers = { 'X-Requested-With': 'XMLHttpRequest' };
+      // Ручное обновление или запись перечитывает таблицу. Старые страницы
+      // остаются годными только для условного запроса, без предпросмотра.
+      if (!(options && options.navigation)) {
+        recentPages.forEach(page => { page.verified = 0; });
+      }
       const saved = recentPages.get(url);
       if (saved && saved.expires > Date.now()) headers['If-None-Match'] = saved.tag;
-      const res = await fetch(url, {
+      const responsePending = fetch(url, {
         credentials: 'same-origin',
         signal,
         cache: 'no-store',
         headers
       });
+      if (saved && options && options.navigation && headers['If-None-Match']) {
+        try { prepareRecentRows(saved); } catch (_) { finishPreview(false); }
+      }
+      const res = await responsePending;
       const same = res.status === 304 && !!headers['If-None-Match'];
       if (!res.ok && !same) throw new Error('HTTP ' + res.status);
       const tag = same ? saved.tag : res.headers && res.headers.get('ETag');
@@ -180,7 +221,8 @@
       const data = text ? JSON.parse(text) : await res.json();
       if (signal.aborted || refreshController !== myController) return;
       if (!data.success) throw new Error(data.error || 'Не удалось обновить данные');
-      if (!same) rememberPage(url, tag, text);
+      if (same) saved.verified = Date.now();
+      else rememberPage(url, tag, text);
       if (typeof performance !== 'undefined' && performance.mark) {
         performance.mark('refresh-data-received');
       }
@@ -397,6 +439,7 @@
       // Освобождаем контроллер, только если он всё ещё наш: более поздний
       // refresh мог уже положить свой, и обнулять чужой живой запрос нельзя.
       if (refreshController === myController) {
+        finishPreview(applied);
         setTableLoadingState(false);
         const feedback = getEl('resultsFeedback');
         if (failed && feedback) {
