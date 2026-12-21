@@ -44,6 +44,20 @@ function e($value): string {
 }
 
 /**
+ * Ключ видимости один и тот же у карточки, её кнопки и флажка настроек.
+ * Раньше «Новые» и «Готовы» становились status:_, а «a-b» и «a_b» — status:a_b.
+ * Старые ключи без подчёркивания однозначны. У остальных сохраняем всё имя
+ * в base64url с префиксом, которого не могло быть в старом ключе.
+ */
+if (!function_exists('status_card_key')) {
+function status_card_key(string $name): string {
+    if ($name === '') return 'empty_status';
+    if (preg_match('/^[a-z0-9]+$/iD', $name)) return 'status:' . $name;
+    return 'status:~' . rtrim(strtr(base64_encode($name), '+/', '-_'), '=');
+}
+}
+
+/**
  * Счётчик для показа по-русски: 147137 → «147 137» (разряды — неразрывным
  * пробелом U+00A0, как toLocaleString('ru-RU') в браузере).
  *

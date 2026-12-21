@@ -73,7 +73,6 @@
       <h3 class="stat-title">Пустые статусы</h3>
     </div>
     <div class="stat-value" id="emptyStatusCount"><?= $emptyStatusCount > 0 ? format_count($emptyStatusCount) : '-' ?></div>
-    <?php if ($emptyStatusCount > 0): ?>
     <?php
       // Раньше кнопка «Управление» вела на empty_status_page.php, которой в
       // проекте нет (404). Теперь показывает эти аккаунты в таблице — тот же
@@ -90,7 +89,6 @@
         Показать
       </a>
     </div>
-    <?php endif; ?>
   </div>
 
   <!-- Email + 2FA -->
@@ -122,10 +120,12 @@
     if ($stName === '' || $stName === null) {
         continue;
     }
-    $safeKey = preg_replace('~[^a-z0-9_]+~i', '_', $stName);
+    $cardKey = status_card_key((string)$stName);
+    $legacyCardKey = 'status:' . preg_replace('~[^a-z0-9_]+~i', '_', $stName);
   ?>
-  <div class="stat-card fade-in" data-card="status:<?= e($safeKey) ?>" data-status="<?= e($stName) ?>">
-    <button type="button" class="stat-card-hide-btn" data-card="status:<?= e($safeKey) ?>" title="Скрыть карточку" aria-label="Скрыть карточку">
+  <div class="stat-card fade-in" data-card="<?= e($cardKey) ?>" data-status="<?= e($stName) ?>"
+       <?php if ($legacyCardKey !== $cardKey): ?>data-card-legacy="<?= e($legacyCardKey) ?>"<?php endif; ?>>
+    <button type="button" class="stat-card-hide-btn" data-card="<?= e($cardKey) ?>" title="Скрыть карточку" aria-label="Скрыть карточку">
       <i class="fas fa-eye-slash" aria-hidden="true"></i>
     </button>
     <div class="stat-header">

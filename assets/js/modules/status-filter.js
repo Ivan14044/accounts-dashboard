@@ -468,7 +468,8 @@
     if (!byStatus || typeof byStatus !== 'object') return;
     var els = document.querySelectorAll('.status-count');
     Array.prototype.forEach.call(els, function (el) {
-      el.textContent = formatCount(statusCountFor(byStatus, el.getAttribute('data-status')));
+      var count = formatCount(statusCountFor(byStatus, el.getAttribute('data-status')));
+      if (el.textContent !== count) el.textContent = count;
     });
   }
 

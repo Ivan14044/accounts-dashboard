@@ -279,6 +279,9 @@ body { -webkit-tap-highlight-color: transparent; }
     transition: transform .28s cubic-bezier(.2, .8, .2, 1);
   }
   .modal.show .modal-dialog { transform: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    .modal.fade.show .modal-dialog { transition-duration: .16s; }
+  }
 
   /* Экранная клавиатура: шторка поднимается над ней (--kb-h считает
      mobile-touch.js по visualViewport; без клавиатуры 0) */
@@ -332,8 +335,13 @@ body { -webkit-tap-highlight-color: transparent; }
   }
 }
 
-/* Телефон боком: высоты мало, поэтому шторка на всю высоту и без ручки */
+/* Боком окно занимает до всей высоты. Иначе Bootstrap добавляет к 100dvh
+   ещё 28px сверху, а на узком экране core-mobile задаёт 8px с !important. */
 @media (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  .modal .modal-dialog {
+    --bs-modal-margin: 0px;
+    margin-block: 0 !important;
+  }
   .modal .modal-content { max-height: 100vh; max-height: 100dvh; }
   .modal .modal-body { overflow-y: auto; }
 }
@@ -656,11 +664,22 @@ body { -webkit-tap-highlight-color: transparent; }
    многоточием и ничего не сообщало — прячем их, остаются логотип, тема
    и выход.
    ============================================================ */
-@media (max-width: 575.98px) {
+@media (max-width: 1199.98px) {
+  .navbar.page-nav > .container-fluid { flex-wrap: nowrap; }
+  .page-nav .page-nav-actions { margin-left: 12px; }
+}
+@media (max-width: 767.98px) {
   .page-nav-user,
-  .page-nav-back,
-  .navbar .vr { display: none !important; }
-  .navbar > .container-fluid:has(.page-nav-back) { padding-left: 16px !important; padding-right: 16px !important; flex-wrap: nowrap; }
+  .page-nav .vr { display: none !important; }
+}
+@media (max-width: 575.98px) {
+  .page-nav-back { display: none !important; }
+  .navbar.page-nav { padding-inline: 0; }
+  .page-nav > .container-fluid { padding-inline: 12px !important; }
+  .page-nav .page-nav-actions { gap: 8px !important; }
+}
+@media (max-width: 374.98px) {
+  .page-nav .navbar-brand .fa-chart-line { display: none; }
 }
 
 

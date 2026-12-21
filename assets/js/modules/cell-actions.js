@@ -314,6 +314,14 @@
     const table = document.getElementById('accountsTable');
     if (!table) return; // страница без таблицы аккаунтов
 
+    // При обходе по Tab браузер считает видимой даже ссылку, частично
+    // закрытую закреплённой колонкой. Учитываем scroll-padding у #tableWrap.
+    table.addEventListener('focusin', function (e) {
+      if (e.target.matches('.ac-cell__sort:focus-visible, td[data-col] a:focus-visible')) {
+        e.target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    });
+
     document.addEventListener('mouseover', onMouseOver, { passive: true });
     document.addEventListener('dashboard:scrollcalm', onScrollCalm);
     document.addEventListener('click', function (e) {

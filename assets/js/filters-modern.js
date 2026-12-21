@@ -97,7 +97,13 @@ function reconcileFilterChips(listEl, markup) {
     template.innerHTML = markup;
     const key = el => [el.dataset.filter, el.dataset.statusValue || '', el.textContent.trim()].join('|');
     const current = new Map(Array.from(listEl.children).filter(el => !el.hasAttribute('data-exiting')).map(el => [key(el), el]));
-    const positions = new Map(Array.from(current.values()).map(el => [el, el.getBoundingClientRect()]));
+    // После ответа сервера набор часто уже отрисован при нажатии.
+    // Не перемещаем те же узлы (это теряло фокус и заставляло считать layout).
+    const existingChips = Array.from(current.values());
+    const nextChips = Array.from(template.content.children);
+    if (nextChips.length === existingChips.length &&
+        nextChips.every((el, i) => key(el) === key(existingChips[i]))) return;
+    const positions = new Map(existingChips.map(el => [el, el.getBoundingClientRect()]));
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const animate = (el, frames, duration) => {
         if (!el.animate || reduced) return null;
@@ -106,7 +112,7 @@ function reconcileFilterChips(listEl, markup) {
     };
     const added = [];
     const retained = [];
-    Array.from(template.content.children).forEach(next => {
+    nextChips.forEach(next => {
         const id = key(next);
         const existing = current.get(id);
         const el = existing || next;
@@ -124,7 +130,7 @@ function reconcileFilterChips(listEl, markup) {
         const animation = animate(el, [
             { opacity: 1, transform: 'translateY(0) scale(1)', clipPath: 'inset(0 0 round 999px)' },
             { opacity: 0, transform: 'translateY(2px) scale(.92)', clipPath: 'inset(12% 42% round 999px)' }
-        ], 260);
+        ], 140);
         if (animation) animation.finished.then(() => el.remove(), () => el.remove());
         else el.remove();
     });
@@ -132,7 +138,7 @@ function reconcileFilterChips(listEl, markup) {
         const before = positions.get(el);
         const after = el.getBoundingClientRect();
         const dx = before.left - after.left;
-        if (Math.abs(dx) > 1) animate(el, [{ transform: 'translateX(' + dx + 'px)' }, { transform: 'translateX(0)' }], 440);
+        if (Math.abs(dx) > 1) animate(el, [{ transform: 'translateX(' + dx + 'px)' }, { transform: 'translateX(0)' }], 170);
     });
     added.forEach(el => {
         // A rounded seed opens into the pill; its text stays undistorted.
@@ -140,14 +146,20 @@ function reconcileFilterChips(listEl, markup) {
             { opacity: 0, transform: 'translateY(5px) scale(.94)', clipPath: 'inset(18% 43% round 999px)', offset: 0 },
             { opacity: 1, transform: 'translateY(1px) scale(.99)', clipPath: 'inset(2% 13% round 999px)', offset: .45 },
             { opacity: 1, transform: 'translateY(0) scale(1)', clipPath: 'inset(0 0 round 999px)', offset: 1 }
-        ], 560);
+        ], 200);
         if (el.animate && !reduced) {
             Array.from(el.children).forEach(child => child.animate([
                 { opacity: 0, transform: 'translateY(2px)' },
                 { opacity: 1, transform: 'translateY(0)' }
-            ], { duration: 360, delay: 100, fill: 'backwards', easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }));
+            ], { duration: 130, delay: 35, fill: 'backwards', easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }));
         }
     });
+}
+
+function filterRangeLabel(from, to) {
+    if (from === '') return 'до ' + to;
+    if (to === '') return 'от ' + from;
+    return from + '–' + to;
 }
 
 function renderActiveFiltersFromUrl() {
@@ -211,32 +223,32 @@ function renderActiveFiltersFromUrl() {
     const pharmaFrom = params.get('pharma_from') || '';
     const pharmaTo = params.get('pharma_to') || '';
     if (pharmaFrom !== '' || pharmaTo !== '') {
-        chips.push('<div class="filter-chip" data-filter="pharma"><i class="fas fa-pills filter-chip-icon"></i><span>Pharma: ' + escapeHtml(pharmaFrom || '0') + '-' + escapeHtml(pharmaTo || '∞') + '</span><button class="filter-chip-remove" title="Удалить">&times;</button></div>');
+        chips.push('<div class="filter-chip" data-filter="pharma"><i class="fas fa-pills filter-chip-icon"></i><span>Pharma: ' + escapeHtml(filterRangeLabel(pharmaFrom, pharmaTo)) + '</span><button class="filter-chip-remove" title="Удалить">&times;</button></div>');
     }
     const friendsFrom = params.get('friends_from') || '';
     const friendsTo = params.get('friends_to') || '';
     if (friendsFrom !== '' || friendsTo !== '') {
-        chips.push('<div class="filter-chip" data-filter="friends"><i class="fas fa-users filter-chip-icon"></i><span>Друзья: ' + escapeHtml(friendsFrom || '0') + '-' + escapeHtml(friendsTo || '∞') + '</span><button class="filter-chip-remove" title="Удалить">&times;</button></div>');
+        chips.push('<div class="filter-chip" data-filter="friends"><i class="fas fa-users filter-chip-icon"></i><span>Друзья: ' + escapeHtml(filterRangeLabel(friendsFrom, friendsTo)) + '</span><button class="filter-chip-remove" title="Удалить">&times;</button></div>');
     }
     const yearFrom = params.get('year_created_from') || '';
     const yearTo = params.get('year_created_to') || '';
     if (yearFrom !== '' || yearTo !== '') {
-        chips.push('<div class="filter-chip" data-filter="year_created"><i class="fas fa-calendar filter-chip-icon"></i><span>Год: ' + escapeHtml(yearFrom || '∞') + '-' + escapeHtml(yearTo || '∞') + '</span><button class="filter-chip-remove" title="Удалить">&times;</button></div>');
+        chips.push('<div class="filter-chip" data-filter="year_created"><i class="fas fa-calendar filter-chip-icon"></i><span>Год: ' + escapeHtml(filterRangeLabel(yearFrom, yearTo)) + '</span><button class="filter-chip-remove" title="Удалить">&times;</button></div>');
     }
     const fpYearFrom = params.get('fp_year_from') || '';
     const fpYearTo = params.get('fp_year_to') || '';
     if (fpYearFrom !== '' || fpYearTo !== '') {
-        chips.push('<div class="filter-chip" data-filter="fp_year"><i class="fas fa-flag filter-chip-icon"></i><span>Год FP: ' + escapeHtml(fpYearFrom || '∞') + '—' + escapeHtml(fpYearTo || '∞') + '</span><button class="filter-chip-remove" title="Удалить">&times;</button></div>');
+        chips.push('<div class="filter-chip" data-filter="fp_year"><i class="fas fa-flag filter-chip-icon"></i><span>Год FP: ' + escapeHtml(filterRangeLabel(fpYearFrom, fpYearTo)) + '</span><button class="filter-chip-remove" title="Удалить">&times;</button></div>');
     }
     const limitRkFrom = params.get('limit_rk_from') || '';
     const limitRkTo = params.get('limit_rk_to') || '';
     if (limitRkFrom !== '' || limitRkTo !== '') {
-        chips.push('<div class="filter-chip" data-filter="limit_rk"><i class="fas fa-chart-line filter-chip-icon"></i><span>Limit RK: ' + escapeHtml(limitRkFrom || '0') + '-' + escapeHtml(limitRkTo || '∞') + '</span><button class="filter-chip-remove" title="Удалить">&times;</button></div>');
+        chips.push('<div class="filter-chip" data-filter="limit_rk"><i class="fas fa-chart-line filter-chip-icon"></i><span>Limit RK: ' + escapeHtml(filterRangeLabel(limitRkFrom, limitRkTo)) + '</span><button class="filter-chip-remove" title="Удалить">&times;</button></div>');
     }
     const bmFrom = params.get('bm_from') || '';
     const bmTo = params.get('bm_to') || '';
     if (bmFrom !== '' || bmTo !== '') {
-        chips.push('<div class="filter-chip" data-filter="bm_range"><i class="fas fa-briefcase filter-chip-icon"></i><span>БМ: ' + escapeHtml(bmFrom || '0') + '—' + escapeHtml(bmTo || '∞') + '</span><button class="filter-chip-remove" title="Удалить">&times;</button></div>');
+        chips.push('<div class="filter-chip" data-filter="bm_range"><i class="fas fa-briefcase filter-chip-icon"></i><span>БМ: ' + escapeHtml(filterRangeLabel(bmFrom, bmTo)) + '</span><button class="filter-chip-remove" title="Удалить">&times;</button></div>');
     }
     const bmStatusVal = params.get('bm_status') || '';
     const bmStatusLabels = { has_valid: 'БМ: есть валидный', has_ban: 'БМ: есть в бане', only_valid: 'БМ: только валидные' };
@@ -279,6 +291,18 @@ function renderActiveFiltersFromUrl() {
     if (badgeEl) {
         badgeEl.textContent = String(chips.length);
         badgeEl.style.display = chips.length > 0 ? '' : 'none';
+    }
+
+    const ranges = document.getElementById('rangeFiltersBody');
+    const rangeBadge = document.querySelector('.range-filters-count');
+    if (ranges && rangeBadge) {
+        let count = 0;
+        ranges.querySelectorAll('input[name], select[name]').forEach(field => {
+            const value = params.get(field.name);
+            if (value && !(field.name === 'bm_status' && value === 'any')) count++;
+        });
+        rangeBadge.hidden = count === 0;
+        rangeBadge.textContent = String(count);
     }
 
     // Анимация появления (как при первой загрузке)
@@ -405,7 +429,8 @@ function syncFormFromUrl() {
     // Статусы (учитываем все формы: status, status[], status[N])
     var urlStatuses = getStatusValuesFromUrl(params);
     form.querySelectorAll('input.status-checkbox[name="status[]"]').forEach(function(cb) {
-        cb.checked = urlStatuses.indexOf(cb.value) !== -1;
+        var checked = urlStatuses.indexOf(cb.value) !== -1;
+        if (cb.checked !== checked) cb.checked = checked;
     });
     var emptyCb = form.querySelector('input.status-checkbox[name="empty_status"]');
     if (emptyCb) {
@@ -456,12 +481,12 @@ function syncFormFromUrl() {
 
     // Поиск
     var searchInput = form.querySelector('input[name="q"]');
-    if (searchInput) searchInput.value = params.get('q') || '';
+    if (searchInput && searchInput.value !== (params.get('q') || '')) searchInput.value = params.get('q') || '';
 
     // Диапазоны
     ['pharma_from','pharma_to','friends_from','friends_to','bm_from','bm_to','year_created_from','year_created_to','fp_year_from','fp_year_to','limit_rk_from','limit_rk_to'].forEach(function(name) {
         var input = form.querySelector('input[name="' + name + '"]');
-        if (input) input.value = params.get(name) || '';
+        if (input && input.value !== (params.get(name) || '')) input.value = params.get(name) || '';
     });
     syncFpYearVisibility(form);
 
@@ -493,8 +518,9 @@ window.syncFormFromUrl = syncFormFromUrl;
  * После replaceState синхронизирует DOM формы, чтобы чекбоксы/инпуты соответствовали URL.
  * @param {URL} url - новый URL с параметрами фильтров
  */
-function applyFiltersWithoutReload(url) {
+function applyFiltersWithoutReload(url, options) {
     if (!url || !(url instanceof URL)) return;
+    cancelPendingFilters();
     history.replaceState(null, '', url.toString());
     syncFormFromUrl();
     renderActiveFiltersFromUrl();
@@ -502,7 +528,7 @@ function applyFiltersWithoutReload(url) {
         window.DashboardSelection.clearSelection();
     }
     if (typeof refreshDashboardData === 'function') {
-        refreshDashboardData();
+        refreshDashboardData({ navigation: !(options && options.manual) });
     } else {
         window.location.href = url.toString();
     }
@@ -561,17 +587,16 @@ function clearSearch() {
     input.focus();
 
     var url = new URL(window.location);
+    if (pendingFilters !== null && input.form) {
+        applyFormFiltersWithoutReload(input.form);
+        return;
+    }
     if (!url.searchParams.has('q') && !url.searchParams.has('exact')) return;
     url.searchParams.delete('q');
     url.searchParams.delete('exact');
     url.searchParams.set('page', '1');
-    history.replaceState(null, '', url.toString());
-    if (typeof window.syncFormFromUrl === 'function') window.syncFormFromUrl();
-    if (typeof refreshDashboardData === 'function') refreshDashboardData();
+    applyFiltersWithoutReload(url);
 }
-
-// Обработчик input на поле поиска НЕ дублируется здесь —
-// живой обработчик находится в dashboard-init.js (applyLiveSearch, debounce 300ms).
 
 // ========================================
 // СБРОС ВСЕХ ФИЛЬТРОВ
@@ -826,6 +851,12 @@ function getFormFiltersUrl(form) {
     const fd = new FormData(form);
     for (const [key, value] of fd) {
         if (key === 'status[]' || key === 'empty_status') continue;
+        // Точный режим относится только к запросу, на котором его включили.
+        if (key === 'q' && value !== (url.searchParams.get('q') || '')) url.searchParams.delete('exact');
+        if (key === 'bm_status' && value === 'any') {
+            url.searchParams.delete(key);
+            continue;
+        }
         if (value !== '' && value != null) {
             url.searchParams.set(key, value);
         } else {
@@ -855,13 +886,21 @@ function getFormFiltersUrl(form) {
  * Применить текущие значения формы фильтров без перезагрузки страницы.
  * @param {HTMLFormElement} form - форма #filtersForm
  */
-function applyFormFiltersWithoutReload(form) {
+function applyFormFiltersWithoutReload(form, options) {
     if (!form) return;
     const url = getFormFiltersUrl(form);
-    applyFiltersWithoutReload(url);
+    applyFiltersWithoutReload(url, options);
 }
 
 window.applyFormFiltersWithoutReload = applyFormFiltersWithoutReload;
+
+// У всех полей одна очередь. Применение формы, сброс или переход
+// по статусу отменяют отложенную отправку предыдущего ввода.
+var pendingFilters = null;
+function cancelPendingFilters() {
+    clearTimeout(pendingFilters);
+    pendingFilters = null;
+}
 
 // Отслеживаем изменения в полях формы — применяем без перезагрузки (только таблица и статистика)
 document.addEventListener('DOMContentLoaded', function() {
@@ -884,70 +923,59 @@ document.addEventListener('DOMContentLoaded', function() {
     // Инициализация обёрток быстрых фильтров (клик вне label → toggle checkbox)
     initQuickFilterWrappers();
 
-    // Debounce для чекбоксов: серия быстрых кликов (несколько статусов подряд)
-    // раньше давала запрос на КАЖДЫЙ клик — теперь один запрос после паузы 250мс.
-    var applyDebounceTimer = null;
-    function applyFiltersDebounced() {
-        if (applyDebounceTimer) clearTimeout(applyDebounceTimer);
-        applyDebounceTimer = setTimeout(function() {
-            applyDebounceTimer = null;
+    function scheduleFilters(delay) {
+        cancelPendingFilters();
+        pendingFilters = setTimeout(function() {
+            pendingFilters = null;
             if (filtersForm.parentNode) applyFormFiltersWithoutReload(filtersForm);
-        }, 250);
+        }, delay);
     }
 
-    // Единый change-обработчик: статусы, быстрые фильтры, select
     filtersForm.addEventListener('change', function(e) {
         var target = e.target;
-
-        // Чекбоксы статусов
         if (target.classList.contains('status-checkbox')) {
-            applyFiltersDebounced();
-            return;
-        }
-
-        // Быстрые фильтры (toggle switches) — единый обработчик, onclick из HTML убран
-        if (target.type === 'checkbox' && QUICK_FILTER_PARAMS.indexOf(target.name) !== -1) {
-            applyFiltersDebounced();
-            return;
-        }
-
-        // Размер страницы обрабатывает только pagination.js.
-        if (target.name === 'per_page') return;
-
-        // Остальные select применяем сразу
-        if (target.tagName === 'SELECT') {
+            scheduleFilters(120);
+        } else if (target.type === 'checkbox' && QUICK_FILTER_PARAMS.indexOf(target.name) !== -1) {
+            var wrapper = target.closest('.toggle-switch-wrapper');
+            if (wrapper) wrapper.classList.toggle('active', target.checked);
+            scheduleFilters(65);
+        } else if (target.tagName === 'SELECT' && target.name !== 'per_page') {
             applyFormFiltersWithoutReload(filtersForm);
-            return;
         }
     });
 
-    // Диапазонные поля при потере фокуса
+    filtersForm.addEventListener('input', function(e) {
+        if (e.target.id === 'modernSearchInput') {
+            if (e.isComposing) cancelPendingFilters();
+            else if (!e.target.value) scheduleFilters(40);
+            else scheduleFilters(e.inputType === 'insertText' ? 115 : 85);
+        } else if (e.target.classList.contains('range-input-modern')) {
+            scheduleFilters(180);
+        }
+    });
+
+    filtersForm.addEventListener('compositionend', function(e) {
+        if (e.target.id === 'modernSearchInput') scheduleFilters(100);
+    });
+
     filtersForm.addEventListener('blur', function(e) {
-        var target = e.target;
-        if (target.classList.contains('range-input-modern') && target.dataset.initialValue !== target.value) {
-            setTimeout(function() {
-                if (filtersForm.parentNode) applyFormFiltersWithoutReload(filtersForm);
-            }, 100);
+        if (pendingFilters !== null && e.target.classList.contains('range-input-modern')) {
+            scheduleFilters(60);
         }
     }, true);
 
-    filtersForm.addEventListener('focus', function(e) {
-        var target = e.target;
-        if (target.classList.contains('range-input-modern')) target.dataset.initialValue = target.value;
-    }, true);
-
-    filtersForm.addEventListener('keypress', function(e) {
-        var target = e.target;
-        if (target.classList.contains('range-input-modern') && e.key === 'Enter') {
+    filtersForm.addEventListener('keydown', function(e) {
+        if (e.key !== 'Enter' || e.isComposing) return;
+        if (e.target.id === 'modernSearchInput' || e.target.classList.contains('range-input-modern')) {
             e.preventDefault();
-            if (filtersForm.parentNode) applyFormFiltersWithoutReload(filtersForm);
+            if (pendingFilters !== null) applyFormFiltersWithoutReload(filtersForm);
         }
     });
 
     // Кнопка «Обновить»: применить фильтры без перезагрузки
     filtersForm.addEventListener('submit', function(e) {
         e.preventDefault();
-        applyFormFiltersWithoutReload(filtersForm);
+        applyFormFiltersWithoutReload(filtersForm, { manual: true });
     });
 });
 
@@ -1105,19 +1133,6 @@ document.addEventListener('DOMContentLoaded', function() {
             if (cb) cb.click();
         }
     });
-    
-    // Индикация загрузки при отправке формы
-    const filtersForm = document.getElementById('filtersForm');
-    if (filtersForm) {
-        filtersForm.addEventListener('submit', function(e) {
-            // Показываем индикатор загрузки на кнопке
-            const submitBtn = this.querySelector('button[type="submit"]');
-            if (submitBtn) {
-                submitBtn.disabled = true;
-                submitBtn.innerHTML = '<span class="loader loader-sm loader-white" style="display:inline-block;vertical-align:middle;width:14px;height:14px;border-top-width:2px;border-right-width:2px;margin-right:6px;"></span>Применение...';
-            }
-        });
-    }
     
     if (typeof logger !== 'undefined') logger.debug('✓ Modern Filters initialized (auto-apply mode)');
 });

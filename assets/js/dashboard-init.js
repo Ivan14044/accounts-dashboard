@@ -201,7 +201,7 @@ async function loadHiddenCards() {
     const localHiddenCards = (() => {
       try {
         const saved = localStorage.getItem(LS_KEY_HIDDEN_CARDS);
-        return saved ? JSON.parse(saved) : [];
+        return saved ? window.resolveHiddenCardKeys(JSON.parse(saved)) : [];
       } catch (_) {
         return [];
       }
@@ -212,7 +212,7 @@ async function loadHiddenCards() {
     if (response.ok) {
       const data = await response.json();
       if (data.success && Array.isArray(data.value)) {
-        let cardsToHide = data.value;
+        let cardsToHide = window.resolveHiddenCardKeys(data.value);
         
         // КРИТИЧНО: Если БД возвращает пустой массив, но в localStorage есть данные,
         // используем localStorage и синхронизируем с БД
@@ -280,7 +280,7 @@ function loadHiddenCardsFromLocalStorage() {
   try {
     const saved = localStorage.getItem(LS_KEY_HIDDEN_CARDS);
     if (saved) {
-      const hiddenIds = JSON.parse(saved);
+      const hiddenIds = window.resolveHiddenCardKeys(JSON.parse(saved));
       hiddenIds.forEach(cardId => {
         const card = getSel(`.stat-card[data-card="${cardId}"]`);
         if (card) {
@@ -357,22 +357,13 @@ async function hideCard(cardId) {
     // Используем единую функцию для обновления UI
     toggleCardVisibility(cardId, false);
     
-    // Проверяем, что карточка действительно скрыта
-    const card = getSel(`.stat-card[data-card="${cardId}"]`);
-    if (card) {
-      const isHidden = card.classList.contains('hidden');
-      logger.debug('🔍 Карточка после скрытия - класс hidden:', isHidden, 'display:', window.getComputedStyle(card).display);
-    }
-    
-    // Сохраняем в БД и localStorage
-    await saveHiddenCards();
-    
     // Синхронизируем чекбокс, если он существует
     const escapedCardId = cardId.replace(/[!"#$%&'()*+,.\/:;<=>?@[\\\]^`{|}~]/g, '\\$&');
     const checkbox = getSel(`.card-toggle[data-card="${escapedCardId}"]`);
     if (checkbox) {
       checkbox.checked = false;
-      }
+    }
+    await saveHiddenCards();
   } catch (error) {
     logger.error('❌ Error hiding card:', error, { cardId });
     // Откатываем изменения UI при ошибке
@@ -391,15 +382,13 @@ async function showCard(cardId) {
     // Используем единую функцию для обновления UI
     toggleCardVisibility(cardId, true);
     
-    // Сохраняем в БД и localStorage
-    await saveHiddenCards();
-    
     // Синхронизируем чекбокс, если он существует
     const escapedCardId = cardId.replace(/[!"#$%&'()*+,.\/:;<=>?@[\\\]^`{|}~]/g, '\\$&');
     const checkbox = getSel(`.card-toggle[data-card="${escapedCardId}"]`);
     if (checkbox) {
       checkbox.checked = true;
     }
+    await saveHiddenCards();
   } catch (error) {
     logger.error('Error showing card:', error, { cardId });
     // Откатываем изменения UI при ошибке
@@ -444,6 +433,7 @@ function handleDocumentClick(e) {
   var pwToggle = t.closest && t.closest('.pw-toggle');
   if (pwToggle) {
     var wrap = pwToggle.closest('.pw-mask');
+    if (window.tableModule?.invalidateRow) window.tableModule.invalidateRow(wrap);
     var dots = wrap.querySelector('.pw-dots');
     var text = wrap.querySelector('.pw-text');
     var icon = pwToggle.querySelector('i');
@@ -463,6 +453,7 @@ function handleDocumentClick(e) {
   var pwEditBtn = t.closest && t.closest('.pw-edit');
   if (pwEditBtn) {
     var pwWrap = pwEditBtn.closest('.pw-mask');
+    if (window.tableModule?.invalidateRow) window.tableModule.invalidateRow(pwWrap);
     var rowId = parseInt(pwWrap.getAttribute('data-row-id'), 10);
     var field = pwWrap.getAttribute('data-field');
     var pwText = pwWrap.querySelector('.pw-text');
@@ -509,6 +500,7 @@ function handleDocumentClick(e) {
     pwWrap.appendChild(cancelBtn);
     input.focus();
     input.select();
+    if (pwWrap.scrollIntoView) pwWrap.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     var save = async function() {
       var newPassword = input.value.trim();
       try {
@@ -649,7 +641,6 @@ function handleDocumentClick(e) {
     e.preventDefault();
     if (window.DashboardSelection) {
       window.DashboardSelection.clearSelection();
-      window.DashboardSelection.initCheckboxStates();
     }
     return;
   }
@@ -676,16 +667,8 @@ function handleDocumentClick(e) {
     var wasChecked = rowCheckbox.checked;
     rowCheckbox.checked = !wasChecked;
     if (window.DashboardSelection) {
-      window.DashboardSelection.setSelectedAllFiltered(false);
       window.DashboardSelection.toggleRowSelection(parseInt(rowCheckbox.value, 10), rowCheckbox.checked);
       window.DashboardSelection.updateRowSelectedClass(tableRow, rowCheckbox.checked);
-    }
-    if (window.DashboardSelection) window.DashboardSelection.updateSelectedCount();
-    var selectAllCb = getElementById('selectAll');
-    if (selectAllCb) {
-      var allCbs = document.querySelectorAll('.row-checkbox');
-      var checkedCbs = document.querySelectorAll('.row-checkbox:checked');
-      selectAllCb.checked = allCbs.length > 0 && allCbs.length === checkedCbs.length;
     }
   }
 }
@@ -869,61 +852,32 @@ document.addEventListener('click', handleDocumentClick, { passive: false });
   function syncCardCheckboxesWithHidden() {
     try {
       // Получаем скрытые карточки из localStorage
-      const hiddenCards = [];
-      const savedHidden = localStorage.getItem(LS_KEY_HIDDEN_CARDS);
-      if (savedHidden) {
-        try {
-          hiddenCards.push(...JSON.parse(savedHidden));
-        } catch (e) {
-          logger.error('Error parsing hidden cards:', e);
-        }
+      let hiddenCards = new Set();
+      try {
+        const saved = localStorage.getItem(LS_KEY_HIDDEN_CARDS);
+        if (saved) hiddenCards = new Set(window.resolveHiddenCardKeys(JSON.parse(saved)));
+      } catch (e) {
+        logger.error('Error parsing hidden cards:', e);
       }
-      
-      // Синхронизируем все чекбоксы с реальным состоянием карточек в DOM
-      document.querySelectorAll('.card-toggle').forEach(cb => {
-        const cardName = cb.getAttribute('data-card');
-        if (!cardName) return;
-        
-        // Экранируем специальные символы в селекторе
-        const escapedCardName = cardName.replace(/[!"#$%&'()*+,.\/:;<=>?@[\\\]^`{|}~]/g, '\\$&');
-        
-        // Находим соответствующую карточку в DOM
-        const cardElement = getSel(`.stat-card[data-card="${escapedCardName}"]`);
-        
-        if (cardElement) {
-          // Проверяем реальное состояние карточки в DOM
-          // Используем getComputedStyle для получения финального значения display
-          const computedStyle = window.getComputedStyle(cardElement);
-          const displayValue = computedStyle.display;
-          
-          const isHiddenInDOM = cardElement.classList.contains('hidden') || 
-                               cardElement.style.display === 'none' ||
-                               displayValue === 'none' ||
-                               cardElement.hasAttribute('hidden') ||
-                               cardElement.classList.contains('d-none') ||
-                               cardElement.classList.contains('force-hidden');
-          
-          // Проверяем состояние в localStorage
-          const isHiddenInStorage = hiddenCards.includes(cardName);
-          
-          // Карточка скрыта, если она скрыта в DOM ИЛИ в localStorage
-          const isHidden = isHiddenInDOM || isHiddenInStorage;
-          
-          // Обновляем чекбокс в соответствии с реальным состоянием
-          cb.checked = !isHidden;
-        } else {
-          // Если карточка не найдена в DOM, проверяем только localStorage
-          const isHiddenInStorage = hiddenCards.includes(cardName);
-          cb.checked = !isHiddenInStorage;
-          
-          // Логируем для отладки
-          if (cardName && !cardName.includes('custom:')) {
-            logger.warn(`syncCardCheckboxesWithHidden: Card not found in DOM: ${cardName}`, {
-              searched: escapedCardName,
-              available: Array.from(document.querySelectorAll('.stat-card')).slice(0, 5).map(c => c.getAttribute('data-card'))
-            });
-          }
-        }
+
+      // Список карточек строим за один проход, без отдельного поиска по
+      // странице на каждый статус. CSS может скрывать всю сетку на десктопе.
+      const cards = new Map();
+      document.querySelectorAll('#statsRow .stat-card[data-card]').forEach(card => {
+        cards.set(card.dataset.card, card);
+      });
+      document.querySelectorAll('#settingsModal .card-settings .card-toggle').forEach(cb => {
+        const key = cb.dataset.card;
+        if (!key) return;
+        const card = cards.get(key);
+        const count = cb.nextElementSibling?.querySelector('.badge');
+        const value = card && count && card.querySelector('.stat-value');
+        if (value && count.textContent !== value.textContent) count.textContent = value.textContent;
+        const hidden = hiddenCards.has(key) || (card && (
+          card.classList.contains('hidden') || card.style.display === 'none' ||
+          card.hidden || card.classList.contains('d-none') || card.classList.contains('force-hidden')
+        ));
+        if (cb.checked !== !hidden) cb.checked = !hidden;
       });
     } catch (e) {
       logger.error('Error syncing card checkboxes:', e);
@@ -1420,11 +1374,7 @@ function startEditing(labelElement) {
   
   // Обработчики событий
   function finishEditing() {
-    const newText = input.value.trim();
-    
-    if (newText === '') {
-      newText = originalText;
-    }
+    const newText = input.value.trim() || originalText;
     
     // Обновляем текст
     labelText.textContent = newText;
@@ -1484,11 +1434,9 @@ document.addEventListener('DOMContentLoaded', function() {
   loadHiddenCardsFromLocalStorage();
   
   loadStatLabels();
-  initStatValues();
   initializeAutoRefresh();
   initializeTouchGestures();
   initScrollToTop();
-  // loadEmptyStatusCount(); // Отключено - функционал встроен в основной фильтр
   
   // Скрываем прелоадеры при загрузке страницы (данные уже загружены сервером)
   const statsOverlay = getElementById('statsLoading');
@@ -1504,130 +1452,7 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 });
 
-// Загрузка количества пустых статусов (ОТКЛЮЧЕНО - функционал встроен в основной фильтр)
-/*
-async function loadEmptyStatusCount() {
-  try {
-    logger.debug('📊 Загружаем количество пустых статусов...');
-    const response = await fetch('empty_status_manager.php?action=get_empty_status_count');
-    const data = await response.json();
-    
-    logger.debug('📊 Ответ API пустых статусов:', data);
-    
-    if (data.success) {
-      const countEl = getElementById('emptyStatusCount');
-      const cardEl = getSel('[data-card="empty_status"]');
-      const navBtnEl = getElementById('emptyStatusNavBtn');
-      
-      logger.debug('📊 Элементы найдены:', {
-        countEl: !!countEl,
-        cardEl: !!cardEl,
-        navBtnEl: !!navBtnEl,
-        count: data.count
-      });
-      
-      if (countEl && cardEl) {
-        // Обновляем значение
-        updateStatValue(countEl, data.count);
-        
-        // Показываем/скрываем плитку и кнопку навигации в зависимости от количества
-        if (data.count > 0) {
-          logger.debug('📊 Показываем плитку пустых статусов (count > 0)');
-          cardEl.classList.remove('force-hidden', 'd-none');
-          cardEl.removeAttribute('hidden');
-          if (navBtnEl) {
-            navBtnEl.classList.remove('force-hidden', 'd-none');
-            navBtnEl.removeAttribute('hidden');
-          }
-        } else {
-          cardEl.classList.add('force-hidden', 'd-none');
-          cardEl.setAttribute('hidden', 'true');
-          if (navBtnEl) {
-            navBtnEl.classList.add('force-hidden', 'd-none');
-            navBtnEl.setAttribute('hidden', 'true');
-          }
-        }
-      }
-    } else {
-      logger.error('📊 API вернул ошибку:', data.error);
-    }
-  } catch (error) {
-    logger.error('Ошибка загрузки пустых статусов:', error);
-  }
-}
-*/
-
-// Анимация чисел в статистических блоках
-function animateStatNumbers() {
-  const statValues = document.querySelectorAll('.stat-value');
-  
-  statValues.forEach(valueElement => {
-    const finalNumber = parseInt(valueElement.textContent.replace(/[^\d-]/g, ''), 10);
-    const duration = 2000; // 2 секунды
-    const steps = 60;
-    const stepValue = finalNumber / steps;
-    let currentStep = 0;
-    
-    valueElement.textContent = '0';
-    
-    const timer = setInterval(() => {
-      currentStep++;
-      const currentValue = Math.floor(stepValue * currentStep);
-      
-      if (currentStep >= steps) {
-        valueElement.textContent = finalNumber.toLocaleString('ru-RU');
-        clearInterval(timer);
-      } else {
-        valueElement.textContent = currentValue.toLocaleString('ru-RU');
-      }
-    }, duration / steps);
-  });
-}
-
-// Инициализация числовых значений без анимации и анимированное обновление только изменившихся
-function getElementNumericValue(el) {
-  const ds = el.getAttribute('data-value');
-  if (ds !== null && ds !== '') {
-    const n = Number(ds);
-    if (!Number.isNaN(n)) return n;
-  }
-  const t = (el.textContent || '').replace(/[^\d\-]/g, '');
-  const n = parseInt(t || '0', 10);
-  return Number.isNaN(n) ? 0 : n;
-}
-
-function initStatValues() {
-  const statValues = document.querySelectorAll('.stat-value');
-  statValues.forEach(el => {
-    const n = getElementNumericValue(el);
-    el.setAttribute('data-value', String(n));
-    // Приводим отображение к локализованному формату без анимации
-    el.textContent = Number(n).toLocaleString('ru-RU');
-  });
-}
-
-function updateStatValue(el, nextNumber, duration = 600) {
-  const next = Number(nextNumber);
-  if (Number.isNaN(next)) return;
-  const from = getElementNumericValue(el);
-  if (from === next) return; // Нет изменений — без анимации
-  // Отменяем предыдущую анимацию, если была
-  if (el.__animFrameId) { try { cancelAnimationFrame(el.__animFrameId); } catch(_) {} }
-  const startTime = performance.now();
-  const animate = (now) => {
-    const p = Math.min(1, (now - startTime) / duration);
-    const current = Math.round(from + (next - from) * p);
-    el.textContent = Number(current).toLocaleString('ru-RU');
-    if (p < 1) {
-      el.__animFrameId = requestAnimationFrame(animate);
-    } else {
-      el.__animFrameId = null;
-      el.setAttribute('data-value', String(next));
-      el.textContent = Number(next).toLocaleString('ru-RU');
-    }
-  };
-  el.__animFrameId = requestAnimationFrame(animate);
-}
+// Числа уже отформатированы сервером. После AJAX их обновляет dashboard-stats.js.
 
 // Сброс названий блоков к исходным значениям
 function resetStatLabels() {
@@ -1741,41 +1566,8 @@ function debounce(fn, delay) {
   let t; return function(...args){ clearTimeout(t); t = setTimeout(() => fn.apply(this, args), delay); };
 }
 
-// Дебаунсированная версия refreshDashboardData для использования в фильтрах
-// Определяется после debounce и refreshDashboardData
-const debouncedRefreshDashboardData = debounce(() => {
-  refreshDashboardData();
-}, 300); // 300ms дебаунс для фильтров
-
+// Поиск, чекбоксы и диапазоны применяет единый обработчик формы в filters-modern.js.
 document.addEventListener('DOMContentLoaded', function() {
-  const searchInput = getElementById('modernSearchInput');
-  if (searchInput) {
-    const applyLiveSearch = debounce(() => {
-      const url = new URL(window.location);
-      // Крестик или Esc могли уже очистить поиск за время задержки.
-      if (!searchInput.value && !url.searchParams.has('q')) return;
-      if (searchInput.value) url.searchParams.set('q', searchInput.value);
-      else url.searchParams.delete('q');
-      // Точный режим включается кнопкой в плашке и относится к тому запросу,
-      // на котором её нажали. Новый ввод — новый поиск, режим сбрасываем.
-      url.searchParams.delete('exact');
-      url.searchParams.set('page', '1');
-      history.replaceState(null, '', url.toString());
-      window.DashboardSelection && window.DashboardSelection.clearSelection();
-      refreshDashboardData();
-    }, 300);
-    searchInput.addEventListener('input', applyLiveSearch);
-    searchInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
-  }
-  // Блокируем сабмит формы фильтров
-  const filterForm = getSel('.card.mb-4 form');
-  if (filterForm) {
-    filterForm.addEventListener('submit', (e) => e.preventDefault());
-  }
-  // Список статусов (галочки, «Все»/«Очистить», поиск, закреплённые и
-  // недавние) ведёт modules/status-filter.js — раньше его обработчики жили
-  // здесь, и «Все»/«Очистить» меняли галочки, не применяя фильтр.
-
   // Статус Marketplace (dropdown с красивым дизайном)
   const statusMarketplaceItems = document.querySelectorAll('.status-marketplace-item');
   const statusMarketplaceDropdownLabel = getElementById('statusMarketplaceDropdownLabel');
@@ -1800,14 +1592,8 @@ document.addEventListener('DOMContentLoaded', function() {
         // Обновляем скрытое поле
         statusMarketplaceInput.value = value;
         
-        // Применяем фильтр
-        const url = new URL(window.location);
-        if (value) url.searchParams.set('status_marketplace', value); else url.searchParams.delete('status_marketplace');
-        url.searchParams.set('page', '1');
-        history.replaceState(null, '', url.toString());
-        window.DashboardSelection && window.DashboardSelection.clearSelection();
-        debouncedRefreshDashboardData(); // Используем дебаунсированную версию для фильтров
-        
+        window.applyFormFiltersWithoutReload(document.getElementById('filtersForm'));
+
         // Закрываем dropdown
         const dropdown = bootstrap.Dropdown.getInstance(getElementById('statusMarketplaceDropdown'));
         if (dropdown) dropdown.hide();
@@ -1839,14 +1625,8 @@ document.addEventListener('DOMContentLoaded', function() {
         // Обновляем скрытое поле
         currencyInput.value = value;
         
-        // Применяем фильтр
-        const url = new URL(window.location);
-        if (value) url.searchParams.set('currency', value); else url.searchParams.delete('currency');
-        url.searchParams.set('page', '1');
-        history.replaceState(null, '', url.toString());
-        window.DashboardSelection && window.DashboardSelection.clearSelection();
-        debouncedRefreshDashboardData(); // Используем дебаунсированную версию для фильтров
-        
+        window.applyFormFiltersWithoutReload(document.getElementById('filtersForm'));
+
         // Закрываем dropdown
         const dropdown = bootstrap.Dropdown.getInstance(getElementById('currencyDropdown'));
         if (dropdown) dropdown.hide();
@@ -1878,14 +1658,8 @@ document.addEventListener('DOMContentLoaded', function() {
         // Обновляем скрытое поле
         geoInput.value = value;
         
-        // Применяем фильтр
-        const url = new URL(window.location);
-        if (value) url.searchParams.set('geo', value); else url.searchParams.delete('geo');
-        url.searchParams.set('page', '1');
-        history.replaceState(null, '', url.toString());
-        window.DashboardSelection && window.DashboardSelection.clearSelection();
-        debouncedRefreshDashboardData(); // Используем дебаунсированную версию для фильтров
-        
+        window.applyFormFiltersWithoutReload(document.getElementById('filtersForm'));
+
         // Закрываем dropdown
         const dropdown = bootstrap.Dropdown.getInstance(getElementById('geoDropdown'));
         if (dropdown) dropdown.hide();
@@ -1917,121 +1691,14 @@ document.addEventListener('DOMContentLoaded', function() {
         // Обновляем скрытое поле
         statusRkInput.value = value;
         
-        // Применяем фильтр
-        const url = new URL(window.location);
-        if (value) url.searchParams.set('status_rk', value); else url.searchParams.delete('status_rk');
-        url.searchParams.set('page', '1');
-        history.replaceState(null, '', url.toString());
-        window.DashboardSelection && window.DashboardSelection.clearSelection();
-        debouncedRefreshDashboardData(); // Используем дебаунсированную версию для фильтров
-        
+        window.applyFormFiltersWithoutReload(document.getElementById('filtersForm'));
+
         // Закрываем dropdown
         const dropdown = bootstrap.Dropdown.getInstance(getElementById('statusRkDropdown'));
         if (dropdown) dropdown.hide();
       });
     });
   }
-  
-  // per_page select обрабатывается в pagination.js
-  // Чекбоксы доп. фильтров
-  const boolFilters = ['has_email','has_two_fa','has_token','has_avatar','has_cover','has_password','full_filled'];
-  boolFilters.forEach(name => {
-    document.querySelectorAll(`input[type="checkbox"][name="${name}"]`).forEach(cb => {
-      cb.addEventListener('change', () => {
-        const url = new URL(window.location);
-        if (cb.checked) url.searchParams.set(name, '1'); else url.searchParams.delete(name);
-        url.searchParams.set('page', '1');
-        history.replaceState(null, '', url.toString());
-        window.DashboardSelection && window.DashboardSelection.clearSelection();
-        debouncedRefreshDashboardData(); // Используем дебаунсированную версию для фильтров
-      });
-    });
-  });
-  // Классическая фильтрация: для числовых диапазонов применяем при вводе (debounce)
-  const pharmaFrom = document.getElementsByName('pharma_from')[0];
-  const pharmaTo   = document.getElementsByName('pharma_to')[0];
-  const applyPharma = debounce(() => {
-    const url = new URL(window.location);
-    const fromVal = pharmaFrom ? pharmaFrom.value.trim() : '';
-    const toVal   = pharmaTo ? pharmaTo.value.trim() : '';
-    if (fromVal !== '') url.searchParams.set('pharma_from', fromVal); else url.searchParams.delete('pharma_from');
-    if (toVal   !== '') url.searchParams.set('pharma_to', toVal); else url.searchParams.delete('pharma_to');
-    url.searchParams.set('page', '1');
-    history.replaceState(null, '', url.toString());
-    window.DashboardSelection && window.DashboardSelection.clearSelection();
-    debouncedRefreshDashboardData(); // Используем дебаунсированную версию для фильтров
-  }, 400);
-  if (pharmaFrom) pharmaFrom.addEventListener('input', applyPharma);
-  if (pharmaTo)   pharmaTo.addEventListener('input', applyPharma);
-
-  const friendsFrom = document.getElementsByName('friends_from')[0];
-  const friendsTo   = document.getElementsByName('friends_to')[0];
-  const applyFriends = debounce(() => {
-    const url = new URL(window.location);
-    const fromVal = friendsFrom ? friendsFrom.value.trim() : '';
-    const toVal   = friendsTo ? friendsTo.value.trim() : '';
-    if (fromVal !== '') url.searchParams.set('friends_from', fromVal); else url.searchParams.delete('friends_from');
-    if (toVal   !== '') url.searchParams.set('friends_to', toVal); else url.searchParams.delete('friends_to');
-    url.searchParams.set('page', '1');
-    history.replaceState(null, '', url.toString());
-    window.DashboardSelection && window.DashboardSelection.clearSelection();
-    debouncedRefreshDashboardData(); // Используем дебаунсированную версию для фильтров
-  }, 400);
-  if (friendsFrom) friendsFrom.addEventListener('input', applyFriends);
-  if (friendsTo)   friendsTo.addEventListener('input', applyFriends);
-
-  // Автоприменение диапазонов годов (year_created)
-  const yearCreatedFromEl = document.getElementsByName('year_created_from')[0];
-  const yearCreatedToEl   = document.getElementsByName('year_created_to')[0];
-  
-  const applyYear = debounce(() => {
-    const url = new URL(window.location);
-    const ycf = yearCreatedFromEl ? yearCreatedFromEl.value.trim() : '';
-    const yct = yearCreatedToEl   ? yearCreatedToEl.value.trim()   : '';
-    if (ycf) url.searchParams.set('year_created_from', ycf); else url.searchParams.delete('year_created_from');
-    if (yct) url.searchParams.set('year_created_to',   yct); else url.searchParams.delete('year_created_to');
-    url.searchParams.set('page', '1');
-    history.replaceState(null, '', url.toString());
-    window.DashboardSelection && window.DashboardSelection.clearSelection();
-    debouncedRefreshDashboardData(); // Используем дебаунсированную версию для фильтров
-  }, 400);
-  if (yearCreatedFromEl) yearCreatedFromEl.addEventListener('input', applyYear);
-  if (yearCreatedToEl)   yearCreatedToEl.addEventListener('input', applyYear);
-
-  // Автоприменение диапазона года создания Fan Page (fp_year)
-  const fpYearFromEl = document.getElementsByName('fp_year_from')[0];
-  const fpYearToEl   = document.getElementsByName('fp_year_to')[0];
-  const applyFpYear = debounce(() => {
-    const url = new URL(window.location);
-    const fyf = fpYearFromEl ? fpYearFromEl.value.trim() : '';
-    const fyt = fpYearToEl   ? fpYearToEl.value.trim()   : '';
-    if (fyf) url.searchParams.set('fp_year_from', fyf); else url.searchParams.delete('fp_year_from');
-    if (fyt) url.searchParams.set('fp_year_to',   fyt); else url.searchParams.delete('fp_year_to');
-    url.searchParams.set('page', '1');
-    history.replaceState(null, '', url.toString());
-    window.DashboardSelection && window.DashboardSelection.clearSelection();
-    debouncedRefreshDashboardData();
-  }, 400);
-  if (fpYearFromEl) fpYearFromEl.addEventListener('input', applyFpYear);
-  if (fpYearToEl)   fpYearToEl.addEventListener('input', applyFpYear);
-
-  // Автоприменение диапазона Limit RK
-  const limitRkFromEl = document.getElementsByName('limit_rk_from')[0];
-  const limitRkToEl   = document.getElementsByName('limit_rk_to')[0];
-  
-  const applyLimitRk = debounce(() => {
-    const url = new URL(window.location);
-    const fromVal = limitRkFromEl ? limitRkFromEl.value.trim() : '';
-    const toVal   = limitRkToEl ? limitRkToEl.value.trim() : '';
-    if (fromVal !== '') url.searchParams.set('limit_rk_from', fromVal); else url.searchParams.delete('limit_rk_from');
-    if (toVal   !== '') url.searchParams.set('limit_rk_to', toVal); else url.searchParams.delete('limit_rk_to');
-    url.searchParams.set('page', '1');
-    history.replaceState(null, '', url.toString());
-    window.DashboardSelection && window.DashboardSelection.clearSelection();
-    debouncedRefreshDashboardData(); // Используем дебаунсированную версию для фильтров
-  }, 400);
-  if (limitRkFromEl) limitRkFromEl.addEventListener('input', applyLimitRk);
-  if (limitRkToEl)   limitRkToEl.addEventListener('input', applyLimitRk);
 });
 
 // Пагинация .pagination a.page-link — в handleDocumentClick
@@ -2191,13 +1858,7 @@ const clearAllSelectedBtn = getElementById('clearAllSelectedBtn');
 if (clearAllSelectedBtn) {
   clearAllSelectedBtn.addEventListener('click', function() {
     const DS = window.DashboardSelection;
-    if (DS) {
-      DS.clearSelection();
-      DS.initCheckboxStates(); // Синхронизируем все чекбоксы включая selectAll
-      
-      const exportBtns = document.querySelectorAll('#exportSelectedCsv, #exportSelectedTxt, #deleteSelected, #changeStatusSelected, #bulkEditFieldBtn, #validateAccountsBtn');
-      exportBtns.forEach(btn => btn.disabled = true);
-    }
+    if (DS) DS.clearSelection();
   });
 }
 
@@ -2216,33 +1877,24 @@ if (clearAllSelectedBtn) {
   });
   })();
 
-window.addEventListener('load', () => {
-  if (window.DashboardSelection && typeof window.DashboardSelection.updateSelectedOnPageCounter === 'function') {
-    window.DashboardSelection.updateSelectedOnPageCounter();
-  }
-  
-  // Скрываем прелоадер после загрузки страницы
-  // Не удаляем элемент, а просто скрываем его
-  const pageLoader = getElementById('pageLoader');
-  if (pageLoader) {
-    // Скрываем прелоадер немедленно, не ждем асинхронных операций
-    pageLoader.classList.add('hidden');
-    // НЕ удаляем элемент - он может понадобиться для обновлений таблицы
-  }
-});
+// Все синхронные модули подключены к DOMContentLoaded. К первому
+// кадру обработчики готовы, ждать загрузки картинок и шрифтов незачем.
+document.addEventListener('DOMContentLoaded', hidePageLoader, { once: true });
 
 // ===== Поиск и управление в модалке настроек =====
 (function() {
   function updateSettingsCounter(toggleSelector, counterId) {
-    var all = document.querySelectorAll(toggleSelector);
-    var checked = document.querySelectorAll(toggleSelector + ':checked');
+    var modal = document.getElementById('settingsModal');
+    if (!modal) return;
+    var all = modal.querySelectorAll(toggleSelector);
+    var checked = modal.querySelectorAll(toggleSelector + ':checked');
     var el = document.getElementById(counterId);
     if (el) el.textContent = 'Выбрано ' + checked.length + ' из ' + all.length;
   }
 
   function updateAllSettingsCounters() {
     updateSettingsCounter('.column-toggle', 'columnCounter');
-    updateSettingsCounter('.card-toggle', 'cardCounter');
+    updateSettingsCounter('.card-settings .card-toggle', 'cardCounter');
   }
 
   document.addEventListener('DOMContentLoaded', function() {
@@ -2261,26 +1913,32 @@ window.addEventListener('load', () => {
       });
     });
 
-    // Кнопки "Выбрать все" / "Снять все"
-    document.querySelectorAll('.btn-select-all').forEach(function(btn) {
-      btn.addEventListener('click', function() {
-        document.querySelectorAll(this.getAttribute('data-target')).forEach(function(cb) {
-          if (!cb.checked && cb.closest('.form-check').style.display !== 'none') {
-            cb.checked = true;
-            cb.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-        });
-        updateAllSettingsCounters();
-      });
-    });
-    document.querySelectorAll('.btn-deselect-all').forEach(function(btn) {
-      btn.addEventListener('click', function() {
-        document.querySelectorAll(this.getAttribute('data-target')).forEach(function(cb) {
-          if (cb.checked && cb.closest('.form-check').style.display !== 'none') {
-            cb.checked = false;
-            cb.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-        });
+    // Одна операция для видимой части списка. Раньше каждый change
+    // обходил сетку и сохранял промежуточное состояние отдельным запросом.
+    document.querySelectorAll('#settingsModal .btn-select-all, #settingsModal .btn-deselect-all').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const visible = btn.classList.contains('btn-select-all');
+        const columns = btn.dataset.target === '.column-toggle';
+        const list = columns ? '.column-settings .column-toggle' : '.card-settings .card-toggle';
+        const changed = Array.from(document.querySelectorAll(list)).filter(cb =>
+          cb.checked !== visible && cb.closest('.form-check').style.display !== 'none'
+        );
+        if (!changed.length) return;
+        changed.forEach(cb => { cb.checked = visible; });
+        if (columns) {
+          changed.forEach(cb => toggleColumnVisibility(cb.dataset.col, visible));
+          saveSettings();
+          requestAnimationFrame(() => {
+            syncHeaderWidths();
+            if (typeof window.updateStickyScrollbar === 'function') window.updateStickyScrollbar();
+          });
+        } else {
+          const keys = new Set(changed.map(cb => cb.dataset.card));
+          document.querySelectorAll('#statsRow .stat-card[data-card]').forEach(card => {
+            if (keys.has(card.dataset.card)) setCardVisible(card, visible);
+          });
+          saveHiddenCards();
+        }
         updateAllSettingsCounters();
       });
     });
@@ -2295,9 +1953,10 @@ window.addEventListener('load', () => {
     // При открытии модалки: сбрасываем поиск, обновляем счётчики
     var modal = document.getElementById('settingsModal');
     if (modal) {
-      modal.addEventListener('shown.bs.modal', function() {
+      modal.addEventListener('show.bs.modal', function() {
         updateAllSettingsCounters();
-        document.querySelectorAll('.settings-search').forEach(function(input) {
+        modal.querySelectorAll('.settings-search').forEach(function(input) {
+          if (!input.value) return;
           input.value = '';
           input.dispatchEvent(new Event('input'));
         });

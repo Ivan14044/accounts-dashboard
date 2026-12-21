@@ -187,7 +187,7 @@ $pageTableQuery = $pageTable !== 'accounts' ? '?table=' . urlencode($pageTable) 
       border-radius: var(--radius-lg);
       padding: var(--space-3) var(--space-4);
     }
-    .retention-bar .form-control { max-width: 90px; }
+    .retention-bar .form-control { width: 90px; }
 
     /* История: таймлайн */
     .history-item { border-left: 2px solid var(--gray-200,#e5e7eb); padding: 0 0 var(--space-3) var(--space-4); position: relative; }
@@ -225,7 +225,7 @@ $pageTableQuery = $pageTable !== 'accounts' ? '?table=' . urlencode($pageTable) 
         <i class="fas fa-chart-line text-primary me-2"></i>
         Dashboard
       </a>
-      <div class="d-flex align-items-center gap-3">
+      <div class="page-nav-actions d-flex align-items-center gap-3">
         <span class="text-muted small fw-medium page-nav-user">
           <i class="fas fa-user-circle me-1 text-primary"></i>
           <?php
@@ -373,11 +373,12 @@ $pageTableQuery = $pageTable !== 'accounts' ? '?table=' . urlencode($pageTable) 
         <form method="get" action="trash.php" id="trashSearchForm">
           <?php if ($pageTableQuery !== ''): ?><input type="hidden" name="table" value="<?= e($pageTable) ?>"><?php endif; ?>
           <div class="row g-3 align-items-end">
-            <div class="col-md-4">
-              <label class="form-label text-muted small fw-semibold mb-1">Поиск по корзине</label>
+            <div class="col-sm-6 col-lg-4">
+              <label class="form-label text-muted small fw-semibold mb-1" for="trashQuery">Поиск по корзине</label>
               <div class="position-relative">
                 <i class="fas fa-search position-absolute text-muted" style="top: 50%; left: 16px; transform: translateY(-50%);"></i>
                 <input
+                  id="trashQuery"
                   type="search"
                   enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false"
                   name="q"
@@ -388,9 +389,9 @@ $pageTableQuery = $pageTable !== 'accounts' ? '?table=' . urlencode($pageTable) 
                 >
               </div>
             </div>
-            <div class="col-md-3">
-              <label class="form-label text-muted small fw-semibold mb-1">Статус</label>
-              <select name="status" class="form-select" style="border-radius: var(--radius-lg);">
+            <div class="col-sm-6 col-lg-3">
+              <label class="form-label text-muted small fw-semibold mb-1" for="trashStatus">Статус</label>
+              <select id="trashStatus" name="status" class="form-select" style="border-radius: var(--radius-lg);">
                 <option value="">Все статусы</option>
                 <?php
                   $curStatus = isset($_GET['status']) && !is_array($_GET['status']) ? (string)$_GET['status'] : '';
@@ -400,23 +401,23 @@ $pageTableQuery = $pageTable !== 'accounts' ? '?table=' . urlencode($pageTable) 
                 <?php endforeach; ?>
               </select>
             </div>
-            <div class="col-md-5">
+            <div class="col-lg-5">
               <label class="form-label text-muted small fw-semibold mb-1">Дата удаления (диапазон)</label>
               <div class="trash-date-range">
-                <input type="date" name="deleted_from" class="form-control" value="<?= htmlspecialchars($_GET['deleted_from'] ?? '', ENT_QUOTES, 'UTF-8') ?>" style="border-radius: var(--radius-lg);">
-                <input type="date" name="deleted_to" class="form-control" value="<?= htmlspecialchars($_GET['deleted_to'] ?? '', ENT_QUOTES, 'UTF-8') ?>" style="border-radius: var(--radius-lg);">
+                <input type="date" name="deleted_from" aria-label="Удалены с даты" class="form-control" value="<?= htmlspecialchars($_GET['deleted_from'] ?? '', ENT_QUOTES, 'UTF-8') ?>" style="border-radius: var(--radius-lg);">
+                <input type="date" name="deleted_to" aria-label="Удалены по дату" class="form-control" value="<?= htmlspecialchars($_GET['deleted_to'] ?? '', ENT_QUOTES, 'UTF-8') ?>" style="border-radius: var(--radius-lg);">
               </div>
             </div>
             <div class="col-md-4">
-              <label class="form-label text-muted small fw-semibold mb-1">Сортировка</label>
-              <select name="sort" class="form-select" style="border-radius: var(--radius-lg);">
+              <label class="form-label text-muted small fw-semibold mb-1" for="trashSort">Сортировка</label>
+              <select id="trashSort" name="sort" class="form-select" style="border-radius: var(--radius-lg);">
                 <option value="id" <?= ($sort ?? 'deleted_at') === 'id' ? 'selected' : '' ?>>По ID аккаунта</option>
                 <option value="login" <?= ($sort ?? 'deleted_at') === 'login' ? 'selected' : '' ?>>По логину (А-Я)</option>
                 <option value="email" <?= ($sort ?? 'deleted_at') === 'email' ? 'selected' : '' ?>>По Email (А-Я)</option>
                 <option value="deleted_at" <?= ($sort ?? 'deleted_at') === 'deleted_at' ? 'selected' : '' ?>>По дате удаления (сначала новые)</option>
               </select>
             </div>
-            <div class="col-md-4 d-flex align-items-center gap-4 pt-2">
+            <div class="col-md-4 d-flex align-items-center flex-wrap gap-2">
               <div class="form-check">
                 <input class="form-check-input" type="checkbox" name="only_empty" value="1" id="onlyEmptyCheck" <?= !empty($_GET['only_empty']) ? 'checked' : '' ?>>
                 <label class="form-check-label small fw-semibold" for="onlyEmptyCheck">Только пустые (без логина и email)</label>
@@ -448,9 +449,11 @@ $pageTableQuery = $pageTable !== 'accounts' ? '?table=' . urlencode($pageTable) 
         <input class="form-check-input" type="checkbox" id="retentionEnabled" <?= !empty($trashSettings['enabled']) ? 'checked' : '' ?>>
         <label class="form-check-label small" for="retentionEnabled">Включена</label>
       </div>
-      <span class="small text-muted">Удалять навсегда старше</span>
-      <input type="number" inputmode="numeric" min="1" max="3650" class="form-control form-control-sm" id="retentionDays" value="<?= (int)$retentionDays ?>">
-      <span class="small text-muted">дней</span>
+      <label class="small text-muted" for="retentionDays">Удалять навсегда старше</label>
+      <div class="d-flex align-items-center gap-2">
+        <input type="number" inputmode="numeric" min="1" max="3650" class="form-control form-control-sm" id="retentionDays" value="<?= (int)$retentionDays ?>">
+        <span class="small text-muted">дней</span>
+      </div>
       <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" id="saveRetentionBtn">
         <?= AnimatedIcons::html('check', 'me-1') ?> Сохранить
       </button>

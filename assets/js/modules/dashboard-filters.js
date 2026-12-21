@@ -436,12 +436,13 @@ function initFiltersModule() {
   initializePharmaSlider();
   initializeFriendsSlider();
   
-  // Настройка обработчиков input полей
-  setupFilterInputs();
-  
-  // Настройка обработчиков select полей
-  setupFilterSelects();
-  
+  // Современная форма уже обслуживается filters-modern.js. Второй
+  // обработчик bm_status запускал ещё один запрос с теми же параметрами.
+  if (!getElementById('filtersForm')) {
+    setupFilterInputs();
+    setupFilterSelects();
+  }
+
   if (typeof logger !== 'undefined') {
     logger.debug('✅ Модуль фильтров инициализирован');
   }

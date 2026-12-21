@@ -1,9 +1,9 @@
 <!-- Модальное окно настроек экспорта -->
-<div class="modal fade" id="exportSettingsModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog">
+<div class="modal fade" id="exportSettingsModal" tabindex="-1" aria-labelledby="exportSettingsTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-scrollable">
     <div class="modal-content border-0 shadow-lg">
       <div class="modal-header">
-        <h5 class="modal-title">
+        <h5 class="modal-title" id="exportSettingsTitle">
           <i class="fas fa-file-export me-2"></i>Настройки экспорта
         </h5>
         <?php /* Шапка — как у всех окон, без своей заливки: до 05.12.2026 здесь

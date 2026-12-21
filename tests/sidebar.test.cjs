@@ -78,6 +78,94 @@ test('поиск временно раскрывает папки, синхро�
   empty.check(true);
 });
 
+test('поиск, навигация и обновление меняют только затронутые строки колонки', () => {
+  const writes = [];
+  function element(attrs = {}) {
+    const classes = new Set();
+    return {
+      getAttribute: k => attrs[k] ?? null,
+      hasAttribute: k => k in attrs,
+      setAttribute(k, v) { writes.push(k); attrs[k] = String(v); },
+      removeAttribute(k) { if (k in attrs) writes.push(k); delete attrs[k]; },
+      get hidden() { return 'hidden' in attrs; },
+      set hidden(v) { writes.push('hidden'); if (v) attrs.hidden = ''; else delete attrs.hidden; },
+      get tabIndex() { return Number(attrs.tabindex ?? 0); },
+      set tabIndex(v) { this.setAttribute('tabindex', v); },
+      classList: {
+        contains: k => classes.has(k),
+        toggle(k, v) { if (v) classes.add(k); else classes.delete(k); }
+      },
+      focus() { document.activeElement = this; },
+      addEventListener(k, fn) { this[k] = fn; }
+    };
+  }
+  function tracked(key, value) {
+    return {
+      get [key]() { return value; },
+      set [key](v) { writes.push(key); value = v; }
+    };
+  }
+  const root = element(), list = element(), field = element();
+  const rows = ['Готов', 'Новый', 'Новые'].map(name => element({ 'data-status': name }));
+  const buttons = rows.map(row => {
+    const button = element({ 'data-status': row.getAttribute('data-status') });
+    const nodes = { '.sb-mark': element(), '.sb-mag i': { style: tracked('transform', '') } };
+    button.querySelector = s => nodes[s];
+    button.parentElement = row;
+    row.closest = () => row.hidden ? row : null;
+    return button;
+  });
+  const ids = { macSidebar: root, sbSearch: field, sbStatuses: list, sbNothing: element(), sbTotal: tracked('textContent', '0') };
+  const document = { documentElement: element(), getElementById: id => ids[id], addEventListener() {} };
+  const window = { location: { search: '' }, addEventListener(k, fn) { this[k] = fn; } };
+  root.querySelectorAll = s => ({ '.sb-status': buttons, '#sbStatuses > .sb-row': rows })[s] || [];
+  list.querySelectorAll = () => buttons;
+  list.contains = x => rows.includes(x) || buttons.includes(x);
+  vm.runInNewContext(fs.readFileSync('assets/js/modules/sidebar.js', 'utf8'), { window, document, URLSearchParams });
+  const sidebar = window.DashboardSidebar;
+  const update = () => sidebar.update({ Готов: 5, Новый: 2, Новые: 1 }, 8);
+  const search = value => field.input({ target: { value } });
+  const stops = () => buttons.filter(b => b.tabIndex === 0);
+  sidebar.init();
+  update();
+  assert.equal(ids.sbTotal.textContent, '8');
+  assert.equal(buttons[1].querySelector('.sb-mag i').style.transform, 'scaleX(0.4)');
+  assert.deepEqual(stops(), [buttons[0]]);
+  writes.length = 0;
+  update();
+  window.popstate();
+  assert.deepEqual(writes, [], 'те же числа и выбор не должны переписывать атрибуты и текст');
+  search('но');
+  assert.deepEqual(stops(), [buttons[1]]);
+  writes.length = 0;
+  search('нов');
+  assert.deepEqual(writes, [], 'при тех же совпадениях не переписываем hidden и tabindex');
+  buttons[1].focus();
+  const press = key => list.keydown({ key, currentTarget: list, preventDefault() {} });
+  press('ArrowDown');
+  assert.deepEqual(writes, ['tabindex', 'tabindex']);
+  assert.equal(document.activeElement, buttons[2]);
+  press('ArrowDown');
+  assert.equal(writes.length, 2, 'у края списка стрелка не меняет DOM');
+  press('Home');
+  assert.equal(document.activeElement, buttons[1], 'пропускаем скрытую поиском первую строку');
+  press('End');
+  assert.equal(document.activeElement, buttons[2]);
+  window.location.search = '?status[]=Новый';
+  window.popstate();
+  assert.deepEqual(stops(), [buttons[2]], 'фокус важнее подсветки');
+  assert.equal(buttons[1].getAttribute('aria-current'), 'true');
+  assert.equal(buttons[1].querySelector('.sb-mark').getAttribute('title'), 'Убрать из выбранных');
+  field.focus();
+  search('');
+  assert.deepEqual(stops(), [buttons[1]], 'при выходе из списка Tab снова ведёт к выбранному');
+  search('нет такого');
+  assert.deepEqual(stops(), []);
+  assert.equal(ids.sbNothing.hidden, false);
+  search('');
+  assert.deepEqual(stops(), [buttons[1]]);
+});
+
 test('полоски: как на сервере — от самого большого, не меньше 0.02, ноль — ноль', () => {
   const l = logic();
   const s = plain(l.shares({ sold: 1585, active: 101, '': 7, Ban: 0, archived: 12, 1: 3 }));

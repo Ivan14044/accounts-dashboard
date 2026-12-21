@@ -76,6 +76,29 @@ class StatisticsService {
     }
 
     /**
+     * Карточки и меню используют числа по всей активной таблице. Ключ кэша
+     * зависит от базы, таблицы и её изменений, но не от текста поиска.
+     * @return array{total:int,byStatus:array<string,int>}
+     */
+    public function getStatusTotals(): array {
+        return StatsCache::remember($this->cacheKey('status_totals', []), Config::STATS_FILE_CACHE_TTL, function () {
+            return $this->queryStatusTotals();
+        });
+    }
+
+    private function queryStatusTotals(): array {
+        $where = $this->metadata->columnExists('deleted_at') ? 'WHERE deleted_at IS NULL' : '';
+        if (!$this->metadata->columnExists('status')) {
+            $rows = $this->db->prepare("SELECT COUNT(*) AS total FROM {$this->table} $where");
+            return ['total' => (int)($rows[0]['total'] ?? 0), 'byStatus' => []];
+        }
+        // Итог складываем из групп. Так NULL и пустая строка попадают в
+        // «Без статуса» и не смешиваются со строкой итога WITH ROLLUP.
+        $sql = "SELECT status, COUNT(*) AS status_count FROM {$this->table} $where GROUP BY status";
+        return self::splitStatusGroups($this->db->prepare($sql, [], 'unfiltered_stats_combined'));
+    }
+
+    /**
      * Собственно расчёт статистики — полный скан таблицы.
      * Публичный только потому, что вызывается из замыкания кэша (PHP 7.3 не даёт
      * замыканию доступа к private-методам через $self).
@@ -188,80 +211,10 @@ class StatisticsService {
         
         // Если нужна статистика БЕЗ фильтра (для сравнения)
         if ($filter && $filter->getConditionsCount() > 0) {
-            // ОПТИМИЗАЦИЯ: Получаем общую статистику без фильтра одним запросом
-            // Исключаем удаленные записи
-            $unfilteredWhere = '';
-            if ($this->metadata->columnExists('deleted_at')) {
-                $unfilteredWhere = 'WHERE deleted_at IS NULL';
-            }
-            
-            // Нефильтрованная статистика: обычный GROUP BY, общее число складываем
-            // из групп в PHP.
-            //
-            // Раньше здесь был WITH ROLLUP и COALESCE(status,''), а разбор шёл по
-            // правилу «status пустой — значит это итоговая строка ROLLUP». Беда в
-            // том, что COALESCE делает пустыми ОБЕ строки: итоговую (у неё
-            // status = NULL) и настоящую группу пустых статусов. Проверено
-            // запросом на стенде — приходили обе, со счётчиками 182 021 и 36.
-            // Настоящая группа при этом не попадала в список вовсе, и карточка
-            // «Без статуса» показывала «-», стоило применить любой фильтр.
-            //
-            // GROUPING() здесь не помощник: он есть только в MySQL 8 (версия
-            // прода неизвестна) и всё равно не отличил бы итоговую строку от
-            // настоящей группы со status IS NULL — обе приходят с NULL.
-            // Без ROLLUP неоднозначности нет вообще, а запрос остаётся один.
-            $unfilteredSql = "
-            SELECT status, COUNT(*) as status_count
-            FROM {$this->table}
-            $unfilteredWhere
-            GROUP BY status
-            ";
-
-            $unfilteredStats = $this->db->prepare($unfilteredSql, [], 'unfiltered_stats_combined');
-
-            $split = self::splitStatusGroups($unfilteredStats);
-            $totalUnfiltered    = $split['total'];
+            $split = $this->queryStatusTotals();
+            $totalUnfiltered = $split['total'];
             $byStatusUnfiltered = $split['byStatus'];
 
-            // Если WITH ROLLUP не сработал, делаем отдельные запросы
-            if ($totalUnfiltered === 0) {
-                $unfilteredSql = "
-                SELECT 
-                    COUNT(*) as total,
-                    SUM(CASE WHEN status IS NULL OR status = '' THEN 1 ELSE 0 END) as empty_status
-                FROM {$this->table}
-                $unfilteredWhere
-                ";
-                
-                $unfilteredStats = $this->db->prepare($unfilteredSql, []);
-                $unfilteredData = $unfilteredStats[0] ?? [];
-                $totalUnfiltered = (int)($unfilteredData['total'] ?? 0);
-                
-                // Статистика по статусам БЕЗ фильтра
-                $unfilteredStatusSql = "
-                SELECT COALESCE(status, '') as status, COUNT(*) as count
-                FROM {$this->table}
-                $unfilteredWhere
-                GROUP BY status
-                ORDER BY status
-                ";
-                
-                $unfilteredStatusStats = $this->db->prepare($unfilteredStatusSql, [], 'unfiltered_status_stats');
-                
-                foreach ($unfilteredStatusStats as $row) {
-                    $status = $row['status'] ?? '';
-                    $byStatusUnfiltered[$status] = (int)$row['count'];
-                }
-                
-                // Упорядочиваем статусы без фильтра по алфавиту,
-                // чтобы отображение в разных частях дашборда было единообразным.
-                if (!empty($byStatusUnfiltered)) {
-                    $sortedUnfiltered = $byStatusUnfiltered;
-                    uksort($sortedUnfiltered, 'strnatcasecmp');
-                    $byStatusUnfiltered = $sortedUnfiltered;
-                }
-            }
-            
             // Для отфильтрованной статистики используем уже полученные данные
             $filteredTotal = $total;
             $byStatusFiltered = $byStatus;

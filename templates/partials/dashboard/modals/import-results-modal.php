@@ -27,15 +27,15 @@
   }
   .imp-done__sparks { position: absolute; left: -100%; top: -100%; width: 300%; height: 300%; pointer-events: none; }
 </style>
-<div class="modal fade" id="importResultsModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="importResultsModal" tabindex="-1" aria-labelledby="importResultsTitle" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-scrollable">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title">
+        <h5 class="modal-title" id="importResultsTitle">
           <i class="fas fa-check-circle text-success me-2"></i>
           Результаты импорта аккаунтов
         </h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
       </div>
       <div class="modal-body" id="importResultsBody">
         <!-- Контент загружается через JS -->

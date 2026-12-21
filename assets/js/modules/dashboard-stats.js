@@ -25,10 +25,8 @@ function updateStatValue(element, newValue) {
   if (!element) return;
 
   const oldValue = parseInt(element.textContent.replace(/\s/g, '')) || 0;
-  const formattedNewValue = newValue.toLocaleString('ru-RU');
-
   if (oldValue !== newValue) {
-    element.textContent = formattedNewValue;
+    element.textContent = newValue.toLocaleString('ru-RU');
     element.classList.add('updated');
     setTimeout(() => {
       element.classList.remove('updated');

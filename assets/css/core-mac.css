@@ -770,6 +770,13 @@ html.mac-ui .form-check-input[type="checkbox"]:checked:hover {
   border-color: var(--mac-check-on-hover);
   background-color: var(--mac-check-on-hover);
 }
+/* Часть строк отмечена. Отображаем то же состояние, что видит браузер. */
+html.mac-ui #selectAll:indeterminate {
+  border-color: var(--mac-check-on);
+  background-color: var(--mac-check-on);
+  background-image: linear-gradient(var(--mac-accent-ink), var(--mac-accent-ink));
+  background-size: 10px 2px;
+}
 html.mac-ui input[type="checkbox"]::after,
 html.mac-ui input[type="checkbox"]:checked::after,
 html.mac-ui .form-check-input[type="checkbox"]:checked::after { content: none; }
@@ -1934,6 +1941,22 @@ html.mac-ui .sb-open-i {
      ширину: auto-fit раздувал 1–3 оставшиеся до края экрана */
   html.mac-ui #statsRow.stats-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); }
 
+  /* Если осталась одна карточка, подпись, число и ссылка помещаются
+     в одну строку. Свои карточки по-прежнему располагаются сеткой. */
+  html.mac-ui #statsRow:not(:has(> .stat-card[data-card^="custom:"]:not(.hidden):not([hidden]))) > .stat-card[data-card="empty_status"]:not([hidden]):not(.hidden) {
+    grid-column: 1 / -1;
+    justify-self: start;
+    flex-direction: row;
+    align-items: center;
+    min-height: 0;
+    padding: 10px 44px 10px 16px;
+    gap: 14px;
+  }
+  html.mac-ui #statsRow:not(:has(> .stat-card[data-card^="custom:"]:not(.hidden):not([hidden]))) .stat-card[data-card="empty_status"] :is(.stat-header, .stat-value, .stat-action) {
+    padding: 0;
+    margin: 0;
+  }
+
   /* Ряд карточек без единой видимой карточки (статусы и «Всего» спрятаны
      выше, своих карточек нет) — без своего отступа: иначе между заголовком и
      фильтрами стояли два пустых промежутка подряд (замер: 32px вместо 16). */
@@ -2134,7 +2157,7 @@ html.mac-ui .sb-open-i {
     visibility: visible;
     transform: translate(-50%, 0) scale(1);
     /* появление — с лёгкой пружиной */
-    transition: opacity .3s var(--mac-ease), transform .5s cubic-bezier(.34, 1.36, .64, 1), visibility 0s;
+    transition: opacity .13s var(--mac-ease), transform .2s cubic-bezier(.25, 1.08, .5, 1), visibility 0s;
   }
   /* Раскрытый выпадающий список лёг на панель — она уходит так же, как без
      выбора, и возвращается после закрытия (selection-dock.js). Список
@@ -2286,24 +2309,20 @@ html.mac-ui .sb-open-i {
    пятна страницы — акцент, точки статусов, обои, — иначе стекла не видно.
    Размытие проявляется вместе с затемнением (прозрачность самого слоя).
 
-   Грабля Bootstrap: окно начинает выезжать только ПОСЛЕ того, как
-   затемнение проявилось, — он ждёт столько, сколько длится ПЕРВЫЙ переход
-   в transition затемнения. Плавные .32s задержали бы окно на треть
-   секунды. Поэтому первым стоит пустой переход visibility .12s (значение
-   не меняется, ждать Bootstrap будет 125 мс — раньше прежних 150), а
-   затемнение доплывает .32s уже вместе с выездом окна. */
+   Bootstrap ждёт первый переход фона перед показом окна. Короткий
+   переход visibility позволяет фону и окну проявиться вместе. */
 html.mac-ui .modal-backdrop,
 html.mac-ui .offcanvas-backdrop {
   --bs-backdrop-opacity: 1;
   background-color: var(--mac-backdrop) !important;
   -webkit-backdrop-filter: var(--mac-backdrop-blur);
   backdrop-filter: var(--mac-backdrop-blur);
-  transition: opacity .2s ease-in;
+  transition: opacity .09s ease-in;
 }
 html.mac-ui .modal-backdrop.show,
 html.mac-ui .offcanvas-backdrop.show {
   opacity: 1;
-  transition: visibility .12s linear, opacity .32s ease-out;
+  transition: visibility .01s linear, opacity .16s ease-out;
 }
 /* Затемнение вопросов и окон папок (<dialog>, dialogs.js). Запасное
    значение внутри var() — для браузеров, где ::backdrop не видит
@@ -2342,7 +2361,7 @@ html.mac-ui .modal-content {
    размывалось. Поэтому .modal стоит непрозрачным, а проявляются лист
    (::before, кромка) и содержимое по отдельности; размер — transform у
    .modal-dialog. Закрытие: Bootstrap ждёт столько, сколько длится переход
-   у .modal, — переход visibility с задержкой .2s даёт ему эти 200 мс, за
+   у .modal, — переход visibility с задержкой .12s даёт ему эти 120 мс, за
    которые содержимое гаснет (transitionend не придёт — значение не
    меняется, сработает его страховочный таймер). Кривые — без перелёта. */
 /* Блик, пробегающий по стеклу при открытии (с 08.12.2026): одна полоса
@@ -2396,44 +2415,36 @@ html.mac-ui .modal-content {
     pointer-events: none;
   }
 
-  html.mac-ui .modal.fade { transition: visibility 0s linear .2s; }
+  html.mac-ui .modal.fade { transition: visibility 0s linear .12s; }
   html.mac-ui .modal.fade:not(.show) { opacity: 1; }
   html.mac-ui .modal.fade .modal-dialog {
-    transform: translate3d(0, 16px, 0) scale(.955);
-    transition: transform .2s cubic-bezier(.4, 0, 1, 1);
+    transform: translate3d(0, 8px, 0) scale(.98);
+    transition: transform .12s cubic-bezier(.4, 0, 1, 1);
   }
   html.mac-ui .modal.fade.show .modal-dialog {
     transform: none;
-    transition: transform .44s cubic-bezier(.16, 1, .3, 1);
+    transition: transform .14s cubic-bezier(.16, 1, .3, 1);
   }
   html.mac-ui .modal.fade .modal-content::before,
   html.mac-ui .modal.fade .modal-content::after {
     opacity: 0;
-    transition: opacity .16s ease-in;
+    transition: opacity .1s ease-in;
   }
   html.mac-ui .modal.fade.show .modal-content::before,
   html.mac-ui .modal.fade.show .modal-content::after {
     opacity: 1;
-    transition: opacity .26s ease-out;
+    transition: opacity .14s ease-out;
   }
-  /* Содержимое «проявляется» вслед за листом: шапка, тело, кнопки — по
-     очереди, из лёгкой размытости и снизу на 6px. В конце transform и
-     filter — none: оставленный blur(0) сделал бы тело рамкой для размытия
-     вложенных меню, а transform — рамкой для их position: fixed. */
+  /* Движется сам лист. Анимация blur у каждого раздела заставляла
+     браузер размывать всю форму и текст при каждом кадре открытия. */
   html.mac-ui .modal.fade .modal-content > * {
     opacity: 0;
-    transform: translate3d(0, 6px, 0);
-    filter: blur(3px);
-    transition: opacity .14s ease-in, transform .14s ease-in, filter .14s ease-in;
+    transition: opacity .1s ease-in;
   }
   html.mac-ui .modal.fade.show .modal-content > * {
     opacity: 1;
-    transform: none;
-    filter: none;
-    transition: opacity .3s ease-out, transform .46s cubic-bezier(.16, 1, .3, 1), filter .3s ease-out;
+    transition: opacity .14s ease-out;
   }
-  html.mac-ui .modal.fade.show .modal-content > :nth-child(2) { transition-delay: .045s; }
-  html.mac-ui .modal.fade.show .modal-content > :nth-child(n+3) { transition-delay: .09s; }
 
   /* То же стекло у остальных окон (владелец: «проанализируй и на других
      окнах, чтобы все формы были в одном стиле, как левая панель»):
@@ -2466,18 +2477,17 @@ html.mac-ui .modal-content {
     pointer-events: none;
   }
 }
-/* Вопрос выезжает так же, как окно: дольше и с плавным замедлением
-   (было .16s ease-out — «резко»). Кривая без перелёта. */
+/* То же движение у вопросов и быстрого поиска. */
 @media (min-width: 576px) and (prefers-reduced-motion: no-preference) {
-  html.mac-ui .app-dialog[open] { animation: mac-win-in .4s cubic-bezier(.16, 1, .3, 1); }
-  html.mac-ui .app-dialog[open]::backdrop { animation: app-dialog-fade .3s ease-out; }
-  html.mac-ui .quick-search-container { animation: mac-win-in .4s cubic-bezier(.16, 1, .3, 1); }
+  html.mac-ui .app-dialog[open] { animation: mac-win-in .18s cubic-bezier(.16, 1, .3, 1); }
+  html.mac-ui .app-dialog[open]::backdrop { animation: app-dialog-fade .15s ease-out; }
+  html.mac-ui .quick-search-container { animation: mac-win-in .18s cubic-bezier(.16, 1, .3, 1); }
   html.mac-ui .modal.show .modal-content::before,
   html.mac-ui .modal.show .modal-content::after,
-  html.mac-ui .app-dialog[open]::after { animation: mac-glass-sweep 1.15s cubic-bezier(.45, .05, .25, 1) .14s both; }
+  html.mac-ui .app-dialog[open]::after { animation: mac-glass-sweep .48s cubic-bezier(.45, .05, .25, 1) .04s both; }
 }
 @keyframes mac-win-in {
-  from { opacity: 0; transform: translate3d(0, 14px, 0) scale(.955); }
+  from { opacity: 0; transform: translate3d(0, 8px, 0) scale(.98); }
   to   { opacity: 1; transform: none; }
 }
 
@@ -2524,11 +2534,12 @@ html.mac-ui .results-feedback.is-error { color: var(--mac-danger); border-color:
    серый, что у подписей колонки. !important — у Bootstrap .text-muted с ним же. */
 html.mac-ui .modal .text-muted { color: var(--mac-ink-2) !important; }
 
-/* 9.3 Шапка и подвал — часть того же листа: без полос заливки, тонкая линия */
+/* 9.3 Шапка и подвал — часть того же листа. В тёмной теме core-dark.css
+   задаёт обеим полосам непрозрачную заливку и границу с !important. */
 html.mac-ui .modal-header,
 html.mac-ui .modal-footer {
-  background: transparent;
-  border-color: var(--mac-sep);
+  background: transparent !important;
+  border-color: var(--mac-sep) !important;
 }
 html.mac-ui .modal-title,
 html.mac-ui .modal-body,
@@ -2888,6 +2899,14 @@ html.mac-ui .find-list__group.is-warning .find-list__group-title { color: var(--
    теме лежали на стекле меню сплошными плашками (стенд, 08.12.2026).
    !important — у старых слоёв поля и кнопки красятся с ним же
    (core-theme.css, core-dark.css). Стережёт tests/test_liquid_glass.php. */
+/* Редактор в ячейке и поля окон получают одну видимую рамку.
+   Внутренний отступ не даёт контейнеру прокрутки обрезать её. */
+html.mac-ui #accountsTable [data-editing] > .form-control:focus,
+html.mac-ui :is(.modal, .app-dialog, .offcanvas, .dropdown-menu) :is(.form-control, .form-select, textarea, select, input[type="text"], input[type="email"], input[type="password"], input[type="search"], input[type="number"]):focus-visible {
+  outline: 2px solid var(--mac-accent) !important;
+  outline-offset: -1px;
+  box-shadow: var(--mac-field-in) !important;
+}
 html.mac-ui :is(.modal, .app-dialog, .offcanvas, .dropdown-menu) :is(.form-control, .form-select, textarea, select, input[type="text"], input[type="email"], input[type="password"], input[type="search"], input[type="number"]) {
   background-color: var(--mac-field) !important;
   border-color: var(--mac-field-line) !important;
@@ -2895,7 +2914,7 @@ html.mac-ui :is(.modal, .app-dialog, .offcanvas, .dropdown-menu) :is(.form-contr
 }
 html.mac-ui :is(.modal, .app-dialog, .offcanvas, .dropdown-menu) :is(.form-control, .form-select, textarea, select, input[type="text"], input[type="email"], input[type="password"], input[type="search"], input[type="number"]):focus {
   border-color: var(--mac-accent) !important;
-  box-shadow: var(--mac-field-in), 0 0 0 3.5px color-mix(in srgb, var(--mac-accent) 26%, transparent) !important;
+  box-shadow: var(--mac-field-in) !important;
 }
 html.mac-ui :is(.modal, .app-dialog, .offcanvas, .dropdown-menu) :is(.form-control, .form-select, textarea, select, input[type="text"], input[type="email"], input[type="password"], input[type="search"], input[type="number"]):disabled {
   background-color: var(--mac-fill-2) !important;
@@ -2934,6 +2953,14 @@ html.mac-ui :is(.modal, .app-dialog, .offcanvas) :is(.alert, details, .card) { b
 html.mac-ui .modal .card { background-color: var(--mac-btn-glass); }
 
 /* ── 7. Доступность ───────────────────────────────────────────────────── */
+
+/* Без размытия за текстом окна и меню остаются видны буквы таблицы. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html.mac-ui body {
+    --mac-win-glass: var(--mac-win);
+    --mac-pop-glass: var(--mac-win);
+  }
+}
 
 @media (prefers-reduced-transparency: reduce) {
   html.mac-ui .toolbar-row--selection,

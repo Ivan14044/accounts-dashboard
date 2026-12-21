@@ -70,7 +70,7 @@ $TOKEN_CLIP   = isset($TOKEN_CLIP)   ? (int)$TOKEN_CLIP   : 20;
           $isNumeric     = isset($NUMERIC_COLS) && in_array($k, $NUMERIC_COLS, true);
           $fieldTypeAttr = $isNumeric ? ' data-field-type="numeric"' : '';
           ?>
-          <?php if (($v === null || $v === '') && $k !== 'password' && $k !== 'email_password' && $k !== 'id' && $k !== 'actions'): ?>
+          <?php if (($v === null || $v === '') && $k !== 'password' && $k !== 'email_password' && $k !== 'id' && $k !== 'actions' && $k !== 'status'): ?>
             <div class="editable-field-wrap" data-row-id="<?= (int)$r['id'] ?>" data-field="<?= e($k) ?>"<?= $fieldTypeAttr ?>>
               <span class="text-muted field-value">—</span>
             </div>

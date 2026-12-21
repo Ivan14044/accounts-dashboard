@@ -13,13 +13,24 @@
 (function() {
   'use strict';
 
-  const CLIP_LEN = 80;
-  const TOKEN_CLIP = 20;
-  const LONG_FIELDS = ['cookies', 'first_cookie', 'user_agent', 'extra_info_1', 'extra_info_2', 'extra_info_3', 'extra_info_4'];
+  const config = window.__DASHBOARD_CONFIG__ || {};
+  const CLIP_LEN = config.clipLen || 80;
+  const TOKEN_CLIP = config.tokenClip || 20;
+  const NUMERIC_COLS = new Set(config.numericCols || []);
+  const LONG_FIELDS = config.longFields || ['cookies', 'first_cookie', 'user_agent', 'extra_info_1', 'extra_info_2', 'extra_info_3', 'extra_info_4'];
 
   const getEl = (id) => (typeof domCache !== 'undefined' && domCache.getById ? domCache.getById(id) : document.getElementById(id));
   const getSel = (sel) => (typeof domCache !== 'undefined' && domCache.get ? domCache.get(sel) : document.querySelector(sel));
   const NO_HIDDEN = new Set();
+
+  // Та же классификация, что у resolveStatusTone в шаблоне строк.
+  function statusTone(status) {
+    if (!status) return 'warning';
+    if (/invalid|error|ban|block|fraud|dead|reject|fail/.test(status)) return 'danger';
+    if (/new|valid|active|ready|^ok$|success|done/.test(status)) return 'success';
+    if (/check|pending|wait|progress|warm|selphi|review/.test(status)) return 'warning';
+    return 'muted';
+  }
 
   function shouldVirtualize(rowCount, threshold) {
     const perPage = parseInt(new URLSearchParams(window.location.search).get('per_page') || '25', 10);
@@ -92,7 +103,7 @@
         updateSelectedCount();
       }
       if (typeof refreshDashboardData === 'function') {
-        refreshDashboardData();
+        refreshDashboardData({ navigation: true });
       }
     }
 
@@ -147,7 +158,7 @@
         }
         return;
       }
-      if (this.virtualScroller) this.virtualScroller.disable(true);
+      if (this.virtualScroller && this.virtualScroller.enabled) this.virtualScroller.disable(true);
       // Скрытых колонок в строках нет вовсе (columns-cards-settings.js,
       // getHiddenColumns): раньше каждая строка несла все колонки таблицы, а
       // лишние прятались стилем после отрисовки. Ответ запоминаем, чтобы
@@ -158,31 +169,66 @@
       this.rowsById = new Map(rows.map(r => [String(r.id), r]));
       // Пришли свежие данные — запомненные раньше полные значения могли устареть.
       if (window.CellValues && typeof window.CellValues.clearCache === 'function') window.CellValues.clearCache();
+      this.tbody = tbody;
+      const visible = columns.filter(col => col === 'id' || !this.hiddenCols.has(col));
+      let changed = true;
       if (!rows.length) {
-        tbody.innerHTML = this.emptyStateHtml(columns.length);
-        this.tbody = tbody;
-        this.afterRender();
-        if (typeof performance !== 'undefined' && performance.mark) {
-          performance.mark('updateRows-end');
-          performance.measure('updateRows', 'updateRows-start', 'updateRows-end');
-        }
-        return;
-      }
-      const useVirtualFromStart = shouldVirtualize(rows.length, this.options.virtualization.threshold);
-      if (useVirtualFromStart && this.virtualScroller) {
-        tbody.innerHTML = '';
-        this.tbody = tbody;
-        this.virtualScroller.enableFromData(rows, columns, (row, cols) => this.renderRow(row, cols));
-        this.afterRender();
+        this.rendered = null;
+        tbody.innerHTML = this.emptyStateHtml(visible.length);
+      } else if (this.virtualScroller && shouldVirtualize(rows.length, this.options.virtualization.threshold)) {
+        this.rendered = null;
+        this.virtualScroller.enableFromData(rows, visible, (row, cols) => this.renderRow(row, cols));
       } else {
-        tbody.innerHTML = rows.map(row => this.renderRow(row, columns)).join('');
-        this.tbody = tbody;
-        this.afterRender();
+        changed = this.renderBody(rows, visible);
+      }
+      if (changed) this.afterRender();
+      else {
+        if (typeof initCheckboxStates === 'function') initCheckboxStates();
+        if (typeof updateSelectedCount === 'function') updateSelectedCount();
       }
       if (typeof performance !== 'undefined' && performance.mark) {
         performance.mark('updateRows-end');
         performance.measure('updateRows', 'updateRows-start', 'updateRows-end');
       }
+      return changed;
+    }
+
+    // Для повторного ответа сравниваем только отображаемые поля. Данные
+    // для копирования и правки уже обновлены выше, даже у скрытых колонок.
+    // Снимок значений нужен отдельно: inline-edit меняет сам объект строки.
+    renderBody(rows, columns) {
+      const body = this.tbody;
+      const layout = JSON.stringify([columns, this.hiddenCols.has('id')]);
+      const prev = this.rendered;
+      const sameLayout = prev && prev.layout === layout && body.rows &&
+        prev.nodes.length === rows.length && body.rows.length === rows.length;
+      const fields = Array.from(new Set(['id', 'status', ...columns]));
+      const values = rows.map(row => fields.map(field => row[field]));
+      const dirty = [];
+      if (sameLayout) {
+        for (let i = 0; i < rows.length; i++) {
+          if (prev.nodes[i] !== body.rows[i] || values[i].some((v, j) => v !== prev.values[i][j])) {
+            dirty.push(i);
+          }
+        }
+        if (!dirty.length) return false;
+      }
+      // При смене страницы быстрее один раз разобрать всю разметку.
+      this.rendered = null;
+      if (sameLayout && dirty.length < rows.length / 2) {
+        for (const i of dirty) body.rows[i].outerHTML = this.renderRow(rows[i], columns);
+      } else {
+        body.innerHTML = rows.map(row => this.renderRow(row, columns)).join('');
+      }
+      if (body.rows) this.rendered = { layout, values, nodes: Array.from(body.rows) };
+      return true;
+    }
+
+    // Временная разметка редактора и раскрытые поля не переживают обновление.
+    invalidateRow(element) {
+      if (!this.rendered || !element) return;
+      const i = this.rendered.nodes.indexOf(element.closest('tr[data-id]'));
+      if (i !== -1) this.rendered.nodes[i] = null;
     }
 
     // Цепь инициализаторов после рендера таблицы. Раньше тут было 5 вызовов
@@ -272,6 +318,7 @@
       if (!data || !Array.isArray(data.rows) || !data.rows.length) return false;
       const cols = Array.isArray(data.columns) ? data.columns : [];
       if (Array.isArray(needCols) && needCols.some(c => cols.indexOf(c) === -1)) return false;
+      this.rendered = null;
       this.updateRows(data);
       return true;
     }
@@ -279,6 +326,8 @@
     renderRow(row, columnKeys) {
       // Обычно набор выставил updateRows; прямой вызов без него спрашивает сам.
       const hidden = this.hiddenCols || (typeof getHiddenColumns === 'function' ? getHiddenColumns() : NO_HIDDEN);
+      const status = String(row.status ?? '').trim().toLowerCase();
+      const tone = statusTone(status);
       const cellsHtml = columnKeys.map(col => {
         if (col === 'id') {
           const idCell = `<td class="ac-cell ac-cell--id" data-col="id">
@@ -294,10 +343,10 @@
           return (hidden.has('id') ? '' : idCell) + favoriteCell;
         }
         if (hidden.has(col)) return '';
-        return `<td class="ac-cell" data-col="${col}">${this.renderCellContent(col, row)}</td>`;
+        return `<td class="ac-cell" data-col="${col}">${this.renderCellContent(col, row, tone)}</td>`;
       }).join('');
 
-      return `<tr class="ac-row" data-id="${row.id}">
+      return `<tr class="ac-row" data-id="${row.id}" data-status="${this.escape(status)}" data-tone="${tone}" role="row">
         <td class="ac-cell ac-cell--checkbox checkbox-cell" data-column="checkbox">
           <div class="form-check">
             <input class="form-check-input row-checkbox" type="checkbox" value="${row.id}" title="ID записи: ${row.id}">
@@ -305,29 +354,27 @@
         </td>
         ${cellsHtml}
         <td class="ac-cell ac-cell--actions text-end" data-column="actions">
-          <a class="btn btn-sm btn-outline-primary" href="view.php?id=${row.id}">
-            <i class="fas fa-eye me-1"></i>Открыть
+          <a class="btn-table-open" href="view.php?id=${row.id}">
+            <i class="fas fa-arrow-right"></i> Открыть
           </a>
         </td>
       </tr>`;
     }
 
-    renderCellContent(col, row) {
+    renderCellContent(col, row, tone) {
       const value = row[col];
-      if ((value === undefined || value === null || value === '') && !['password', 'email_password', 'id', 'actions'].includes(col)) {
-        return `<div class="editable-field-wrap" data-row-id="${row.id}" data-field="${col}">
-          <span class="text-muted field-value">—</span>
-        </div>`;
+      const type = NUMERIC_COLS.has(col) ? ' data-field-type="numeric"' : '';
+      const wrap = `<div class="editable-field-wrap" data-row-id="${row.id}" data-field="${col}"${type}>`;
+      // У большинства полей значение пустое. Пробелы между тегами
+      // добавляли по два лишних текстовых узла на каждое такое поле.
+      if ((value == null || value === '') && col !== 'password' && col !== 'email_password' && col !== 'status') {
+        return wrap + '<span class="text-muted field-value">—</span></div>';
       }
       if (col === 'email') {
-        return `<div class="editable-field-wrap" data-row-id="${row.id}" data-field="${col}">
-          <a href="mailto:${this.escape(value)}" class="text-decoration-none field-value">${this.escape(value)}</a>
-        </div>`;
+        return wrap + `<a href="mailto:${this.escape(value)}" class="text-decoration-none field-value">${this.escape(value)}</a></div>`;
       }
       if (col === 'login') {
-        return `<div class="editable-field-wrap" data-row-id="${row.id}" data-field="${col}">
-          <span class="fw-semibold field-value">${this.escape(value)}</span>
-        </div>`;
+        return wrap + `<span class="fw-semibold field-value">${this.escape(value)}</span></div>`;
       }
       if (col === 'password' || col === 'email_password') {
         const displayDots = !value ? '<span class="pw-dots text-muted">(не задан)</span>' : '<span class="pw-dots">••••••••</span>';
@@ -343,25 +390,24 @@
           </span>`;
       }
       if (col === 'status') {
-        const statusValue = String(value || '').toLowerCase();
-        let badgeClass = 'badge-default';
-        let displayText = value || '—';
-        if (value === null || value === '') {
-          badgeClass = 'badge-empty-status';
-          displayText = 'Пустой статус';
-        } else if (statusValue.includes('new')) {
-          badgeClass = 'badge-new';
-        } else if (statusValue.includes('add_selphi_true')) {
-          badgeClass = 'badge-add_selphi_true';
-        } else if (statusValue.includes('error')) {
-          badgeClass = 'badge-error_login';
-        }
-        return `<div class="editable-field-wrap" data-row-id="${row.id}" data-field="${col}">
-          <span class="badge ${badgeClass} field-value">${this.escape(displayText)}</span>
+        const empty = value == null || value === '';
+        const badge = empty ? 'badge-empty-status' : {
+          success: 'badge-new', danger: 'badge-error_login', warning: 'badge-add_selphi_true'
+        }[tone] || 'badge-default';
+        return `<div class="editable-field-wrap" data-row-id="${row.id}" data-field="status">
+          <span class="badge ${badge} field-value" data-tone="${tone}">${empty ? 'Пустой статус' : this.escape(value)}</span>
+        </div>`;
+      }
+      if (col === 'bundle') {
+        const lead = String(value) === String(row.id) ? ' <span class="badge badge-new">главный</span>' : '';
+        return `<div class="editable-field-wrap" data-row-id="${row.id}" data-field="bundle">
+          <a href="?q=${encodeURIComponent(value)}" class="text-decoration-none field-value" title="Показать всю связку: главный аккаунт и его доноры">
+            <i class="fas fa-link me-2"></i>${this.escape(value)}${lead}
+          </a>
         </div>`;
       }
       if (col === 'social_url' && /^https?:\/\//i.test(String(value || ''))) {
-        return `<div class="editable-field-wrap" data-row-id="${row.id}" data-field="${col}">
+        return `<div class="editable-field-wrap" data-row-id="${row.id}" data-field="${col}"${type}>
           <a href="${this.escape(value)}" target="_blank" rel="noopener" class="text-decoration-none field-value">
             <i class="fas fa-external-link-alt me-2"></i>${this.escape(value)}
           </a>
@@ -370,16 +416,14 @@
       // Обрезанное значение: полное НЕ кладём в DOM (вес) — оно в rowsData / по требованию
       if (typeof value === 'string' && value.length > CLIP_LEN) {
         const clipped = this.clip(value, CLIP_LEN);
-        return `<div class="editable-field-wrap" data-row-id="${row.id}" data-field="${col}">
+        return `<div class="editable-field-wrap" data-row-id="${row.id}" data-field="${col}"${type}>
           <span class="truncate mono field-value" data-clipped="1" data-title="${this.escape(col)}">
             ${this.escape(clipped)}
           </span>
         </div>`;
       }
       const monoCls = LONG_FIELDS.includes(col) ? 'truncate mono ' : '';
-      return `<div class="editable-field-wrap" data-row-id="${row.id}" data-field="${col}">
-        <span class="${monoCls}field-value">${this.escape(value)}</span>
-      </div>`;
+      return wrap + `<span class="${monoCls}field-value">${this.escape(value)}</span></div>`;
     }
 
     escape(value) {

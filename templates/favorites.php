@@ -85,6 +85,11 @@ $pageTableQuery = $pageTable !== 'accounts' ? '?table=' . urlencode($pageTable) 
     }
     .favorites-count strong { color: var(--warning-600); font-weight: 700; }
     [data-bs-theme="dark"] .favorites-count strong { color: #fbbf24; }
+    @media (max-width: 479.98px) {
+      .favorites-search { flex-wrap: wrap; }
+      .favorites-search > .position-relative { flex-basis: 100%; }
+      .favorites-search > button { flex: 1; }
+    }
   </style>
 </head>
 <body class="favorites-page">
@@ -103,7 +108,7 @@ $pageTableQuery = $pageTable !== 'accounts' ? '?table=' . urlencode($pageTable) 
         <i class="fas fa-chart-line text-primary me-2"></i>
         Dashboard
       </a>
-      <div class="d-flex align-items-center gap-3">
+      <div class="page-nav-actions d-flex align-items-center gap-3">
         <span class="text-muted small fw-medium page-nav-user">
           <i class="fas fa-user-circle me-1 text-primary"></i>
           <?php 
@@ -159,21 +164,11 @@ $pageTableQuery = $pageTable !== 'accounts' ? '?table=' . urlencode($pageTable) 
     </div>
     <?php endif; ?>
     
-    <?php if (empty($rows)): ?>
-    <div class="empty-state">
-      <i class="fas fa-star empty-state-icon" style="background: linear-gradient(135deg, var(--warning-300), var(--warning-500)); -webkit-background-clip: text;"></i>
-      <h3 class="empty-state-title">Нет избранных аккаунтов</h3>
-      <p class="empty-state-desc">У вас пока нет любимых аккаунтов. Добавьте их в избранное, нажав на звездочку в главной таблице дашборда.</p>
-      <a href="index.php<?= e($pageTableQuery) ?>" class="btn btn-primary rounded-pill">
-        <?= AnimatedIcons::html('arrow-left', 'me-2') ?> Вернуться к дашборду
-      </a>
-    </div>
-    <?php else: ?>
-    
+    <?php if (!empty($rows) || $q !== ''): ?>
     <!-- Поиск -->
     <div class="card card-modern mb-4">
       <div class="card-body p-3">
-        <form method="get" class="d-flex gap-2">
+        <form method="get" class="favorites-search d-flex gap-2">
           <?php if ($pageTableQuery !== ''): ?><input type="hidden" name="table" value="<?= e($pageTable) ?>"><?php endif; ?>
           <div class="flex-grow-1 position-relative">
             <i class="fas fa-search position-absolute text-muted" style="top: 50%; left: 16px; transform: translateY(-50%);"></i>
@@ -182,7 +177,8 @@ $pageTableQuery = $pageTable !== 'accounts' ? '?table=' . urlencode($pageTable) 
               enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false"
               name="q" 
               class="form-control" 
-              placeholder="Поиск по логину, email, имени..." 
+              aria-label="Поиск в избранном"
+              placeholder="Логин, email или имя"
               value="<?= htmlspecialchars($q) ?>"
               style="padding-left: 40px; border-radius: var(--radius-lg);"
             >
@@ -199,7 +195,24 @@ $pageTableQuery = $pageTable !== 'accounts' ? '?table=' . urlencode($pageTable) 
       </div>
     </div>
     
-    <!-- Таблица (Premium Glassmorphism) -->
+    <?php endif; ?>
+
+    <?php if (empty($rows) && $q === ''): ?>
+    <div class="empty-state">
+      <i class="fas fa-star text-warning fs-1 mb-3" aria-hidden="true"></i>
+      <h3 class="empty-state-title">Нет избранных аккаунтов</h3>
+      <p class="empty-state-desc">Нажмите на звёздочку рядом с аккаунтом в главной таблице, чтобы добавить его в избранное.</p>
+      <a href="index.php<?= e($pageTableQuery) ?>" class="btn btn-primary rounded-pill">
+        <?= AnimatedIcons::html('arrow-left', 'me-2') ?> Вернуться к дашборду
+      </a>
+    </div>
+    <?php elseif (empty($rows)): ?>
+    <div class="empty-state">
+      <h3 class="empty-state-title">В избранном ничего не найдено</h3>
+      <p class="empty-state-desc">Измените запрос или сбросьте поиск.</p>
+    </div>
+    <?php else: ?>
+    <!-- Таблица -->
     <div class="dashboard-table">
       <div class="dashboard-table__inner">
         <div class="dashboard-table__scroll" style="max-height: 60vh;">

@@ -330,6 +330,18 @@
 
   // ── DOM ────────────────────────────────────────────────────────────────
 
+  // Повторная запись того же значения (даже hidden или tabIndex) уведомляет
+  // наблюдателей DOM и может заставить браузер пересчитать стили всей строки.
+  function setHidden(el, hidden) {
+    if (el && el.hidden !== hidden) el.hidden = hidden;
+  }
+
+  function setAttr(el, name, value) {
+    if (el.getAttribute(name) === value) return;
+    if (value === null) el.removeAttribute(name);
+    else el.setAttribute(name, value);
+  }
+
   function statusButtons() {
     return root ? Array.prototype.slice.call(root.querySelectorAll('.sb-status')) : [];
   }
@@ -391,8 +403,8 @@
   function showFolder(li, open) {
     var b = foldBtn(li);
     var body = foldBody(li);
-    if (b) b.setAttribute('aria-expanded', open ? 'true' : 'false');
-    if (body) body.hidden = !open;
+    if (b) setAttr(b, 'aria-expanded', open ? 'true' : 'false');
+    setHidden(body, !open);
   }
 
   function openCookieName() {
@@ -438,17 +450,18 @@
    * Подсветка папок по адресу: выбрана вся папка — aria-current; внутри
    * свёрнутой выбран статус — метка has-current (иначе выбор не видно).
    */
-  function markFolders() {
-    var st = urlState();
-    var by = lastByStatus || countsFromDom();
+  function markFolders(st, by) {
+    st = st || urlState();
+    var count = Object.keys(st.selected).length;
+    var canSelectFolder = count >= 2 && !st.selected[''];
+    if (canSelectFolder && !by) by = lastByStatus || countsFromDom();
     folderItems().forEach(function (li) {
       var b = foldBtn(li);
       if (!b) return;
-      var members = membersOf(li);
-      var whole = isFolderWhole(li, st, by);
+      var members = count ? membersOf(li) : [];
+      var whole = canSelectFolder && isFolderWhole(li, st, by, members);
       var holds = members.some(function (m) { return !!st.selected[m]; });
-      if (whole) b.setAttribute('aria-current', 'true');
-      else b.removeAttribute('aria-current');
+      setAttr(b, 'aria-current', whole ? 'true' : null);
       b.classList.toggle('has-current', !whole && holds && !isOpen(li));
     });
   }
@@ -459,11 +472,12 @@
    * @param {Element} li .sb-folder
    * @param {{selected: Object<string, boolean>}} st urlState()
    * @param {Object<string, number>} by числа статусов
+   * @param {string[]} members статусы текущей папки
    */
-  function isFolderWhole(li, st, by) {
+  function isFolderWhole(li, st, by, members) {
     var name = li.querySelector('.sb-fold .sb-name');
     return !st.selected[''] && Object.keys(st.selected).length >= 2 &&
-      isWholeGroup(st.selected, { name: name ? name.textContent : '', statuses: membersOf(li) }, by);
+      isWholeGroup(st.selected, { name: name ? name.textContent : '', statuses: members }, by);
   }
 
   /**
@@ -487,7 +501,7 @@
       return true;
     }
     var st = urlState();
-    var intent = clickIntent(st.selected, members, detail, isFolderWhole(li, st, lastByStatus || countsFromDom()));
+    var intent = clickIntent(st.selected, members, detail, isFolderWhole(li, st, lastByStatus || countsFromDom(), members));
     if (intent === 'none') return true;
     // Папка выбрана целиком — второй щелчок снимает выбор; раскрыта она или
     // нет, не меняем (за это отвечает стрелка)
@@ -519,13 +533,18 @@
   function urlState() {
     // В избранном и корзине выбранного статуса нет: status[] в адресе корзины —
     // фильтр самой корзины. «Аккаунты» тоже не выбраны — выбран свой раздел.
-    if (!isHome()) return { all: false, selected: {} };
+    if (!isHome()) return { all: false, selected: {}, statuses: [], empty: false };
     var params = new URLSearchParams(window.location.search);
     var f = filter();
     var statuses = f && typeof f.statusesInUrl === 'function'
       ? f.statusesInUrl()
       : (typeof window.getStatusValuesFromUrl === 'function' ? window.getStatusValuesFromUrl(params) : params.getAll('status[]'));
-    return activeFrom(statuses, !!params.get('empty_status'));
+    var empty = !!params.get('empty_status');
+    var state = activeFrom(statuses, empty);
+    // Заголовок использует порядок в URL, в том числе у числовых имён.
+    state.statuses = statuses;
+    state.empty = empty;
+    return state;
   }
 
   /** Числа статусов из строк колонки — пока update() ещё не приходил. */
@@ -539,21 +558,18 @@
   }
 
   /** Переписать заголовок «где я» по адресу страницы и последним числам. */
-  function renderView() {
+  function renderView(st, by) {
     var titleEl = document.getElementById('viewTitle');
     var capEl = document.getElementById('viewCaption');
     if (!root || (!titleEl && !capEl)) return;
-    var params = new URLSearchParams(window.location.search);
-    var f = filter();
-    var statuses = f && typeof f.statusesInUrl === 'function'
-      ? f.statusesInUrl()
-      : (typeof window.getStatusValuesFromUrl === 'function' ? window.getStatusValuesFromUrl(params) : params.getAll('status[]'));
     var total = lastTotal;
     if (total === null) {
       var t = document.getElementById('sbTotal');
       total = t ? (parseInt(t.textContent.replace(/\D/g, ''), 10) || 0) : null;
     }
-    var v = viewTitle(statuses, !!params.get('empty_status'), lastByStatus || countsFromDom(), total, titleGroups());
+    if (!by && total === null) by = countsFromDom();
+    var groups = !st.empty && st.statuses.length >= 2 ? titleGroups() : [];
+    var v = viewTitle(st.statuses, st.empty, by, total, groups);
     if (titleEl && titleEl.textContent !== v.title) {
       titleEl.textContent = v.title;
       titleEl.title = v.title;
@@ -564,23 +580,20 @@
 
   function syncActive() {
     if (!root) return;
-    renderView();
     var st = urlState();
+    var by = lastByStatus || (Object.keys(st.selected).length ? countsFromDom() : null);
+    renderView(st, by);
     var all = document.getElementById('sbAll');
-    if (all && isHome()) {
-      if (st.all) all.setAttribute('aria-current', 'page');
-      else all.removeAttribute('aria-current');
-    }
+    if (all && isHome()) setAttr(all, 'aria-current', st.all ? 'page' : null);
     statusButtons().forEach(function (btn) {
       var on = !!st.selected[btn.getAttribute('data-status') || ''];
-      if (on) btn.setAttribute('aria-current', 'true');
-      else btn.removeAttribute('aria-current');
+      setAttr(btn, 'aria-current', on ? 'true' : null);
       var mark = btn.querySelector('.sb-mark');
-      if (mark) mark.title = on ? 'Убрать из выбранных' : 'Добавить к выбранным';
+      if (mark) setAttr(mark, 'title', on ? 'Убрать из выбранных' : 'Добавить к выбранным');
     });
     root.classList.toggle('has-pick', isHome() && !st.all);
-    markFolders();
-    renderPicked(st);
+    markFolders(st, by);
+    renderPicked(st, by);
     lists.forEach(resetRoving);
   }
 
@@ -611,7 +624,7 @@
    * не воспользовались. Только textContent: имена и числа — из базы.
    * @param {{selected: Object<string, boolean>}} st urlState()
    */
-  function renderPicked(st) {
+  function renderPicked(st, by) {
     var box = document.getElementById('sbPicked');
     var text = document.getElementById('sbPickedText');
     var btn = document.getElementById('sbPickedClear');
@@ -619,32 +632,36 @@
     var names = Object.keys(st.selected).filter(function (k) { return st.selected[k]; });
     var mode = names.length >= 2 ? 'sum' : (names.length === 1 && !pickHintDone() ? 'hint' : '');
     if (!mode) {
-      box.hidden = true;
-      box.removeAttribute('data-mode');
+      setHidden(box, true);
+      setAttr(box, 'data-mode', null);
       return;
     }
-    while (text.firstChild) text.removeChild(text.firstChild);
     if (mode === 'sum') {
-      var by = lastByStatus || countsFromDom();
+      by = by || lastByStatus || countsFromDom();
       var sum = 0;
       names.forEach(function (n) {
         var v = Math.floor(Number(by[n]));
         if (Object.prototype.hasOwnProperty.call(by, n) && isFinite(v) && v > 0) sum += v;
       });
-      var b = document.createElement('b');
-      b.textContent = pickedCaption(names.length);
-      var cap = document.createElement('span');
-      cap.textContent = countCaption(sum);
-      text.appendChild(b);
-      text.appendChild(document.createTextNode(' '));
-      text.appendChild(cap);
-      btn.textContent = 'Сбросить';
+      var b = text.querySelector('b');
+      var cap = text.querySelector('span');
+      if (!b || !cap) {
+        b = document.createElement('b');
+        cap = document.createElement('span');
+        text.replaceChildren(b, ' ', cap);
+      }
+      var picked = pickedCaption(names.length);
+      var caption = countCaption(sum);
+      if (b.textContent !== picked) b.textContent = picked;
+      if (cap.textContent !== caption) cap.textContent = caption;
     } else {
-      text.textContent = pickHintText();
-      btn.textContent = 'Понятно';
+      var hint = pickHintText();
+      if (text.textContent !== hint) text.textContent = hint;
     }
-    box.setAttribute('data-mode', mode);
-    box.hidden = false;
+    var label = mode === 'sum' ? 'Сбросить' : 'Понятно';
+    if (btn.textContent !== label) btn.textContent = label;
+    setAttr(box, 'data-mode', mode);
+    setHidden(box, false);
   }
 
   /** «Сбросить» — все аккаунты; «Понятно» — подсказка больше не нужна. */
@@ -790,7 +807,7 @@
   function renderPinned() {
     var box = document.getElementById('sbPinned');
     var section = document.getElementById('sbPinnedSection');
-    if (!box || !section) return;
+    if (!box || !section) { syncActive(); return; }
     var f = filter();
     var pinned = f && typeof f.pinnedStatuses === 'function' ? f.pinnedStatuses() : [];
     var pinnedSet = {};
@@ -812,9 +829,9 @@
     Array.prototype.forEach.call(root.querySelectorAll('.sb-pin'), function (pin) {
       var on = !!pinnedSet[pin.getAttribute('data-status')];
       var name = pin.getAttribute('data-status');
-      pin.setAttribute('aria-pressed', on ? 'true' : 'false');
-      pin.setAttribute('title', on ? 'Открепить' : 'Закрепить');
-      pin.setAttribute('aria-label', (on ? 'Открепить «' : 'Закрепить «') + name + '»');
+      setAttr(pin, 'aria-pressed', on ? 'true' : 'false');
+      setAttr(pin, 'title', on ? 'Открепить' : 'Закрепить');
+      setAttr(pin, 'aria-label', (on ? 'Открепить «' : 'Закрепить «') + name + '»');
     });
     renderDeltas(lastChanges);
     syncActive();
@@ -848,10 +865,10 @@
       var any = false;
       Array.prototype.forEach.call(li.querySelectorAll('.sb-row'), function (row) {
         var ok = !searching || byName || matches(row.getAttribute('data-status') || '');
-        row.hidden = !ok;
+        setHidden(row, !ok);
         if (ok) any = true;
       });
-      li.hidden = searching && !any && !byName;
+      setHidden(li, searching && !any && !byName);
       if (!li.hidden) shown++;
       // Запоминаем и скрытые папки, ведь «Свернуть все» затрагивает и их.
       var before = li.getAttribute('data-before-search');
@@ -866,11 +883,11 @@
     Array.prototype.forEach.call(root.querySelectorAll('#sbStatuses > .sb-row'), function (row) {
       var name = row.getAttribute('data-status') || 'Без статуса';
       var ok = matches(name);
-      row.hidden = !ok;
+      setHidden(row, !ok);
       if (ok) shown++;
     });
     var nothing = document.getElementById('sbNothing');
-    if (nothing) nothing.hidden = shown > 0;
+    setHidden(nothing, shown > 0);
     if (root.classList.contains('has-pick')) markFolders();
     lists.forEach(resetRoving);
   }
@@ -1046,23 +1063,44 @@
 
   var ROVING = '.sb-status, .sb-fold';
 
+  function isVisibleIn(list, button) {
+    var hidden = button.parentElement ? button.parentElement.closest('[hidden]') : null;
+    return !hidden || !list.contains(hidden);
+  }
+
   /** Строки списка, до которых можно дойти стрелками: не в свёрнутой папке, не спрятаны поиском. */
   function visibleItems(list) {
     return Array.prototype.filter.call(list.querySelectorAll(ROVING), function (b) {
-      var hidden = b.parentElement ? b.parentElement.closest('[hidden]') : null;
-      return !hidden || !list.contains(hidden);
+      return isVisibleIn(list, b);
     });
   }
 
+  function setTabStop(items, current) {
+    for (var i = 0; i < items.length; i++) {
+      var index = items[i] === current ? 0 : -1;
+      if (items[i].tabIndex !== index || (index === 0 && !items[i].hasAttribute('tabindex'))) {
+        items[i].tabIndex = index;
+      }
+    }
+  }
+
   function resetRoving(list) {
-    var items = visibleItems(list);
-    var current = null;
-    if (items.indexOf(document.activeElement) !== -1) current = document.activeElement;
-    items.forEach(function (b) { if (!current && b.getAttribute('aria-current') === 'true') current = b; });
-    current = current || items[0];
-    Array.prototype.forEach.call(list.querySelectorAll(ROVING), function (b) {
-      b.tabIndex = b === current ? 0 : -1;
-    });
+    var items = list.querySelectorAll(ROVING);
+    var focus = document.activeElement;
+    var first = null;
+    var selected = null;
+    // Ближайшего скрытого предка ищем лишь у кандидатов на остановку Tab.
+    // Учитываем и скрытые строки при сбросе старого tabIndex.
+    for (var i = 0; i < items.length; i++) {
+      var b = items[i];
+      var current = !selected && b.getAttribute('aria-current') === 'true';
+      if (b !== focus && first && !current) continue;
+      if (!isVisibleIn(list, b)) continue;
+      if (b === focus) { setTabStop(items, b); return; }
+      if (!first) first = b;
+      if (current) selected = b;
+    }
+    setTabStop(items, selected || first);
   }
 
   /**
@@ -1085,17 +1123,22 @@
       if (!e.repeat) onPick([e.target.getAttribute('data-status') || '']);
       return;
     }
-    var items = visibleItems(list);
-    var i = items.indexOf(document.activeElement);
-    if (i === -1) return;
-    var next = null;
+    if (['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].indexOf(e.key) === -1) return;
     var cur = document.activeElement;
+    var items = list.querySelectorAll(ROVING);
+    var i = Array.prototype.indexOf.call(items, cur);
+    if (i === -1 || !isVisibleIn(list, cur)) return;
+    var next = null;
     var folder = cur.classList.contains('sb-fold') ? cur.closest('.sb-folder') : null;
-    if (e.key === 'ArrowDown') next = items[Math.min(items.length - 1, i + 1)];
-    else if (e.key === 'ArrowUp') next = items[Math.max(0, i - 1)];
-    else if (e.key === 'Home') next = items[0];
-    else if (e.key === 'End') next = items[items.length - 1];
-    else if (e.key === 'ArrowRight' && folder) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
+      // До первого видимого соседа. На границе списка фокус остаётся на месте.
+      var step = e.key === 'ArrowUp' || e.key === 'End' ? -1 : 1;
+      var start = e.key === 'Home' ? 0 : (e.key === 'End' ? items.length - 1 : i + step);
+      next = cur;
+      for (var j = start; j >= 0 && j < items.length; j += step) {
+        if (isVisibleIn(list, items[j])) { next = items[j]; break; }
+      }
+    } else if (e.key === 'ArrowRight' && folder) {
       e.preventDefault();
       if (!isOpen(folder)) { setOpen(folder, true); return; }
       next = visibleItems(foldBody(folder))[0] || null;
@@ -1109,8 +1152,10 @@
     }
     if (!next) return;
     e.preventDefault();
-    items.forEach(function (b) { b.tabIndex = b === next ? 0 : -1; });
-    next.focus();
+    // Мышью фокус мог попасть на строку вне очереди Tab.
+    if (cur.tabIndex !== 0) setTabStop(items, next);
+    else if (cur !== next) { cur.tabIndex = -1; next.tabIndex = 0; }
+    if (cur !== next) next.focus();
   }
 
   // ── Публичное ─────────────────────────────────────────────────────────
@@ -1130,15 +1175,20 @@
     Array.prototype.forEach.call(root.querySelectorAll('.sb-status'), function (btn) {
       var name = btn.getAttribute('data-status') || '';
       var bar = btn.querySelector('.sb-mag i');
-      if (bar && Object.prototype.hasOwnProperty.call(s, name)) bar.style.transform = 'scaleX(' + s[name] + ')';
+      if (bar && Object.prototype.hasOwnProperty.call(s, name)) {
+        var transform = 'scaleX(' + s[name] + ')';
+        if (bar.style.transform !== transform) bar.style.transform = transform;
+      }
     });
     folderSums(byStatus);
     var totalEl = document.getElementById('sbTotal');
     if (totalEl && typeof total === 'number' && isFinite(total)) {
-      totalEl.textContent = formatCount(total);
+      var text = formatCount(total);
+      if (totalEl.textContent !== text) totalEl.textContent = text;
     }
-    renderView();
-    markFolders();
+    var st = urlState();
+    renderView(st, byStatus);
+    markFolders(st, byStatus);
   }
 
   /** Раскрыть / свернуть папку по id (меню «Свернуть все» в sidebar-folders.js). */
@@ -1156,7 +1206,6 @@
     renderPinned(); // заодно значки и подсветка
     var search = document.getElementById('sbSearch');
     if (search && search.value) applySearch(search.value);
-    else lists.forEach(resetRoving);
   }
 
   /**
@@ -1246,7 +1295,6 @@
     var sc = window.DashboardStatusChanges;
     if (sc && typeof sc.changes === 'function') lastChanges = sc.changes();
     renderPinned(); // заодно значки и подсветка
-    renderPicked(urlState()); // подсказка про кружок — её сервер не рисует
     syncTheme();
     initDrawer();
     // Правка папок: меню, перетаскивание, «Предложить раскладку»

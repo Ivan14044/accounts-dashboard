@@ -29,7 +29,7 @@ body {
   /* Страховка от горизонтального переполнения на мобильных.
      ВАЖНО понимать цену: правило не чинит вылет, а прячет его — вылезший блок
      обрезается и становится недоступен (так пропадала пагинация на 375px, см.
-     .dashboard-table__pagination ниже). Поэтому оно именно страховка: если
+     .dashboard-table__footer в core-tables.css). Поэтому оно именно страховка: если
      что-то обрезается, ищи настоящую причину, а не полагайся на эту строку.
      Замерено 2026-08-08: самому дашборду правило уже не нужно (без него
      переполнения нет ни на 375, ни на 768, ни на 1280). Оставлено, потому что
@@ -80,13 +80,15 @@ body {
    ============================================================ */
 @media (max-width: 991px) {
 
-  /* --- Sticky колонки в таблице ломают мобильную раскладку --- */
+  /* Снимаем только боковое закрепление. Заголовки должны оставаться
+     наверху и при вертикальной прокрутке на планшете. На телефоне
+     core-touch.css дополнительно закрепляет галочку и ID слева. */
   .ac-table td.ac-cell--checkbox,
-  .ac-table td.ac-cell--actions,
-  .ac-table thead th.ac-cell--checkbox,
-  .ac-table thead th.ac-cell--actions {
+  .ac-table td.ac-cell--actions {
     position: static !important;
   }
+  .ac-table thead th.ac-cell--checkbox { left: auto; }
+  .ac-table thead th.ac-cell--actions { right: auto; }
 
   /* --- Тулбар таблицы переходит в колонку --- */
   .dashboard-table__toolbar {
@@ -339,6 +341,30 @@ body {
     min-width: 44px !important;
   }
 
+  /* В режимах разной плотности отступы ячеек меняются. Оставляем
+     галочке ровно 44px, иначе она наезжает на закреплённый ID. */
+  #accountsTable .ac-cell--checkbox { padding-inline: 8px; }
+  #tableWrap {
+    --pinned-width: 132px; /* галочка и ID с отступами */
+    scroll-padding-inline-start: var(--pinned-width);
+  }
+
+  /* На телефоне при правке свободна только часть экрана справа
+     от галочки и ID. Кнопки — под полем, обе остаются на виду. */
+  #accountsTable :is(.editable-field-wrap, .pw-mask)[data-editing="true"] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: min(20rem, 100cqi - var(--pinned-width) - 16px);
+    gap: 6px;
+  }
+  #accountsTable [data-editing="true"] > .form-control {
+    grid-column: 1 / -1;
+    width: 100% !important;
+  }
+  #accountsTable [data-editing="true"] > .btn {
+    margin-left: 0 !important;
+  }
+
   .ac-cell--actions,
   .ac-table thead th.ac-cell--actions {
     width: auto !important;
@@ -376,30 +402,16 @@ body {
     display: none;
   }
 
-  .dashboard-table__footer-nav {
-    justify-content: space-between;
+  .dashboard-table__footer-select {
     flex-wrap: wrap;
   }
 
-  /* Флекс-детям разрешаем ужиматься уже своего содержимого.
-     По умолчанию min-width:auto не даёт этого сделать, и широкий потомок
-     (список страниц) распирал всю колонку футера наружу экрана. */
-  .dashboard-table__footer-controls,
-  .dashboard-table__footer-nav,
-  .dashboard-table__footer-info,
-  .dashboard-table__per-page {
-    min-width: 0;
+  .dashboard-table__footer-select label {
+    margin-right: auto;
   }
 
-  /* Пагинация переносится по строкам.
-     Замер на стенде (301 запись → 11 кнопок, вьюпорт 375): <ul class="pagination">
-     занимал 420px внутри футера шириной 349px, тянул за собой footer-nav и
-     footer-controls, и всё это обрезалось правилом body{overflow-x:hidden} —
-     кнопки страниц и селектор «Строк:» были физически недоступны с телефона. */
-  .dashboard-table__pagination .pagination {
-    flex-wrap: wrap;
-    justify-content: center;
-    row-gap: 6px;
+  .dashboard-table__footer-controls .page-link {
+    padding-inline: 6px;
   }
 
 

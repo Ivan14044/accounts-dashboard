@@ -15,7 +15,7 @@
  * «от» и «до» проверяются у ОДНОЙ и той же страницы (иначе аккаунт со страницами
  * 2019 и 2026 прошёл бы диапазон 2020–2021, где у него нет ни одной).
  *
- * Вторая часть — инвентаризация: фильтр в этом проекте живёт в восьми местах,
+ * Вторая часть — инвентаризация: фильтр в этом проекте проходит через несколько файлов,
  * забыть одно — типовой баг (см. tests/test_presence_filters.php).
  */
 
@@ -143,7 +143,6 @@ $places = array(
     array('includes/DashboardController.php',                  'year_created_from', 'get_param + передача в шаблон'),
     array('templates/partials/dashboard/filters.php',          'year_created_from', 'контрол и chip в форме фильтров'),
     array('assets/js/filters-modern.js',                       'year_created_from', 'chips, сброс, синхронизация формы'),
-    array('assets/js/dashboard-init.js',                       'year_created_from', 'автоприменение при вводе'),
     array('export.php',                                        'year_created_from', 'защита «экспорт без фильтров»'),
 );
 foreach (array('fp_year_from', 'fp_year_to') as $param) {
@@ -160,6 +159,18 @@ foreach (array('fp_year_from', 'fp_year_to') as $param) {
         });
     }
 }
+
+check('оба поля года Fan Page подключены к общему автоприменению диапазонов', static function () {
+    $form = src('templates/partials/dashboard/filters.php');
+    foreach (['fp_year_from', 'fp_year_to'] as $name) {
+        if (!preg_match('/<input[^>]*class="range-input-modern"[^>]*name="' . $name . '"/', $form)) {
+            return [false, "нет поля диапазона $name"];
+        }
+    }
+    $handler = src('assets/js/filters-modern.js');
+    return [preg_match("/filtersForm\.addEventListener\('input'.*?contains\('range-input-modern'\).*?scheduleFilters\(/s", $handler) === 1,
+        'нет делегированного ввода диапазонов'];
+});
 
 check('fp_year_* сбрасываются кнопкой «Сбросить все»', static function () {
     $code = src('assets/js/filters-modern.js');

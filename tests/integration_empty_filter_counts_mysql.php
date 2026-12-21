@@ -108,7 +108,8 @@ for ($chunk = 0; $chunk < 20; $chunk++) {
         $geo = ($n % 5 === 0) ? 'NULL' : "'US'";
         $rk  = ($n % 7 === 0) ? "''"   : "'ok'";
         $del = ($n % 11 === 0) ? "'2026-01-01 00:00:00'" : 'NULL';
-        $values[] = "('acc$n', 'st', $mk, $cur, $geo, $rk, $del)";
+        $status = ($n % 5 === 0) ? 'NULL' : (($n % 5 === 1) ? "''" : "'st'");
+        $values[] = "('acc$n', $status, $mk, $cur, $geo, $rk, $del)";
     }
     $mysqli->query(
         "INSERT INTO accounts (login, status, status_marketplace, currency, geo, status_rk, deleted_at) VALUES "
@@ -159,6 +160,14 @@ efcOk(
     $actual === $expected,
     'получено: ' . json_encode($actual) . ', ожидали: ' . json_encode($expected)
 );
+
+// Короткий ответ для второй фазы должен совпадать с полным, в том числе
+// по строкам из корзины и объединённой группе NULL и пустой строки.
+$counts = $service->getStatusTotals();
+$reference = $service->computeStatistics();
+efcOk('счётчик всех активных совпадает с полной статистикой', $counts['total'] === $reference['total']);
+efcOk('числа по статусам совпадают с полной статистикой', $counts['byStatus'] == $reference['byStatus']);
+efcOk('пустой статус посчитан', ($counts['byStatus'][''] ?? 0) > 0);
 
 $mysqli->query("DROP TABLE IF EXISTS accounts");
 
