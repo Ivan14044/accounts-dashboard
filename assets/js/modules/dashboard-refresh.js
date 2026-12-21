@@ -125,12 +125,14 @@
     const overlay = getEl('tableLoading');
     if (overlay) overlay.style.removeProperty('display');
     if (isLoading) {
+      // Не запускаем размытие и анимацию большой плашки прямо перед
+      // поступлением короткого ответа. aria-busy уже установлен.
       loadingTimer = setTimeout(() => {
         if (overlay) {
           placeLoadingCard(overlay);
           overlay.classList.add('show');
         }
-      }, 180);
+      }, 450);
     } else if (overlay) overlay.classList.remove('show');
   }
 
@@ -403,9 +405,8 @@
         }
         refreshController = null;
       }
-      if (typeof window.updateStickyScrollbar === 'function') {
-        window.updateStickyScrollbar();
-      }
+      // Полоса уже запланирована в кадре после отрисовки. Чтение ширины
+      // здесь вынудило бы пересчитать всю таблицу до инициализации строк.
       // Параметры — те, с которыми ушёл запрос, а не текущий адрес: пока ответ
       // шёл, адрес мог уже смениться на следующий фильтр.
       notifyAfterRefresh({

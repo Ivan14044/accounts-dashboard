@@ -44,6 +44,7 @@ function statusCard(status) {
 
 function setup(search) {
   const requests = [];
+  const frames = [];
   const fetch = (url, opts) => new Promise((resolve, reject) => {
     const req = { url, resolve, reject, headers: opts.headers, signal: opts && opts.signal };
     if (req.signal) req.signal.addEventListener('abort', () => {
@@ -69,11 +70,11 @@ function setup(search) {
       createElement: () => el(),
     },
     window, fetch, AbortController, URLSearchParams,
-    requestAnimationFrame: () => 0, setTimeout, clearTimeout,
+    requestAnimationFrame: callback => frames.push(callback), setTimeout, clearTimeout,
     console: { debug() {}, error() {}, warn() {} },
   };
   vm.runInNewContext(fs.readFileSync('assets/js/modules/dashboard-refresh.js', 'utf8'), context);
-  return { refresh: window.refreshDashboardData, requests, elements, cards, total, counted, window };
+  return { refresh: window.refreshDashboardData, requests, elements, cards, total, counted, window, frames };
 }
 
 const tick = () => new Promise(r => setTimeout(r, 0));
@@ -190,6 +191,20 @@ test('обрезанное сервером значение не выдаётс
   assert.equal(tm.getRowValue(7, 'full_cookies'), null, 'обрезок → null, CellValues пойдёт на сервер');
   assert.equal(tm.getRowValue(7, 'cookies'), 'short');
   assert.equal(tm.getRowValue(7, 'two_fa'), '');
+});
+
+test('замер ширины после вставки строк выполняется один раз в следующем кадре', async () => {
+  const t = setup('');
+  let reads = 0;
+  t.elements.accountsTable = el();
+  t.window.updateStickyScrollbar = () => { reads++; };
+  t.window.tableModule = { updateRows: () => true, refreshLayout() {} };
+  const pending = t.refresh({light: true});
+  t.requests[0].resolve(json(tableBody));
+  await pending;
+  assert.equal(reads, 0);
+  for (const callback of t.frames) callback();
+  assert.equal(reads, 1);
 });
 
 test('повторная страница требует подтверждения сервера и не берёт локально отредактированный объект', async () => {

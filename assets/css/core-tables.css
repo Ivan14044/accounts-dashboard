@@ -543,6 +543,21 @@
   pointer-events: auto;
 }
 
+/* Сразу обозначаем обновление тонкой полосой и закрываем старые строки
+   от случайного клика. Плашка с текстом нужна только при долгом ожидании. */
+#accountsTableSection .dashboard-table__loader:not(.show) {
+  background: transparent;
+  transition: none;
+}
+#accountsTableSection[aria-busy="true"] .dashboard-table__loader:not(.show) {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+}
+#accountsTableSection .dashboard-table__loader:not(.show) .table-loading-card {
+  visibility: hidden;
+}
+
 /* Keep the data visible while refreshing; progress belongs to this region. */
 .dashboard-table__loader { background: rgba(255, 255, 255, .32); }
 [data-bs-theme="dark"] .dashboard-table__loader { background: rgba(10, 10, 15, .32); }

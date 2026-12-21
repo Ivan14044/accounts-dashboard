@@ -2446,6 +2446,18 @@ html.mac-ui .modal-content {
     transition: opacity .14s ease-out;
   }
 
+  /* Длинные списки в настройках сдвигаем без масштабирования текста.
+     Стекло сохраняет собственный переход, чтобы не терять размытие. */
+  html.mac-ui #settingsModal.fade:not(.show) .modal-dialog {
+    transform: translateY(5px);
+  }
+  html.mac-ui #settingsModal.fade .modal-dialog,
+  html.mac-ui #settingsModal.fade .modal-content > *,
+  html.mac-ui #settingsModal.fade .modal-content::before,
+  html.mac-ui #settingsModal.fade .modal-content::after {
+    transition-duration: .09s;
+  }
+
   /* То же стекло у остальных окон (владелец: «проанализируй и на других
      окнах, чтобы все формы были в одном стиле, как левая панель»):
      вопросы «Точно…?», имя и значок папки (<dialog>, dialogs.js,
