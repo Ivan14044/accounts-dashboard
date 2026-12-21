@@ -68,11 +68,11 @@ try {
     verifyCount($service, $q, 2, true);
     $mysqli->query("UPDATE $tbl SET cookies='', updated_at=NULL WHERE id=3");
     verifyCount($service, $q, 1, true);
-    $firstPhase = $service->createFilterFromRequest($q);
-    $service->getDashboardCount($firstPhase);
+    verifyCount($service, $q, 1, true);
     $before = $mysqli->checks;
-    if ($service->getDashboardCount($firstPhase) !== 0 || $mysqli->checks === $before) {
-        throw new RuntimeException('При повторе числового запроса нужна проверка точной фазы');
+    verifyCount($service, $q, 1, true);
+    if ($mysqli->checks - $before !== 1) {
+        throw new RuntimeException('Повтор числового поиска должен проверять обе фазы за один проход индекса');
     }
     $mysqli->query("INSERT INTO $tbl (id,login) VALUES (2026,'fresh')");
     verifyCount($service, $q, 1, false);

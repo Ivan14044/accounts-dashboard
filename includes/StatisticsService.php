@@ -97,6 +97,30 @@ class StatisticsService {
      * состава заново считаем весь фильтр. Не используем округлённый MAX.
      */
     public function getDashboardCount(FilterBuilder $filter): int {
+        // Обе фазы работают с одним фильтром. Когда точных совпадений нет,
+        // оставляем его в режиме поиска по подстроке и для выборки строк.
+        $cutoff = null;
+        $count = $this->countDashboardPhase($filter, $cutoff);
+        if ($count === 0 && $filter->canFallbackToLikeSearch()) {
+            $filter->fallbackToLikeSearch();
+            return $this->countDashboardPhase($filter, $cutoff);
+        }
+        return $count;
+    }
+
+    /** Проверяем сохранённый агрегат до использования его границы и чисел в запросе. */
+    private function savedCount(string $key): ?array {
+        $saved = StatsCache::readCount($key);
+        if (isset($saved['cutoff'], $saved['n'], $saved['ids'], $saved['hits'])
+            && is_string($saved['cutoff']) && preg_match('/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/D', $saved['cutoff'])
+            && is_int($saved['n']) && is_string($saved['ids']) && is_int($saved['hits'])
+            && $saved['hits'] >= 0 && $saved['hits'] <= $saved['n']) {
+            return $saved;
+        }
+        return null;
+    }
+
+    private function countDashboardPhase(FilterBuilder $filter, ?string &$boundary): int {
         $where = $filter->getWhereClause(false);
         $params = $filter->getParams();
         $ts = $this->metadata->getColumn('updated_at');
@@ -116,38 +140,67 @@ class StatisticsService {
 
         $conn = $this->db->getConnection();
         $config = $_SESSION['db_config'] ?? [];
-        $key = hash('sha256', serialize([
+        $scope = [
             $conn->host_info, $config['host'] ?? '', $config['port'] ?? '', $config['user'] ?? '',
-            Database::nameOf($conn), $conn->character_set_name(), $this->table, $where, $params
-        ]));
+            Database::nameOf($conn), $conn->character_set_name(), $this->table
+        ];
+        $keyFor = static function (FilterBuilder $f) use ($scope) {
+            $digest = hash('sha256', serialize([$scope, $f->getWhereClause(false), $f->getParams()]));
+            // Разные половины из 256 слотов: две фазы одного поиска
+            // не должны вытеснять друг друга при совпадении префикса.
+            $slot = (hexdec(substr($digest, 0, 2)) & 127) + ($f->canFallbackToLikeSearch() ? 128 : 0);
+            return sprintf('%02x', $slot) . $digest;
+        };
+        $key = $keyFor($filter);
         $table = "`{$this->table}`";
-        $saved = StatsCache::readCount($key);
-        if (isset($saved['cutoff'], $saved['n'], $saved['ids'], $saved['hits'])
-            && is_string($saved['cutoff']) && preg_match('/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/D', $saved['cutoff'])
-            && is_int($saved['n']) && is_string($saved['ids']) && is_int($saved['hits']) && $saved['hits'] >= 0
-            && $saved['hits'] <= $saved['n']) {
+        $saved = $this->savedCount($key);
+        if ($saved) {
             // Оба подзапроса в одном снимке InnoDB. Даже при смене статуса
             // между запросами одна и та же строка не учитывается дважды.
             // На старых базах встречается NULL. Такие строки всегда проверяем.
             $recent = ($ts['null'] ?? '') === 'NO' ? 'updated_at >= ?' : '(updated_at >= ? OR updated_at IS NULL)';
+            $args = array_merge($params, [$saved['cutoff']]);
+            $extra = '';
+            // Если граница и состав старых записей совпадают, достаточно
+            // одного прохода индекса для обеих фаз, включая проверку нового ID.
+            if ($firstPhase && !$saved['hits']) {
+                $like = clone $filter;
+                $like->fallbackToLikeSearch();
+                $other = $this->savedCount($keyFor($like));
+                if ($other && $other['cutoff'] === $saved['cutoff'] &&
+                    $other['n'] === $saved['n'] && $other['ids'] === $saved['ids']) {
+                    $extra = ", (SELECT COUNT(*) FROM $table " . $like->getWhereClause(false)
+                        . " AND $recent) AS recentLike";
+                    $args = array_merge($args, $like->getParams(), [$saved['cutoff']]);
+                }
+            }
             $sql = "SELECT COUNT(*) AS n, COALESCE(SUM(id),0) AS ids,
-                        (SELECT COUNT(*) FROM $table $where AND $recent) AS recent
+                        (SELECT COUNT(*) FROM $table $where AND $recent) AS recent $extra
                     FROM $table WHERE updated_at < ?";
-            $check = $this->db->prepare($sql, array_merge($params, [$saved['cutoff'], $saved['cutoff']]))[0];
+            $args[] = $saved['cutoff'];
+            $check = $this->db->prepare($sql, $args)[0];
             if ((int)$check['n'] === $saved['n'] && (string)$check['ids'] === $saved['ids']) {
-                return $saved['hits'] + (int)$check['recent'];
+                $boundary = $saved['cutoff'];
+                $hits = $saved['hits'] + (int)$check['recent'];
+                if ($hits === 0 && isset($check['recentLike'])) {
+                    $filter->fallbackToLikeSearch();
+                    return $other['hits'] + (int)$check['recentLike'];
+                }
+                return $hits;
             }
         }
 
-        // NOW() постоянен в пределах запроса. Граница по часам самой БД,
-        // с запасом относительно TTL, чтобы недавние записи всегда были живыми.
-        $cutoff = 'NOW() - INTERVAL 2 MINUTE';
+        // Общая граница по часам БД. Второй запрос сверяет состав
+        // самостоятельно: запись между фазами не должна потеряться.
+        $cutoff = $boundary ? '?' : 'NOW() - INTERVAL 10 MINUTE';
         $sql = "SELECT matched.total, matched.hits, $cutoff AS cutoff, historical.n, historical.ids
                 FROM (SELECT COUNT(*) AS total, COUNT(CASE WHEN updated_at < $cutoff THEN 1 END) AS hits
                       FROM $table $where) AS matched
                 CROSS JOIN (SELECT COUNT(*) AS n, COALESCE(SUM(id),0) AS ids
                             FROM $table WHERE updated_at < $cutoff) AS historical";
-        $row = $this->db->prepare($sql, $params)[0];
+        $args = $boundary ? array_merge([$boundary, $boundary], $params, [$boundary]) : $params;
+        $row = $this->db->prepare($sql, $args)[0];
+        $boundary = $row['cutoff'];
         StatsCache::writeCount($key, [
             'cutoff' => $row['cutoff'], 'n' => (int)$row['n'],
             'ids' => (string)$row['ids'], 'hits' => (int)$row['hits']
