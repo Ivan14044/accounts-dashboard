@@ -261,8 +261,11 @@ function testDatabaseConnection(array $dbConfig): array {
     $mysqli = @new mysqli($host, $user, $password, $database, $port);
     
     if ($mysqli->connect_errno) {
-        $error = $mysqli->connect_error;
-        $mysqli->close();
+        // При отказе соединения нет. Повторный close() в PHP 8 скрывает
+        // причину ошибки за исключением «mysqli object is already closed».
+        $error = in_array($mysqli->connect_errno, [2002, 2003], true)
+            ? 'Сервер недоступен. Проверьте адрес и порт базы данных.'
+            : $mysqli->connect_error;
         mysqli_report($oldReport);
         return ['success' => false, 'error' => $error];
     }

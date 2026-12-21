@@ -95,7 +95,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     } else {
                         $testConnection = testDatabaseConnection($dbConfig);
                         if (!$testConnection['success']) {
-                            $error = 'Ошибка подключения к БД: ' . htmlspecialchars($testConnection['error']);
+                            // Весь текст сообщения экранируется при выводе через e().
+                            $error = 'Ошибка подключения к БД: ' . $testConnection['error'];
                         } elseif (authenticate($dbConfig, $rememberMe)) {
                             $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
                             $host = $_SERVER['HTTP_HOST'];
@@ -312,6 +313,7 @@ $assetV = defined('ASSETS_VERSION') ? ASSETS_VERSION : (string) max(filemtime(__
        главной. Ошибка — мягкий «опасный», остальное — нейтральный лист. */
     .login-alert {
       padding: 12px 14px; margin-bottom: 20px;
+      overflow-wrap: anywhere;
       border-radius: 12px;
       font-size: var(--font-size-sm); line-height: 1.5;
       border: 1px solid var(--mac-sep);
