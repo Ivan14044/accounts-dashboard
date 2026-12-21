@@ -1594,8 +1594,8 @@ body.dashboard-perf-light .card {
 body.dashboard-perf-light .stat-card::before {
   background: var(--bg-secondary);
 }
-body.dashboard-perf-light .modern-header,
-body.dashboard-perf-light [class*="header"] {
+/* Заливка только у самой шапки, без прямоугольников под иконками и заголовками карточек. */
+body.dashboard-perf-light .modern-header {
   background: var(--bg-secondary);
 }
 body.dashboard-perf-light #stickyScrollbarWrapper {

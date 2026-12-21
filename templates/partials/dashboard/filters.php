@@ -295,11 +295,9 @@
                 enterkeyhint="search"
                 autocomplete="off">
               <i class="fas fa-search search-input-icon"></i>
-              <?php if ($q !== ''): ?>
-              <button type="button" class="search-input-clear" onclick="clearSearch()" title="Очистить">
-                <i class="fas fa-times"></i>
+              <button type="button" class="search-input-clear" onclick="clearSearch()" title="Очистить" aria-label="Очистить поиск по всем полям">
+                <i class="fas fa-times" aria-hidden="true"></i>
               </button>
-              <?php endif; ?>
             </div>
           </div>
           

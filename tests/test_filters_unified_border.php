@@ -136,5 +136,14 @@ check(
     'на телефоне у быстрых фильтров должна остаться высота 44px'
 );
 
+// Крестик должен работать и при вводе без исходного запроса, и после перезагрузки.
+$plugins = file_get_contents($ROOT . '/assets/css/core-plugins.css');
+check(
+    preg_match('/class="[^"]*search-input-icon"[^>]*><\/i>\s*<button[^>]*class="search-input-clear"/', $tpl) === 1
+    && preg_match('/\.search-input-modern::-webkit-search-cancel-button\s*\{[^}]*display:\s*none/', $plugins) === 1
+    && strpos($plugins, '.search-input-modern:not(:placeholder-shown) ~ .search-input-clear') !== false,
+    'в поиске должна быть одна кнопка очистки, видимая только при заполненном поле'
+);
+
 echo "passed: {$passed}, failed: {$failures}\n";
 exit($failures ? 1 : 0);

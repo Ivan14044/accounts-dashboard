@@ -26,6 +26,58 @@ function logic() {
 
 const plain = (o) => JSON.parse(JSON.stringify(o));
 
+test('поиск временно раскрывает папки, синхронизирует стрелку и не меняет сохранённый выбор', () => {
+  function element(attrs = {}) {
+    return {
+      getAttribute: k => attrs[k] ?? null,
+      hasAttribute: k => k in attrs,
+      setAttribute(k, v) { attrs[k] = String(v); },
+      removeAttribute(k) { delete attrs[k]; },
+      classList: { contains: () => false, toggle() {} },
+      addEventListener() {}
+    };
+  }
+  function folder(name, open, statuses) {
+    const button = element({ 'aria-expanded': String(open) });
+    const rows = statuses.map(s => element({ 'data-status': s }));
+    const body = { hidden: !open, querySelectorAll: () => rows };
+    const nodes = { '.sb-fold': button, '.sb-fold-body': body, '.sb-fold .sb-name': { textContent: name } };
+    return {
+      ...element({ 'data-folder': name }),
+      querySelector: s => nodes[s], querySelectorAll: () => rows,
+      check(expanded) {
+        assert.equal(button.getAttribute('aria-expanded'), String(expanded));
+        assert.equal(body.hidden, !expanded);
+      }
+    };
+  }
+  const group = folder('work', false, ['Новые', 'Готовые']);
+  const empty = folder('archive', true, []);
+  const root = element();
+  root.querySelectorAll = s => s === '#sbStatuses .sb-folder' ? [group, empty] : [];
+  const field = { addEventListener(event, fn) { this[event] = fn; } };
+  const ids = { macSidebar: root, sbSearch: field, sbNothing: {} };
+  const document = { documentElement: element(), getElementById: id => ids[id], addEventListener() {} };
+  const window = { location: { search: '' }, addEventListener() {} };
+  vm.runInNewContext(fs.readFileSync('assets/js/modules/sidebar.js', 'utf8'), { window, document, URLSearchParams });
+  window.DashboardSidebar.init();
+  const search = value => field.input({ target: { value } });
+  search('нов');
+  search('новые');
+  group.check(true);
+  assert.equal(empty.hidden, true);
+  window.DashboardSidebar.setFolderOpen('archive', false);
+  assert.equal(document.cookie, undefined, 'скрытая папка тоже не должна менять cookie');
+  search('archive');
+  empty.check(true);
+  assert.equal(ids.sbNothing.hidden, true, 'имя пустой папки тоже считается совпадением');
+  search('несуществующий');
+  assert.equal(ids.sbNothing.hidden, false);
+  search('');
+  group.check(false);
+  empty.check(true);
+});
+
 test('полоски: как на сервере — от самого большого, не меньше 0.02, ноль — ноль', () => {
   const l = logic();
   const s = plain(l.shares({ sold: 1585, active: 101, '': 7, Ban: 0, archived: 12, 1: 3 }));

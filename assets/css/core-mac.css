@@ -613,9 +613,9 @@ html.mac-ui .stat-card .sparkline { color: var(--mac-accent); }
 html.mac-ui .stat-card .sparkline__path { stroke: var(--mac-accent); }
 html.mac-ui .stat-card .sparkline__dot { fill: var(--mac-accent); }
 
-/* Кнопки над таблицей и в фильтрах — «таблетки», как в панелях macOS */
+/* Кнопки действий — «таблетки». Списки в сетке повторяют форму полей. */
 html.mac-ui .toolbar .btn:not(.btn-close),
-html.mac-ui .filters-modern .btn:not(.btn-close) {
+html.mac-ui .filters-modern .btn:not(.btn-close, .filters-modern-body .dropdown-toggle) {
   border-radius: 999px !important;
 }
 /* Главная кнопка — акцент в обеих темах; синие тени из core-design-v2
@@ -1214,16 +1214,18 @@ html.mac-ui .sb-mark {
   position: relative;
   display: grid;
   place-items: center;
+  align-self: stretch;
   flex: none;
   width: 18px;
-  height: 18px;
+  min-height: 18px;
   --sb-ring: color-mix(in srgb, var(--c) var(--fc-line), var(--mac-ink));
 }
 html.mac-ui .sb-mark::before {
   content: "";
   position: absolute;
-  top: -8px;
-  bottom: -13px;
+  /* Захватываем отступы .sb-status, в том числе у многострочных названий. */
+  top: -6px;
+  bottom: -11px;
   left: -10px;
   right: -8px;
 }
@@ -1245,7 +1247,7 @@ html.mac-ui .sb-dot {
   transform: scale(.6);
   transition: transform .18s var(--mac-ease), background-color .18s, box-shadow .18s;
 }
-html.mac-ui .sb-dot--hollow { background-color: transparent; box-shadow: inset 0 0 0 2.5px var(--c); }
+html.mac-ui .sb-dot--hollow { background-color: transparent; box-shadow: inset 0 0 0 2.5px var(--sb-ring); }
 html.mac-ui .sb.has-pick .sb-status:not([aria-current]) .sb-dot {
   transform: none;
   background-color: transparent;
@@ -1322,9 +1324,27 @@ html.mac-ui .sb-pin {
 html.mac-ui .sb-pin .sb-i { width: 14px; height: 14px; }
 html.mac-ui .sb-pin[aria-pressed="true"] { color: var(--mac-ink); }
 html.mac-ui .sb-pin:hover { background: var(--mac-fill); }
-html.mac-ui .sb-row:hover .sb-pin { opacity: 1; }
-html.mac-ui .sb-row:hover .sb-status .sb-count,
-html.mac-ui .sb-row:hover .sb-status .sb-delta { visibility: hidden; }
+@media (hover: hover) {
+  html.mac-ui .sb-row:hover .sb-pin { opacity: 1; }
+  html.mac-ui .sb-row:not(.sb-row--empty):hover .sb-status .sb-count,
+  html.mac-ui .sb-row:not(.sb-row--empty):hover .sb-status .sb-delta { visibility: hidden; }
+}
+/* Без наведения у булавки своё место. Тап по числу выбирает статус. */
+@media (hover: none) {
+  html.mac-ui .sb-search { min-height: 40px; }
+  html.mac-ui .sb-status { min-height: 44px; padding-right: 46px; }
+  html.mac-ui .sb-mag { right: 46px; }
+  html.mac-ui .sb-pin {
+    top: calc(50% - 22px);
+    right: 0;
+    width: 44px;
+    height: 44px;
+    color: var(--mac-ink-2);
+    opacity: 1;
+  }
+  html.mac-ui .sb-pin .sb-i { width: 16px; height: 16px; }
+  html.mac-ui .sb-pin[aria-pressed="true"] { color: var(--mac-accent); }
+}
 
 html.mac-ui .sb-search {
   display: flex;
@@ -1349,13 +1369,14 @@ html.mac-ui .sb-search input {
   border-radius: 0;
   background: transparent !important;
   box-shadow: none !important;
-  outline: none;
   font: inherit;
   font-size: 13px;
   color: var(--mac-ink);
 }
 html.mac-ui .sb-search input::placeholder { color: var(--mac-ink-2); }
-html.mac-ui .sb-search:focus-within { box-shadow: 0 0 0 2px color-mix(in srgb, var(--mac-ink) 35%, transparent); }
+/* Одно кольцо вокруг поля вместе с лупой. Перекрываем общий .sb :focus-visible. */
+html.mac-ui .sb-search input:focus-visible { outline: none !important; }
+html.mac-ui .sb-search:focus-within { outline: 2px solid var(--mac-accent); }
 html.mac-ui .sb-nothing { margin: 6px 10px; font-size: 12.5px; color: var(--mac-ink-2); }
 
 /* ── Папки статусов (с 06.12.2026): sidebar.php, sidebar.js, sidebar-folders.js ──
@@ -2967,14 +2988,14 @@ html.mac-ui .modal .card { background-color: var(--mac-btn-glass); }
     background: var(--mac-win) !important;
   }
 }
+/* Даже переход visibility на .01ms оставляет кнопки скрытыми при вызове
+   focus() в момент открытия шторки. */
+body.dashboard-perf-light .sb,
+body.dashboard-perf-light .sb * { transition: none !important; }
 @media (prefers-reduced-motion: reduce) {
-  /* Шторка появляется и исчезает без выезда */
   html.mac-ui .sb,
-  html.mac-ui.sb-drawer-open .sb { transition: none; }
+  html.mac-ui .sb * { transition: none !important; }
   html.mac-ui .sb-scrim { animation: none; }
-  html.mac-ui .sb-mag i,
-  html.mac-ui .sb-seg-thumb,
-  html.mac-ui .sb-fold-chev .sb-i { transition: none; }
   html.mac-ui .sb-fold-i.is-restyled { animation: none; }
   html.mac-ui .sb-look-opt { transition: none; }
   html.mac-ui .sb-item:active,

@@ -348,8 +348,6 @@
 
   // ── Папки ─────────────────────────────────────────────────────────────
 
-  var searching = false;
-
   /**
    * Перерисовать колонку с движением строк (sidebar-motion.js): до — где
    * стояли, после — где встали, путь доигрывается. Нет модуля — просто
@@ -389,10 +387,12 @@
     return !!b && b.getAttribute('aria-expanded') === 'true';
   }
 
-  /** Тело папки видно, если она раскрыта или в ней нашлось при поиске. */
-  function applyFolderVisibility(li) {
+  /** Видимость списка, стрелка и состояние для экранного диктора меняются вместе. */
+  function showFolder(li, open) {
+    var b = foldBtn(li);
     var body = foldBody(li);
-    if (body) body.hidden = !(isOpen(li) || li.classList.contains('is-search-open'));
+    if (b) b.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (body) body.hidden = !open;
   }
 
   function openCookieName() {
@@ -413,13 +413,9 @@
    * @param {boolean} open
    */
   function setOpen(li, open) {
-    var b = foldBtn(li);
-    if (!b || isOpen(li) === open) return;
-    withMotion(function () {
-      b.setAttribute('aria-expanded', open ? 'true' : 'false');
-      applyFolderVisibility(li);
-    });
-    saveOpen();
+    if (isOpen(li) === open) return;
+    withMotion(function () { showFolder(li, open); });
+    if (!li.hasAttribute('data-before-search')) saveOpen();
     markFolders();
     lists.forEach(resetRoving);
   }
@@ -831,36 +827,41 @@
   }
 
   /**
-   * Поиск по статусам. Папка с совпадениями раскрывается на время поиска
-   * (is-search-open), без совпадений — прячется; совпало имя папки — видна
-   * целиком. После очистки поиска раскрытость прежняя.
+   * На время поиска раскрываем папки с совпадениями, остальные прячем.
+   * Если совпало имя папки, показываем её целиком.
    */
   function applySearch(q) {
     var f = filter();
     var logic = f && f.logic;
     var variants = logic && typeof logic.queryVariants === 'function' ? logic.queryVariants(q) : null;
     var plain = String(q || '').trim().toLowerCase();
-    searching = plain !== '';
+    var searching = plain !== '';
     function matches(name) {
       return !plain || (variants && typeof logic.matchesQuery === 'function'
         ? logic.matchesQuery(name, variants)
         : name.toLowerCase().indexOf(plain) !== -1);
     }
     var shown = 0;
-    var inFolder = {};
     folderItems().forEach(function (li) {
       var nameEl = li.querySelector('.sb-fold .sb-name');
       var byName = searching && matches(nameEl ? nameEl.textContent : '');
       var any = false;
       Array.prototype.forEach.call(li.querySelectorAll('.sb-row'), function (row) {
-        inFolder[row.getAttribute('data-status') || ''] = true;
         var ok = !searching || byName || matches(row.getAttribute('data-status') || '');
         row.hidden = !ok;
-        if (ok) { shown++; any = true; }
+        if (ok) any = true;
       });
       li.hidden = searching && !any && !byName;
-      li.classList.toggle('is-search-open', searching && (any || byName));
-      applyFolderVisibility(li);
+      if (!li.hidden) shown++;
+      // Запоминаем и скрытые папки, ведь «Свернуть все» затрагивает и их.
+      var before = li.getAttribute('data-before-search');
+      if (searching) {
+        if (before === null) li.setAttribute('data-before-search', String(isOpen(li)));
+        if (!li.hidden) showFolder(li, true);
+      } else if (before !== null) {
+        showFolder(li, before === 'true');
+        li.removeAttribute('data-before-search');
+      }
     });
     Array.prototype.forEach.call(root.querySelectorAll('#sbStatuses > .sb-row'), function (row) {
       var name = row.getAttribute('data-status') || 'Без статуса';
@@ -870,6 +871,7 @@
     });
     var nothing = document.getElementById('sbNothing');
     if (nothing) nothing.hidden = shown > 0;
+    if (root.classList.contains('has-pick')) markFolders();
     lists.forEach(resetRoving);
   }
 
@@ -952,7 +954,9 @@
       root.setAttribute('role', 'dialog');
       root.setAttribute('aria-modal', 'true');
       focusBeforeDrawer = document.activeElement;
-      var target = root.querySelector('.sb-status[aria-current="true"]')
+      var target = visibleItems(root).find(function (b) {
+        return b.hasAttribute('aria-current') || b.classList.contains('has-current');
+      })
         || root.querySelector('#sbAll[aria-current]')
         || drawerFocusables()[0];
       if (target) target.focus();
@@ -1093,7 +1097,7 @@
     else if (e.key === 'End') next = items[items.length - 1];
     else if (e.key === 'ArrowRight' && folder) {
       e.preventDefault();
-      if (!isOpen(folder) && !folder.classList.contains('is-search-open')) { setOpen(folder, true); return; }
+      if (!isOpen(folder)) { setOpen(folder, true); return; }
       next = visibleItems(foldBody(folder))[0] || null;
     } else if (e.key === 'ArrowLeft' && folder) {
       e.preventDefault();

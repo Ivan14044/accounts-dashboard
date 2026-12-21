@@ -423,6 +423,12 @@
     color: var(--primary);
 }
 
+/* Одна кнопка очистки и при живом вводе, и при загрузке со значением из URL. */
+.search-input-modern::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    display: none;
+}
+
 .search-input-clear {
     position: absolute;
     right: var(--space-2);

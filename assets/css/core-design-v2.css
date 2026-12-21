@@ -782,6 +782,8 @@ body > main.container-fluid, .workspace-subnav { max-width: var(--workspace-max)
   .workspace-header .workspace-nav a { flex: 1; min-height: 40px; }
   .workspace-brand { font-size: 15px; }
   .workspace-header .modern-header-left { flex: 0 1 auto; }
+  .workspace-header .table-selector { min-width: 0; }
+  .workspace-header .table-selector .btn { width: 100%; }
   .workspace-header .header-actions { gap: 2px; padding-left: 6px; margin-left: 0; }
   .workspace-header .header-action-btn { min-width: 40px; min-height: 40px; }
   .workspace-header .user-profile { padding: 4px; }
@@ -802,6 +804,10 @@ body > main.container-fluid, .workspace-subnav { max-width: var(--workspace-max)
   .workspace-eyebrow { font-size: 10px; }
   .workspace-header .header-actions { border-left: 0; padding-left: 0; }
   .workspace-header .header-action-btn { min-width: 36px; min-height: 40px; }
+}
+@media (max-width: 359px) {
+  .workspace-header .modern-header-left { gap: 6px; }
+  .workspace-header .table-selector .fa-database { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
@@ -911,22 +917,21 @@ select.form-select:not([multiple]):not([size]) {
   box-shadow: none;
 }
 
-/* Фокус и открытый список: синяя рамка и мягкое кольцо — у всех одинаково */
-.filters-modern .filters-modern-body .search-input-modern:focus,
-.filters-modern .filters-modern-body .range-input-modern:focus,
-.filters-modern .filters-modern-body .form-select:focus,
-.filters-modern .filters-modern-body .dropdown-toggle.btn-outline-secondary:focus-visible,
-.filters-modern .filters-modern-body .dropdown-toggle.btn-outline-secondary[aria-expanded="true"] {
-  border-color: var(--primary-400) !important;
-  box-shadow: var(--shadow-focus) !important;
-  outline: none;
+/* Одно контрастное кольцо поверх границы, без второй рамки от :focus-visible. */
+.filters-modern .filters-modern-body :is(
+  .search-input-modern:focus,
+  .range-input-modern:focus,
+  .form-select:focus,
+  .dropdown-toggle.btn-outline-secondary:focus-visible,
+  .dropdown-toggle.btn-outline-secondary[aria-expanded="true"],
+  .toggle-switch-wrapper:has(input:focus-visible)
+) {
+  box-shadow: none !important;
+  outline: 2px solid var(--mac-accent, var(--color-primary)) !important;
+  outline-offset: -1px;
 }
-/* Плашка быстрого фильтра сама получает фокус по Tab (у неё tabindex), поэтому
-   кольцо — на :focus-visible самой плашки: только от клавиатуры, после щелчка
-   мышью оно не висит. */
-.filters-modern .filters-modern-body .toggle-switch-wrapper:focus-visible {
-  border-color: var(--primary-400) !important;
-  box-shadow: var(--shadow-focus) !important;
+/* В браузерах без :has() остаётся исходное кольцо на самом переключателе. */
+.toggle-switch-wrapper:has(input:focus-visible) .toggle-switch-slider {
   outline: none;
 }
 

@@ -1752,7 +1752,10 @@ document.addEventListener('DOMContentLoaded', function() {
   if (searchInput) {
     const applyLiveSearch = debounce(() => {
       const url = new URL(window.location);
-      url.searchParams.set('q', searchInput.value || '');
+      // Крестик или Esc могли уже очистить поиск за время задержки.
+      if (!searchInput.value && !url.searchParams.has('q')) return;
+      if (searchInput.value) url.searchParams.set('q', searchInput.value);
+      else url.searchParams.delete('q');
       // Точный режим включается кнопкой в плашке и относится к тому запросу,
       // на котором её нажали. Новый ввод — новый поиск, режим сбрасываем.
       url.searchParams.delete('exact');
@@ -1760,21 +1763,9 @@ document.addEventListener('DOMContentLoaded', function() {
       history.replaceState(null, '', url.toString());
       window.DashboardSelection && window.DashboardSelection.clearSelection();
       refreshDashboardData();
-      
-      // Показываем/скрываем кнопку очистки
-      const clearBtn = getSel('.header-search-clear');
-      if (clearBtn) {
-        clearBtn.style.display = searchInput.value ? 'flex' : 'none';
-      }
     }, 300);
     searchInput.addEventListener('input', applyLiveSearch);
     searchInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
-    
-    // Показываем/скрываем кнопку очистки при загрузке
-    const clearBtn = getSel('.header-search-clear');
-    if (clearBtn) {
-      clearBtn.style.display = searchInput.value ? 'flex' : 'none';
-    }
   }
   // Блокируем сабмит формы фильтров
   const filterForm = getSel('.card.mb-4 form');

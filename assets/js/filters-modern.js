@@ -561,6 +561,7 @@ function clearSearch() {
     input.focus();
 
     var url = new URL(window.location);
+    if (!url.searchParams.has('q') && !url.searchParams.has('exact')) return;
     url.searchParams.delete('q');
     url.searchParams.delete('exact');
     url.searchParams.set('page', '1');
@@ -570,7 +571,7 @@ function clearSearch() {
 }
 
 // Обработчик input на поле поиска НЕ дублируется здесь —
-// живой обработчик находится в init-script.php (applyLiveSearch, debounce 300ms).
+// живой обработчик находится в dashboard-init.js (applyLiveSearch, debounce 300ms).
 
 // ========================================
 // СБРОС ВСЕХ ФИЛЬТРОВ
@@ -1125,19 +1126,13 @@ document.addEventListener('DOMContentLoaded', function() {
 // ACCESSIBILITY
 // ========================================
 
-// Tab navigation для toggle switches
-document.querySelectorAll('.toggle-switch-wrapper').forEach(wrapper => {
-    wrapper.setAttribute('tabindex', '0');
-    wrapper.setAttribute('role', 'switch');
-    
-    const checkbox = wrapper.querySelector('input[type="checkbox"]');
-    wrapper.setAttribute('aria-checked', checkbox.checked);
-    
-    // Поддержка клавиатуры
-    wrapper.addEventListener('keypress', function(e) {
-        if (e.key === 'Enter' || e.key === ' ') {
+// Одна остановка Tab. Состояние и пробел обрабатывает сам checkbox.
+document.querySelectorAll('.toggle-switch-wrapper input[type="checkbox"]').forEach(checkbox => {
+    checkbox.setAttribute('role', 'switch');
+    checkbox.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') {
             e.preventDefault();
-            wrapper.click();
+            if (!e.repeat) checkbox.click();
         }
     });
 });
