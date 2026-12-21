@@ -522,15 +522,17 @@ function applyFiltersWithoutReload(url, options) {
     if (!url || !(url instanceof URL)) return;
     cancelPendingFilters();
     history.replaceState(null, '', url.toString());
-    syncFormFromUrl();
-    renderActiveFiltersFromUrl();
-    if (typeof window.DashboardSelection !== 'undefined' && window.DashboardSelection.clearSelection) {
-        window.DashboardSelection.clearSelection();
-    }
+    // Адрес уже содержит все параметры. Отправляем запрос до расчёта
+    // размеров чипов и синхронизации сотен флажков в форме.
     if (typeof refreshDashboardData === 'function') {
         refreshDashboardData({ navigation: !(options && options.manual) });
     } else {
         window.location.href = url.toString();
+    }
+    syncFormFromUrl();
+    renderActiveFiltersFromUrl();
+    if (typeof window.DashboardSelection !== 'undefined' && window.DashboardSelection.clearSelection) {
+        window.DashboardSelection.clearSelection();
     }
 }
 
@@ -938,7 +940,7 @@ document.addEventListener('DOMContentLoaded', function() {
         } else if (target.type === 'checkbox' && QUICK_FILTER_PARAMS.indexOf(target.name) !== -1) {
             var wrapper = target.closest('.toggle-switch-wrapper');
             if (wrapper) wrapper.classList.toggle('active', target.checked);
-            scheduleFilters(16);
+            scheduleFilters(0);
         } else if (target.tagName === 'SELECT' && target.name !== 'per_page') {
             applyFormFiltersWithoutReload(filtersForm);
         }
@@ -947,7 +949,7 @@ document.addEventListener('DOMContentLoaded', function() {
     filtersForm.addEventListener('input', function(e) {
         if (e.target.id === 'modernSearchInput') {
             if (e.isComposing) cancelPendingFilters();
-            else if (!e.target.value) scheduleFilters(0);
+            else if (!e.target.value || !e.inputType || e.inputType === 'insertFromPaste' || e.inputType === 'insertFromDrop') scheduleFilters(0);
             else scheduleFilters(e.inputType === 'insertText' ? 115 : 85);
         } else if (e.target.classList.contains('range-input-modern')) {
             scheduleFilters(180);

@@ -1452,6 +1452,13 @@ input[type="radio"]:checked::after {
   padding-right: 4px;
 }
 
+/* Списки в настройках содержат сотни пунктов при высоте окна в 350px.
+   Вне области прокрутки достаточно места под обычную строку и её отступы. */
+#settingsModal :is(.column-settings, .card-settings) > .form-check {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 1.4em;
+}
+
 .column-settings .form-check,
 .card-settings .form-check,
 #settingsModal .form-check {
