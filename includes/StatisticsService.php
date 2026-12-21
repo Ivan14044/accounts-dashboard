@@ -88,7 +88,7 @@ class StatisticsService {
 
     /**
      * Только число найденных строк панели. Выгрузка, массовые операции,
-     * избранное, точный поиск и сами строки всегда читаются из БД напрямую.
+     * избранное, режим «только точное совпадение» и строки читаются напрямую.
      *
      * Учитываем изменения в пределах одной секунды, включая внешние записи.
      * Старые строки с автоматическим updated_at при изменении переходят в
@@ -101,8 +101,12 @@ class StatisticsService {
         $params = $filter->getParams();
         $ts = $this->metadata->getColumn('updated_at');
         $id = $this->metadata->getColumn('id');
+        // В числовом поиске проверка нескольких точных полей через OR
+        // тоже может читать всю таблицу. Проверяем её отдельно от LIKE:
+        // появление точного совпадения должно сразу отменять широкий поиск.
+        $firstPhase = $filter->canFallbackToLikeSearch() && count($params) > 1;
         if (!Config::FEATURE_STATS_CACHING || Config::STATS_FILE_CACHE_TTL <= 0
-            || $filter->getConditionsCount() !== 1 || strpos($where, ' LIKE ') === false
+            || $filter->getConditionsCount() !== 1 || (!$firstPhase && strpos($where, ' LIKE ') === false)
             || stripos($where, 'SELECT ') !== false || self::viewerJustWrote()
             || !preg_match('/^(timestamp|datetime)\b/i', $ts['type'] ?? '') || empty($ts['key'])
             || stripos($ts['extra'] ?? '', 'on update current_timestamp') === false

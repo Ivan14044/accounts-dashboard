@@ -68,9 +68,17 @@ try {
     verifyCount($service, $q, 2, true);
     $mysqli->query("UPDATE $tbl SET cookies='', updated_at=NULL WHERE id=3");
     verifyCount($service, $q, 1, true);
+    $firstPhase = $service->createFilterFromRequest($q);
+    $service->getDashboardCount($firstPhase);
+    $before = $mysqli->checks;
+    if ($service->getDashboardCount($firstPhase) !== 0 || $mysqli->checks === $before) {
+        throw new RuntimeException('При повторе числового запроса нужна проверка точной фазы');
+    }
     $mysqli->query("INSERT INTO $tbl (id,login) VALUES (2026,'fresh')");
     verifyCount($service, $q, 1, false);
     verifyCount($service, $q+['exact'=>'1'], 1);
+    $mysqli->query("DELETE FROM $tbl WHERE id=2026");
+    verifyCount($service, $q, 1, true);
     echo "OK: счётчик после обновлений, удаления, восстановления и точного совпадения\n";
 } finally {
     $mysqli->query("DROP TABLE $tbl");
